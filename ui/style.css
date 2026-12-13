@@ -2108,3 +2108,212 @@ body.compact #gallery {
     display: flex;
   }
 }
+
+/* The desktop editor owns the viewport while a pose is being edited. */
+#studio:has(.ikStudio) {
+  width: 97vw;
+  max-width: 97vw;
+  height: 94dvh;
+  max-height: 94dvh;
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#studio[open]:has(.ikStudio) {
+  display: grid;
+}
+#studio:has(.ikStudio) .studioBar {
+  gap: 10px;
+  justify-content: flex-start;
+}
+#studio:has(.ikStudio) h2 {
+  margin-right: auto;
+}
+#studio:has(.ikStudio) .tool.primary {
+  background: var(--accent);
+  color: #0a2722;
+  font-weight: 700;
+  order: 1;
+}
+#studio:has(.ikStudio) .studioNotice {
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+}
+.ikStudio {
+  padding: 0;
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr) clamp(292px, 24vw, 355px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.ikStage {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 48% 46%, #34424e, #141c24 85%);
+  isolation: isolate;
+}
+.ikStage canvas,
+.ikHandles {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.ikLines,
+.ikHandles,
+.ikGoal,
+.ikHint,
+.ikStatus {
+  pointer-events: none;
+}
+.ikStage .ikDot {
+  pointer-events: auto;
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: grab;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  min-height: 0;
+  border-radius: 50%;
+  border: 2px solid #162e36;
+  box-shadow: 0 0 0 1px #b3fff440;
+  background: #72edd6;
+  touch-action: none;
+}
+.ikDot:after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.ikDot:active {
+  cursor: grabbing;
+}
+.ikDot:hover,
+.ikDot:focus-visible {
+  background: #fff;
+  box-shadow: 0 0 0 6px #89f0d442;
+  z-index: 2;
+}
+.ikDot.twin {
+  background: #deb2ff;
+}
+.ikDot.pinned {
+  border-radius: 3px;
+  background: #a5c4ff;
+}
+.ikDot.selected {
+  background: #ffbb65;
+  box-shadow: 0 0 0 4px #ffae4650;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+}
+.ikGoal {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  border: 1px dashed #ffbb65;
+  border-radius: 50%;
+}
+.ikTop,
+.ikViews,
+.ikHint,
+.ikStatus {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  left: 14px;
+  top: 14px;
+  font-size: 12px;
+}
+.ikViews,
+.ikHint {
+  bottom: 14px;
+  top: auto;
+}
+.ikHint,
+.ikStatus {
+  color: #c3d0de;
+  background: #10171eda;
+  padding: 9px;
+  border-radius: 7px;
+}
+.ikTop,
+.ikViews {
+  left: auto;
+  right: 14px;
+}
+.ikStatus {
+  color: #ffcb84;
+  font-weight: 600;
+}
+.ikPanel {
+  overflow: auto;
+  min-width: 0;
+  padding: 16px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ikPanel .poseStrip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.ikPanel .poseStrip canvas {
+  height: clamp(38px, 7vh, 75px);
+  object-fit: contain;
+  margin-bottom: 3px;
+}
+.ikPanel .ikControls {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.ikPanel h3 {
+  margin: 0;
+  color: var(--fg);
+}
+.ikControls .toolRow:has(button) button {
+  flex: 1;
+}
+.ikControls .toolRow:has(label) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.ikControls .toggle {
+  font-size: 12px;
+  margin: 2px 0;
+}
+.ikControls p.helper {
+  margin: 0;
+  line-height: 1.55;
+}
+.ikControls p.helper:empty {
+  display: none;
+}
+.ikControls p.helper:last-of-type {
+  color: #f5bf7d;
+}
+.ikBend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.ikBend input {
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 1070px) {
+  .ikHint {
+    display: none;
+  }
+}

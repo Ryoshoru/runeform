@@ -57,7 +57,14 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}$/.test(percent) || Number(percent) > 100)
         throw Error('Invalid pose selection.');
       try {
-        return await pose(source, avatar || +id, +seq, +percent, JSON.parse(p.get('edit') || '{}'));
+        return await pose(
+          source,
+          avatar || +id,
+          +seq,
+          +percent,
+          JSON.parse(p.get('edit') || '{}'),
+          p.get('live') === '1',
+        );
       } catch (e) {
         console.warn(e.message);
         throw Error('Could not apply this pose. Try another sequence or cache snapshot.');

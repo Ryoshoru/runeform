@@ -1,8 +1,28 @@
+import { skeleton, deform } from '../src/kinematics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from '../dist/server.cjs';
 import { repair } from '../ui/repair.js';
 import { inspect, arrange, withoutMarkers, bounds } from '../ui/geometry.js';
+
+async function verifyPose(get, label) {
+  const live = await get({ live: 1 });
+  const rig = skeleton(live.controlRig);
+  const end = rig.nodes.find((n) => n.label === label);
+  assert.ok(end?.movable, label);
+  rig.reach(end, end.pos.clone().add({ x: 60, y: -40, z: 32 }));
+  const studio = { ...rig.save(), frame: 35 };
+  rig.load(studio);
+  const baked = await get({ edit: JSON.stringify({ studio }) });
+  let changed = false;
+  for (const [i, p] of live.parts.entries()) {
+    const expected = deform(p.xyz, p.weights, rig.index);
+    assert.deepEqual(new Float32Array(baked.parts[i].xyz), expected);
+    assert.ok(!baked.parts[i].weights);
+    if (expected.some((x, j) => Math.abs(x - p.xyz[j]) > 0.01)) changed = true;
+  }
+  assert.ok(changed, 'IK moves vertices');
+}
 
 test('local app serves UI, rejects off-origin requests and unknown files', async (t) => {
   const { server, url } = await start();
@@ -34,9 +54,7 @@ test(
     const source = process.env.RS3_LIVE;
     const { list, hasLocal } = await api('sources');
     assert.ok(source === 'local' ? hasLocal : list.some((x) => x.id === Number(source)));
-    assert.ok(
-      (await api('search?kind=npc&source=' + source + '&q=dog%20stray')).some((x) => x.id === 5917),
-    );
+    assert.ok((await api('search?kind=npc&source=' + source + '&q=dog%20stray')).some((x) => x.id === 5917));
     for (const [kind, id, ids] of [
       ['npc', 50, [77889, 77892, 77893, 77890]],
       ['npc', 5917, [139256, 139255]],
@@ -109,6 +127,11 @@ test(
         assert.ok(!poses.some((p) => p.id === 32767));
         const get = (percent) =>
           api('pose?source=2798&kind=npc&id=' + id + '&sequence=' + sequence + '&percent=' + percent);
+        await verifyPose(
+          (extra) =>
+            api('pose?' + new URLSearchParams({ source, kind: 'npc', id, sequence, percent: 35, ...extra })),
+          id === 50 ? 'Centre head' : 'Left front paw',
+        );
         const first = await get(15),
           second = await get(65),
           again = await get(15);
@@ -143,8 +166,7 @@ test(
         assert.equal((await fetch(url + '/api/pose?source=2798&' + extra)).status, 422);
       }
       const hats = [];
-      for (const id of [1038, 1042])
-        hats.push((await api('model?source=2798&kind=item&id=' + id)).parts[0]);
+      for (const id of [1038, 1042]) hats.push((await api('model?source=2798&kind=item&id=' + id)).parts[0]);
       const [red, blue] = hats;
       assert.deepEqual(red.xyz, blue.xyz);
       assert.ok(red.colors[0] >>> 16 > (red.colors[0] & 255));
@@ -177,6 +199,8 @@ test(
     assert.ok(body.parts.length > 1);
     assert.ok(body.parts.every((p) => p.slot && p.colors.length === p.xyz.length / 9));
     const poses = await get('poses');
+    if (process.env.RS3_LIVE === '2798')
+      await verifyPose((extra) => get('pose', { sequence: poses[0].id, percent: 35, ...extra }), 'Left hand');
     const pose = await get('pose', { sequence: poses[0].id, percent: 35 });
     assert.deepEqual(
       pose.parts.map((p) => p.id),

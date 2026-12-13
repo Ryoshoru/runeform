@@ -6,7 +6,7 @@ import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
 import { hollow } from './resin.js';
 import { diagnose, deviation, tips } from './diagnostics.js';
-import { crosses } from './intersections.js';
+import { crosses, crossings } from './intersections.js';
 import { repair } from './repair.js';
 import { subdivide } from './smooth.js';
 import { addBase } from './base.js';
@@ -20,6 +20,19 @@ function palette({ limit, threshold }) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.poseScan) {
+      const verts = new Float32Array(data.original.flat());
+      const faces = Uint32Array.from({ length: verts.length / 3 }, (_, i) => i);
+      const old = crossings({ verts, faces });
+      const next = crossings({ verts: data.positions, faces }, false, { verts, pairs: old.pairs });
+      if (!old.complete || !next.complete) self.postMessage({ hits: null });
+      else {
+        const before = new Set(old.pairs.map((pair) => pair.join(',')));
+        const hits = new Set(next.pairs.filter((pair) => !before.has(pair.join(','))).flat());
+        self.postMessage({ hits: [...hits] });
+      }
+      return;
+    }
     if (data.plan != null) {
       plans ??= await planSplit(active, result.colors, profile, partBounds);
       const preview = previewSplit(plans[data.plan]);
@@ -75,13 +88,7 @@ self.onmessage = async ({ data }) => {
         data.planExport != null
           ? exportSplit(plans[data.planExport], colors, data.format)
           : data.split && attached.length
-            ? splitFiles(
-                active,
-                findPieces(active),
-                [],
-                keptColors(colors, active.sourceFaces),
-                data.format,
-              )
+            ? splitFiles(active, findPieces(active), [], keptColors(colors, active.sourceFaces), data.format)
             : data.split
               ? splitFiles(result, review, excluded, colors, data.format)
               : data.format === '3mf'

@@ -1,0 +1,609 @@
+import * as T from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { skeleton, deform } from '../src/kinematics.js';
+
+const vector = () => new T.Vector3();
+const name = (n) => n.label || 'Joint ' + n.id;
+const reflect = (q) => new T.Quaternion(q.x, -q.y, -q.z, q.w);
+const mirror = (v) => new T.Vector3(-v.x, v.y, v.z);
+const radians = Math.PI / 180;
+
+// One renderer per open studio, reused while sampling animation frames.
+// All pointer moves stay in this document. Only Use pose runs print preparation.
+export function poseView(host, panel, box, create, action, changed) {
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  const canvas = renderer.domElement;
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(36, 1, 0.1, 1e6);
+  camera.up.set(0, 0, 1);
+  const orbit = new OrbitControls(camera, canvas);
+  const gizmo = new TransformControls(camera, canvas);
+  const target = new T.Object3D();
+  scene.add(target, gizmo.getHelper());
+  gizmo.setSize(0.75);
+  const mat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    roughness: 0.82,
+    flatShading: true,
+  });
+  const mesh = new T.Mesh(new T.BufferGeometry(), mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh, new T.HemisphereLight(0xfffaf2, 0x8992ad, 1.6));
+  for (const [x, y, z, power, color] of [
+    [-3, -4, 6, 2.4, 0xffefd7],
+    [4, -3, 1, 0.95, 0xc0e0ff],
+    [2, 4, 3, 2, 0x9ffff6],
+  ]) {
+    const l = new T.DirectionalLight(color, power);
+    l.position.set(x, y, z);
+    scene.add(l);
+  }
+  const grid = new T.GridHelper(1, 42, 0x74a7aa, 0x7794ad);
+  grid.rotation.x = Math.PI / 2;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.24;
+  scene.add(grid);
+  const lines = create('canvas', null, 'ikLines'),
+    handles = create('div', null, 'ikHandles');
+  const top = create('div', null, 'ikTop toolRow');
+  const status = create('div', null, 'ikStatus');
+  const hint = create('div', null, 'ikHint');
+  const goal = create('div', null, 'ikGoal');
+  goal.hidden = true;
+  const viewButtons = create('div', null, 'toolRow ikViews');
+  host.append(canvas, lines, handles, top, status, hint, goal, viewButtons);
+  const chain = lines.getContext('2d');
+  const select = create('select');
+  select.setAttribute('aria-label', 'Joint');
+  const row = () => create('div', null, 'toolRow');
+  const modes = row(),
+    history = row(),
+    opts = row(),
+    tools = row();
+  const explain = create('p', null, 'helper'),
+    report = create('p', null, 'helper');
+  const button = (label, fn) => action(label, fn, 'tool');
+  function toggle(label, checked, fn) {
+    const el = create('label', null, 'toggle'),
+      c = create('input');
+    c.type = 'checkbox';
+    c.checked = checked;
+    c.onchange = fn;
+    el.append(c, document.createTextNode(label));
+    opts.append(el);
+    return c;
+  }
+  const symmetry = toggle('Mirror', false, refresh);
+  const limits = toggle('Bend limits', true);
+  const all = toggle('All joints', false, refresh);
+  const show = toggle('Handles', true, refresh);
+  const pin = button('Pin joint', () => togglePin([chosen]));
+  const feet = button('Pin feet', () => togglePin(footNodes()));
+  const plant = button('Plant feet', () => {
+    const legs = footNodes();
+    rig.plant(
+      legs,
+      legs.map((n) => n.gap),
+      limits.checked,
+    );
+    commit();
+  });
+  const undo = button('Undo', () => travel(-1)),
+    redo = button('Redo', () => travel(1));
+  const reset = button('Reset edits', () => {
+    rig.load();
+    commit();
+  });
+  const bend = create('input');
+  bend.type = 'range';
+  bend.min = -180;
+  bend.max = 180;
+  bend.value = 0;
+  const pole = create('label', 'Bend direction', 'ikBend');
+  pole.append(bend);
+  const checks = button('Check overlaps', () => {
+    automatic = !automatic;
+    checks.classList.toggle('chosen', automatic);
+    scan();
+  });
+  checks.title = 'Highlight newly intersecting triangles after each edit';
+  const move = button('Drag', () => setMode('move')),
+    axes = button('Axes', () => setMode('translate')),
+    rotate = button('Rotate', () => setMode('rotate'));
+  modes.append(move, axes, rotate);
+  tools.append(pin, feet, plant);
+  history.append(undo, redo, reset);
+  top.append(history);
+  for (const [label, d] of [
+    ['3D', [0.45, -1, 0.27]],
+    ['Front', [0, -1, 0.03]],
+    ['Side', [1, 0, 0.03]],
+    ['Top', [0, -0.00001, 1]],
+  ]) {
+    viewButtons.append(button(label, () => frame(d)));
+  }
+  const control = create('section', null, 'ikControls');
+  control.append(create('h3', 'Joint controls'), select, modes, tools, opts, pole, explain, checks, report);
+  panel.append(control);
+  let sampleFrame,
+    rig,
+    chosen,
+    parts,
+    positions,
+    colors,
+    baseColors,
+    main,
+    center,
+    size,
+    floor,
+    drag,
+    mode = 'move',
+    stack,
+    cursor,
+    checking,
+    automatic = false,
+    timer,
+    disposed = false;
+  function footNodes() {
+    return rig.nodes.filter((n) => / (foot|paw)$/.test(n.label ?? '') && n.movable);
+  }
+  function frame(dir = [0.45, -1, 0.27]) {
+    if (!rig) return;
+    const dist = (size * 1.93) / Math.min(1, camera.aspect);
+    camera.near = dist / 1000;
+    camera.far = dist * 60;
+    camera.updateProjectionMatrix();
+    orbit.target.copy(center);
+    camera.position.copy(center).addScaledVector(vector().fromArray(dir).normalize(), dist);
+    orbit.update();
+    render();
+  }
+  function project(p) {
+    const v = p.clone().project(camera);
+    return [((v.x + 1) * host.clientWidth) / 2, ((1 - v.y) * host.clientHeight) / 2, v.z];
+  }
+  function render() {
+    if (!rig || !chosen || disposed) return;
+    renderer.render(scene, camera);
+    chain.clearRect(0, 0, host.clientWidth, host.clientHeight);
+    const active = new Set([chosen, chosen.up, chosen.two ? chosen.up?.up : null]);
+    for (const n of rig.nodes) {
+      const [x, y, z] = project(n.pos);
+      const visible = show.checked && (main.has(n) || all.checked || n.pin || n === chosen);
+      const dot = n.dot;
+      dot.hidden = !visible || Math.abs(z) > 1;
+      if (dot.hidden) continue;
+      dot.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+      dot.className =
+        'ikDot' +
+        (n === chosen ? ' selected' : '') +
+        (n.pin ? ' pinned' : '') +
+        (n === chosen.twin && symmetry.checked ? ' twin' : '');
+      if (!n.up) continue;
+      if (!all.checked && !active.has(n) && !main.has(n.up)) continue;
+      const [a, b] = project(n.up.pos);
+      const lit = active.has(n) && active.has(n.up);
+      chain.strokeStyle = lit ? '#ffbf68' : all.checked ? '#93ebda60' : '#a0e9db85';
+      chain.lineWidth = lit ? 2.5 : 1.4;
+      chain.beginPath();
+      chain.moveTo(x, y);
+      chain.lineTo(a, b);
+      chain.stroke();
+    }
+  }
+  function resize() {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    lines.width = w * 2;
+    lines.height = h * 2;
+    chain.scale(2, 2);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    render();
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
+  orbit.addEventListener('change', render);
+  gizmo.addEventListener('change', render);
+  function refresh() {
+    if (!rig) return;
+    select.value = chosen.id;
+    limits.parentElement.hidden = !rig.nodes.some((n) => / (hand|foot)$/.test(n.label ?? ''));
+    symmetry.parentElement.hidden = !rig.nodes.some((n) => n.twin);
+    pin.disabled = !chosen.movable;
+    pin.textContent = chosen.pin ? 'Unpin joint' : 'Pin joint';
+    const legs = footNodes();
+    feet.hidden = !legs.length;
+    feet.textContent = legs.every((n) => n.pin) ? 'Unpin feet' : 'Pin feet';
+    undo.disabled = cursor <= 0;
+    redo.disabled = cursor >= stack.length - 1;
+    symmetry.disabled = !chosen.twin;
+    symmetry.parentElement.title = chosen.twin
+      ? 'Mirror changes to ' + name(chosen.twin)
+      : 'No matching joint on the other side';
+    move.disabled = axes.disabled = !chosen.movable || !!chosen.pin;
+    if (move.disabled) mode = 'rotate';
+    for (const [b, key] of [
+      [move, 'move'],
+      [axes, 'translate'],
+      [rotate, 'rotate'],
+    ])
+      b.classList.toggle('chosen', mode === key);
+    pole.hidden = !chosen.two || !!chosen.pin;
+    explain.textContent = chosen.pin
+      ? 'Pinned in place. Unpin to move.'
+      : !chosen.movable
+        ? 'Rotate this pivot using the coloured rings.'
+        : mode === 'rotate'
+          ? 'Drag the dot freely or use a coloured rotation ring.'
+          : mode === 'translate'
+            ? 'Drag an arrow to move along one axis.'
+            : 'Drag a dot to move the limb. Orbit to change the drag plane.';
+    hint.textContent = 'Orbit on empty space  ·  Scroll to zoom  ·  Right-drag to pan';
+    status.textContent =
+      name(chosen) +
+      (chosen.pin
+        ? '  ·  Pinned'
+        : mode === 'rotate'
+          ? '  ·  Rotation'
+          : chosen.translate
+            ? '  ·  Move body'
+            : chosen.two
+              ? '  ·  Two-bone IK'
+              : '  ·  Pivot');
+    gizmo.detach();
+    if (mode !== 'move') {
+      target.position.copy(chosen.pos);
+      target.quaternion.copy(chosen.world);
+      gizmo.setMode(mode);
+      gizmo.setSpace(mode === 'rotate' ? 'local' : 'world');
+      gizmo.attach(target);
+    }
+    render();
+  }
+  function setMode(next) {
+    mode = next;
+    refresh();
+  }
+  function choose(n) {
+    chosen = n;
+    mode = n.movable && !n.pin ? 'move' : 'rotate';
+    refresh();
+  }
+  select.onchange = () => choose(rig.index.get(+select.value));
+  let warningsText = '';
+  function update() {
+    for (const p of parts) deform(p.xyz, p.weights, rig.index, p.output);
+    mesh.geometry.attributes.position.needsUpdate = true;
+    const loose = rig.nodes.filter((n) => n.pin && n.pos.distanceTo(n.pin) > size * 0.002);
+    const warnings = [];
+    if (loose.length) warnings.push('Out of reach · ' + loose.map(name).join(', '));
+    let low = Infinity;
+    for (let i = 2; i < positions.length; i += 3) low = Math.min(low, positions[i]);
+    grid.position.z = low - size * 0.001;
+    let raised = false;
+    for (const n of footNodes()) {
+      const gap = n.sole.length
+        ? n.sole.reduce((z, i) => Math.min(z, positions[i]), Infinity) - low
+        : n.pos.z - n.start.z + floor - low;
+      n.gap = gap;
+      if (gap > size * 0.01) {
+        raised = true;
+        warnings.push(name(n) + ' raised');
+      }
+    }
+    plant.hidden = !raised || !footNodes().every((n) => n.two && n.sole.length);
+    report.textContent = warningsText = warnings.join(' · ');
+    render();
+  }
+  function scan() {
+    clearTimeout(timer);
+    checking?.terminate();
+    checking = null;
+    colors.set(baseColors);
+    mesh.geometry.attributes.color.needsUpdate = true;
+    render();
+    if (!automatic) {
+      report.textContent = warningsText;
+      return;
+    }
+    if (positions.length > 9 * 80000) {
+      report.textContent = 'Overlap scan limited to 80,000 triangles.';
+      return;
+    }
+    timer = setTimeout(() => {
+      checking = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
+      checking.onerror = () => {
+        checking?.terminate();
+        checking = null;
+        report.textContent = 'Overlap scan unavailable.';
+      };
+      checking.onmessage = ({ data }) => {
+        checking?.terminate();
+        checking = null;
+        if (!data.hits) {
+          report.textContent = 'Overlap scan incomplete.';
+          return;
+        }
+        for (const t of data.hits)
+          for (let k = t * 9; k < t * 9 + 9; k += 3) {
+            colors[k] = 1;
+            colors[k + 1] = 0.04;
+            colors[k + 2] = 0.12;
+          }
+        mesh.geometry.attributes.color.needsUpdate = true;
+        report.textContent +=
+          (report.textContent ? ' · ' : '') +
+          (data.hits.length
+            ? data.hits.length + ' faces in new crossings (red)'
+            : 'No new crossings detected');
+        render();
+      };
+      checking.postMessage({ poseScan: true, original: parts.map((p) => p.xyz), positions });
+    }, 250);
+  }
+  function record() {
+    const s = { ...rig.save(), frame: sampleFrame };
+    if (JSON.stringify(s) !== JSON.stringify(stack[cursor])) {
+      stack.splice(cursor + 1);
+      stack.push(s);
+      if (stack.length > 60) stack.shift();
+      cursor = stack.length - 1;
+    }
+  }
+  function commit(push = true) {
+    if (push) record();
+    drag = null;
+    bend.value = 0;
+    goal.hidden = true;
+    orbit.enabled = true;
+    rig.load(stack[cursor]);
+    const state = stack[cursor];
+    changed(
+      state.turns.length || state.pins.length || state.shift.some(Boolean)
+        ? { ...state, limits: limits.checked }
+        : undefined,
+    );
+    update();
+    refresh();
+    scan();
+  }
+  function travel(d) {
+    if (!stack[cursor + d] || drag) return;
+    cursor += d;
+    commit(false);
+  }
+  function togglePin(list) {
+    const enable = !list.every((n) => n.pin);
+    for (const n of list) {
+      n.pin = enable ? n.pos.clone() : null;
+      n.lock = n.world.clone();
+    }
+    if (!enable) mode = 'move';
+    commit();
+  }
+  function start() {
+    clearTimeout(timer);
+    checking?.terminate();
+    checking = null;
+    colors.set(baseColors);
+    mesh.geometry.attributes.color.needsUpdate = true;
+    drag = { saved: rig.save(), from: chosen.pos.clone(), rotation: chosen.world.clone() };
+    orbit.enabled = false;
+  }
+  function change(point, rotation, twist = 0) {
+    rig.load(drag.saved);
+    const twin = symmetry.checked && chosen.twin && !chosen.twin.pin ? chosen.twin : null;
+    const other = twin?.pos.clone(),
+      otherQ = twin?.world.clone();
+    if (rotation) {
+      const delta = rotation.clone().multiply(drag.rotation.clone().invert());
+      rig.rotate(chosen, rotation, limits.checked);
+      if (chosen.pin) chosen.lock = chosen.world.clone();
+      if (twin) rig.rotate(twin, otherQ.premultiply(reflect(delta)), limits.checked);
+    } else {
+      rig.reach(chosen, point, limits.checked, twist);
+      if (twin) rig.reach(twin, other.add(mirror(point.clone().sub(drag.from))), limits.checked, -twist);
+    }
+    rig.pins(limits.checked);
+    update();
+    if (point && point.distanceTo(chosen.pos) > size * 0.005)
+      report.textContent = 'Target beyond reach. Limb length preserved.';
+  }
+  bend.oninput = () => {
+    if (!drag) start();
+    change(drag.from, null, +bend.value * radians);
+  };
+  bend.onchange = () => commit();
+  gizmo.addEventListener('mouseDown', start);
+  gizmo.addEventListener('objectChange', () => {
+    if (drag)
+      change(mode === 'translate' ? target.position : null, mode === 'rotate' ? target.quaternion : null);
+  });
+  gizmo.addEventListener('mouseUp', () => commit());
+  function handle(n) {
+    const dot = create('button', null, 'ikDot');
+    dot.type = 'button';
+    dot.title = name(n);
+    dot.setAttribute('aria-label', name(n));
+    const ray = new T.Raycaster(),
+      plane = new T.Plane();
+    const point = (e) => {
+      const r = canvas.getBoundingClientRect();
+      ray.setFromCamera(
+        { x: (2 * (e.clientX - r.left)) / r.width - 1, y: 1 - (2 * (e.clientY - r.top)) / r.height },
+        camera,
+      );
+      return ray.ray.intersectPlane(plane, vector());
+    };
+    dot.onpointerdown = (e) => {
+      if (e.button !== 0 || drag) return;
+      if (n !== chosen) choose(n);
+      if (mode === 'rotate') {
+        start();
+        drag.pointer = e.pointerId;
+        drag.spin = [e.clientX, e.clientY];
+        dot.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (!n.movable || n.pin) return;
+      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(vector()), n.pos);
+      start();
+      drag.offset = n.pos.clone().sub(point(e));
+      drag.pointer = e.pointerId;
+      dot.setPointerCapture(e.pointerId);
+    };
+    dot.onpointermove = (e) => {
+      if (!drag || drag.pointer !== e.pointerId || n !== chosen) return;
+      if (drag.spin) {
+        const dx = (e.clientX - drag.spin[0]) * 0.012,
+          dy = (e.clientY - drag.spin[1]) * 0.012;
+        const turn = new T.Quaternion().setFromEuler(new T.Euler(dy, dx, 0));
+        const q = turn
+          .premultiply(camera.quaternion)
+          .multiply(camera.quaternion.clone().invert())
+          .multiply(drag.rotation);
+        target.quaternion.copy(q);
+        change(null, q);
+        return;
+      }
+      const p = point(e);
+      if (!p) return;
+      p.add(drag.offset);
+      const [x, y] = project(p);
+      goal.hidden = false;
+      goal.style.left = x + 'px';
+      goal.style.top = y + 'px';
+      change(p);
+    };
+    dot.onpointerup = (e) => {
+      if (drag?.pointer === e.pointerId) commit();
+    };
+    dot.onpointercancel = (e) => {
+      if (drag?.pointer === e.pointerId) commit(false);
+    };
+    dot.onclick = (e) => {
+      if (!e.detail) choose(n);
+    };
+    n.dot = dot;
+    handles.append(dot);
+  }
+  function key(e) {
+    if (!rig || drag || host.inert || e.target.matches('input,select')) return;
+    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
+      e.preventDefault();
+      travel(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1);
+    } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'r') setMode('rotate');
+      if (e.key === 'g') setMode('move');
+      if (e.key === 'f') frame();
+    }
+  }
+  box.addEventListener('keydown', key);
+  function load(data, source, saved) {
+    drag = null;
+    goal.hidden = true;
+    orbit.enabled = true;
+    const previous = chosen?.id,
+      keep = rig && data.controlRig.key === rig.save().key;
+    rig = skeleton(data.controlRig, saved);
+    limits.checked = saved?.limits !== false;
+    if (!rig.nodes.length) throw Error('No editable joints in this pose.');
+    const length = data.parts.reduce((sum, p) => sum + p.xyz.length, 0);
+    positions = new Float32Array(length);
+    colors = new Float32Array(length);
+    let at = 0;
+    const color = new T.Color();
+    parts = data.parts.map((p, i) => {
+      const output = positions.subarray(at, at + p.xyz.length);
+      output.set(p.xyz);
+      for (let j = 0; j < p.xyz.length; j += 9) {
+        color.setHex(source[i]?.colors?.[j / 9] ?? 0x91acbc);
+        for (let k = 0; k < 9; k += 3) color.toArray(colors, at + j + k);
+      }
+      at += p.xyz.length;
+      return { ...p, output };
+    });
+    const feet = footNodes();
+    for (const n of feet) n.sole = [];
+    let corner = 0;
+    for (const part of parts) {
+      for (let k = 0; k < part.weights.length; corner += 3) {
+        const count = part.weights[k++];
+        let owner,
+          weight = 0;
+        for (let i = 0; i < count; i++) {
+          const joint = rig.index.get(part.weights[k++]),
+            w = part.weights[k++];
+          if (w > weight) {
+            weight = w;
+            owner = joint;
+          }
+        }
+        while (owner && !owner.sole) owner = owner.up;
+        if (owner) owner.sole.push(corner + 2);
+      }
+    }
+    baseColors = colors.slice();
+    mesh.geometry.dispose();
+    mesh.geometry = new T.BufferGeometry();
+    mesh.geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
+    mesh.geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+    mesh.geometry.computeBoundingBox();
+    const bounds = mesh.geometry.boundingBox;
+    center = bounds.getCenter(vector());
+    size = Math.max(...bounds.getSize(vector()).toArray(), 1);
+    grid.scale.setScalar(size * 3);
+    grid.position.copy(center);
+    floor = bounds.min.z;
+    handles.replaceChildren();
+    main = new Set(rig.nodes.filter((n) => n.label));
+    if (main.size === rig.nodes.length) all.parentElement.hidden = true;
+    else all.parentElement.hidden = false;
+    if (!main.size) {
+      const rank = rig.nodes.filter((n) => n.movable).sort((a, b) => b.offset.length() - a.offset.length());
+      for (const n of rank)
+        if (main.size < 18 && [...main].every((m) => m.pos.distanceTo(n.pos) > size * 0.067)) main.add(n);
+      if (!main.size) main.add(rig.nodes[0]);
+    }
+    rig.nodes.forEach(handle);
+    const options = [...rig.nodes].sort((a, b) => Number(main.has(b)) - Number(main.has(a)) || a.id - b.id);
+    select.replaceChildren(...options.map((n) => new Option(name(n), n.id)));
+    sampleFrame = data.frame;
+    chosen = null;
+    stack = [];
+    cursor = -1;
+    resize();
+    if (!keep) frame();
+    choose(
+      (keep && rig.index.get(previous)) ||
+        options.find((n) => n.label === 'Left hand' || n.label === 'Centre head') ||
+        options.find((n) => n.two) ||
+        options[0],
+    );
+    if (saved && saved.frame != null && saved.frame !== data.frame) rig.pins(limits.checked);
+    commit();
+  }
+  return {
+    load,
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+      checking?.terminate();
+      observer.disconnect();
+      box.removeEventListener('keydown', key);
+      orbit.dispose();
+      gizmo.dispose();
+      mesh.geometry.dispose();
+      mat.dispose();
+      grid.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}

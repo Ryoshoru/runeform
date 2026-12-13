@@ -26,7 +26,17 @@ Use **Gallery** above the search results to preview six models at a time. Each p
 
 ## Pose studio and scenes
 
-Choose a body, then open **Parts → Pose studio**. Choose an animation and tap one of six frame thumbnails. The usual Position slider still supports finer timing. Pick a joint on the front or side view and rotate it, or drag an orange joint on a linked skeletal rig to bend up to two parents. Legacy pivots allow rotation only. This is a geometric solver without anatomical constraints. Some cache bones affect invisible details. Save a pose as a favourite to reuse its frame and edits. **Use pose** bakes the changes into the printable figure.
+Open an NPC or player body and click **Pose studio**. On desktop, choose a starting frame and drag a turquoise joint in the viewport. The selected joint turns orange. For a first try, open Amaskitty (NPC 32217), enable **Mirror** and drag the left hand upwards.
+
+![Pose studio with mirrored arms, pinned feet and the rotation rings on Amaskitty’s left hand](docs/pose-studio.png)
+
+- Drag empty space to orbit, right-drag to pan and scroll to zoom. **Drag** (G) moves a joint in the screen plane. Orbit to change depth or use **Axes**. **Rotate** (R) gives you coloured rings and free rotation on the centre dot. **F** reframes the body.
+- **Pin joint** and **Pin feet** hold the current position and orientation while you adjust the body. Drag **Hips** on mapped humanoids to lower the body. **Plant feet** appears for supported raised feet and tries to bring their lowest vertices to the floor. Blue squares mark pins. An unreachable pin can slip.
+- **Mirror** copies changes to a matched joint. **Bend direction** swivels a two-bone chain. **Bend limits** use the starting pose to guide recognised elbows and knees. Turn on **All joints** for detail work or use the joint list to select overlapping handles.
+- **Check overlaps** highlights faces involved in new triangle crossings in red after you release a control. It compares with the starting frame, including equipped items, up to 80,000 triangles. It can miss contact and coplanar surfaces. Review the final mesh and slicer preview.
+- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Close** discards unapplied changes.
+
+The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Narrow screens retain the front and side editor. Desktop edits are preserved there until you reset them.
 
 For player bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
 

@@ -1,3 +1,4 @@
+import { poseView } from './poseView.js';
 export const field = (id) => document.getElementById(id);
 export function create(tag, text, cls) {
   const node = document.createElement(tag);
@@ -119,7 +120,17 @@ export function posing(model, state, query, apply) {
   const editor = create('div', null, 'rigEditor');
   const library = create('div', null, 'toolRow');
   const tools = create('div', null, 'toolRow');
-  content.append(selector, strip, editor, tools, library);
+  const desktop = matchMedia('(min-width: 900px) and (min-height: 520px)').matches;
+  let view, again;
+  const panel = create('div', null, 'ikPanel');
+  const stage = create('div', null, 'ikStage');
+  if (desktop) {
+    content.classList.add('ikStudio');
+    content.append(stage, panel);
+    panel.append(create('h3', 'Animation'), selector, strip);
+    const bar = box.querySelector('.studioBar');
+    bar.insertBefore(tools, bar.lastChild);
+  } else content.append(selector, strip, editor, tools, library);
   let frame = state.percent,
     edits = structuredClone(state.edit ?? {}),
     selection,
@@ -127,16 +138,54 @@ export function posing(model, state, query, apply) {
     version = 0,
     sequence;
   const frames = new Map();
-  async function sample(percent, edit = {}) {
-    return query('pose', { kind: model.kind, id: model.id, sequence, percent, edit: JSON.stringify(edit) });
+  let series = 0;
+  if (desktop) {
+    try {
+      view = poseView(stage, panel, box, create, action, (studio) => {
+        edits.studio = studio;
+      });
+      box.addEventListener('close', () => view.dispose(), { once: true });
+      panel.append(library);
+    } catch (error) {
+      notice.textContent = 'Cannot start the 3D editor. ' + error.message;
+      return;
+    }
+  }
+  async function sample(percent, edit = {}, live = false) {
+    return query('pose', {
+      kind: model.kind,
+      id: model.id,
+      sequence,
+      percent,
+      live: live ? 1 : 0,
+      edit: JSON.stringify(edit),
+    });
   }
   async function draw() {
     const seq = ++version;
     tools.inert = true;
+    stage.inert = true;
+    panel.querySelector('.ikControls')?.setAttribute('inert', '');
     notice.textContent = 'Sampling pose…';
     try {
-      const data = await sample(frame, edits);
+      const data = await sample(frame, edits, desktop);
       if (!active() || seq !== version) return;
+      if (desktop) {
+        view.load({ ...data, frame }, model.parts, edits.studio);
+        again.hidden = !edits.rotations && !edits.goal;
+        stage.inert = false;
+        panel.querySelector('.ikControls').inert = false;
+        notice.textContent =
+          data.controlRig.type +
+          ' · ' +
+          data.controlRig.nodes.length +
+          ' joints · Frame ' +
+          frame +
+          '% · Source body before print processing';
+        tools.inert = false;
+        for (const b of strip.children) b.classList.toggle('chosen', Number(b.value) === frame);
+        return;
+      }
       const joints = data.joints;
       if (!joints.length) throw Error('No editable joints in this pose.');
       if (!joints.some((j) => j.id === selection)) selection = joints.find((j) => j.ik)?.id ?? joints[0].id;
@@ -203,9 +252,11 @@ export function posing(model, state, query, apply) {
         row.append(range, value);
         controls.append(row);
       }
-      const hint = joint.ik
-        ? 'Drag the orange joint to bend its chain.'
-        : 'Select a dot to rotate a joint.';
+      const hint = edits.studio
+        ? 'Desktop pose applied. Reset edits to start over here.'
+        : joint.ik
+          ? 'Drag the orange joint to bend its chain.'
+          : 'Select a dot to rotate a joint.';
       controls.append(
         action('Reset edits', () => {
           edits = {};
@@ -221,7 +272,12 @@ export function posing(model, state, query, apply) {
         ];
       };
       let down;
+      if (edits.studio) {
+        choose.disabled = true;
+        controls.querySelectorAll('input').forEach((el) => (el.disabled = true));
+      }
       canvas.onpointerdown = (e) => {
+        if (edits.studio) return;
         down = point(e);
         canvas.setPointerCapture(e.pointerId);
       };
@@ -254,7 +310,17 @@ export function posing(model, state, query, apply) {
       tools.inert = false;
       for (const b of strip.children) b.classList.toggle('chosen', Number(b.value) === frame);
     } catch (e) {
-      if (version === seq) notice.textContent = e.message;
+      if (version === seq) {
+        notice.textContent = e.message;
+        if (desktop && edits.studio)
+          notice.append(
+            ' ',
+            action('Load unedited frame', () => {
+              edits = {};
+              draw();
+            }),
+          );
+      }
     }
   }
   async function load(next, percent = 35, edit = {}) {
@@ -262,19 +328,19 @@ export function posing(model, state, query, apply) {
     frame = percent;
     edits = structuredClone(edit);
     selection = null;
-    const token = sequence;
+    const token = ++series;
     strip.replaceChildren();
     editor.replaceChildren();
     await draw();
     for (const f of [0, 20, 40, 60, 80, 100]) {
-      if (!active() || token !== sequence) return;
+      if (!active() || token !== series) return;
       try {
-        const id = token + '/' + f;
+        const id = sequence + '/' + f;
         if (!frames.has(id)) {
           const d = await sample(f);
           frames.set(id, thumbnail(d.parts, model.parts));
         }
-        if (!active() || token !== sequence) return;
+        if (!active() || token !== series) return;
         const b = action(f + '%', () => {
           frame = f;
           draw();
@@ -321,6 +387,14 @@ export function posing(model, state, query, apply) {
       favorites();
     }),
   );
+  if (desktop) {
+    again = action('Clear mobile rotations', () => {
+      edits = { studio: edits.studio };
+      draw();
+    });
+    again.hidden = !state.edit?.rotations && !state.edit?.goal;
+    panel.querySelector('.ikControls').append(again);
+  }
   selector.onchange = () => load(selector.value);
   tools.inert = true;
   notice.textContent = 'Reading pose list…';

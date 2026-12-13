@@ -1,3 +1,5 @@
+import { controls, limbBlend } from './controls.js';
+import { deform, skeleton } from './kinematics.js';
 import { editRig } from './joints.js';
 import { AnimationMixer, BufferGeometry, LoopOnce, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { mergeBoneids, mergeModelDatas } from 'alt1cache/src/3d/modeltothree';
@@ -34,8 +36,7 @@ export async function listPoses(source, npc) {
 // Mount the rig once for every part of the NPC. Relative joint pivots depend
 // on all meshes in the body, even if some parts are hidden for printing.
 async function rig(source, npc, seqId) {
-  if (!(await listPoses(source, npc)).some((p) => p.id === seqId))
-    throw Error('Unknown pose for this body.');
+  if (!(await listPoses(source, npc)).some((p) => p.id === seqId)) throw Error('Unknown pose for this body.');
   const def = typeof npc === 'object' ? npc : await source.definition('npc', npc);
   const seq = await source.getObject('sequences', seqId);
   const modern = seq.skeletal_animation != null;
@@ -58,16 +59,25 @@ async function rig(source, npc, seqId) {
     posed.set(mesh, node);
   }
   if (!posed.size) throw Error('No matching skin weights.');
+  let frameMap, frameId;
   const cache = {
     engine: {
       rawsource: source,
-      getObject: source.getObject.bind(source),
+      async getObject(type, id) {
+        const value = await source.getObject(type, id);
+        if (type === 'framemaps') {
+          frameMap = value;
+          frameId = id;
+        }
+        return value;
+      },
       getArchiveById: source.getArchiveById.bind(source),
     },
   };
   let clip;
   if (modern) {
     const anim = await parseSkeletalAnimation(cache, seq.skeletal_animation);
+    frameId = anim.framebaseid;
     await mountSkeletalSkeleton(root, cache, anim.framebaseid);
     clip = anim.clip;
   } else if (seq.frames?.length) {
@@ -97,40 +107,80 @@ async function rig(source, npc, seqId) {
       const parent = bones.indexOf(bones[id]?.parent);
       if (parent >= 0) used.add(parent);
     }
+  const rest = modern
+    ? posed
+        .values()
+        .next()
+        .value.skeleton.boneInverses.map((m) =>
+          new Vector3().setFromMatrixPosition(m.clone().invert()).toArray(),
+        )
+    : null;
   let previous;
-  return (percent, edits) => {
+  return (percent, edits, live) => {
     if (previous) bones.forEach((b, i) => b.quaternion.copy(previous[i]));
     action.reset().play();
     mixer.setTime((clip.duration * percent) / 100);
     previous = bones.map((b) => b.quaternion.clone());
     const joints = editRig(bones, edits, modern, scaleXZ, scaleY).filter((j) => used.has(j.id));
     root.updateMatrixWorld(true);
+    const rig = live || edits?.studio ? controls(joints, frameMap, rest, type + '-' + frameId) : null;
+    const blend = rig && limbBlend(rig);
+    const drive = edits?.studio && !live ? skeleton(rig, edits.studio) : null;
+    if (drive && edits.studio.frame !== percent) drive.pins(edits.studio.limits !== false);
     const result = [];
     for (const [partIndex, data] of parts.entries()) {
-      const xyz = [];
+      const xyz = [],
+        weights = [];
       for (const mesh of data.meshes) {
         const node = posed.get(mesh);
         const { indices, attributes } = mesh;
         for (let i = 0; i < indices.count; i += 3)
           for (const j of [i, i + 2, i + 1]) {
             const v = indices.getX(j);
+            const start = weights.length;
+            if (rig) {
+              weights.push(0);
+              if (node) {
+                const { skinIndex, skinWeight } = node.geometry.attributes;
+                for (let k = 0; k < skinIndex.itemSize; k++) {
+                  const w = skinWeight.getComponent(v, k),
+                    id = rig.owner[skinIndex.getComponent(v, k)];
+                  if (w > 0 && id != null) {
+                    weights.push(id, w);
+                    weights[start]++;
+                  }
+                }
+              }
+            }
             point.fromBufferAttribute(attributes.pos, v);
             if (node) node.applyBoneTransform(v, point);
             xyz.push(point.x * scaleXZ, point.z * scaleXZ, point.y * scaleY);
+            if (blend) blend(weights, start, xyz);
           }
       }
       if (!xyz.every(Number.isFinite)) throw Error('Invalid pose coordinates.');
-      if (xyz.length) result.push({ id: ids[partIndex], xyz });
+      if (xyz.length)
+        result.push({
+          id: ids[partIndex],
+          xyz: drive ? Array.from(deform(xyz, weights, drive.index)) : xyz,
+          ...(live ? { weights } : {}),
+        });
     }
-    return { parts: result, joints, rig: type, duration: clip.duration };
+    return {
+      parts: result,
+      ...(live ? { controlRig: rig } : {}),
+      joints,
+      rig: type,
+      duration: clip.duration,
+    };
   };
 }
-export async function pose(source, npc, seqId, percent, edits) {
+export async function pose(source, npc, seqId, percent, edits, live = false) {
   const key = (typeof npc === 'object' ? npc.models.join(',') : npc) + '/' + seqId;
   if (source.lastRig?.key !== key) source.lastRig = { key, build: rig(source, npc, seqId) };
   const current = source.lastRig;
   try {
-    return (await current.build)(percent, edits);
+    return (await current.build)(percent, edits, live);
   } catch (err) {
     if (current === source.lastRig) source.lastRig = null;
     throw err;
