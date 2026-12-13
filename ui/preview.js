@@ -46,6 +46,7 @@ export function preview(host) {
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
+  let topology, faceColors;
   let mode = '3D',
     size = [100, 100, 100];
   function frame(next = mode) {
@@ -86,15 +87,43 @@ export function preview(host) {
       mat.wireframe = flag;
       render();
     },
+    color(colors) {
+      faceColors = colors;
+      const g = mesh.geometry;
+      if (colors) {
+        const rgb = new Float32Array(colors.length * 9);
+        const cache = new Map();
+        for (let i = 0; i < colors.length; i++) {
+          const c = colors[i];
+          if (!cache.has(c)) cache.set(c, new T.Color(c).toArray());
+          const v = cache.get(c);
+          for (let j = 0; j < 9; j += 3) rgb.set(v, i * 9 + j);
+        }
+        const attr = g.getAttribute('color');
+        if (attr) {
+          attr.array.set(rgb);
+          attr.needsUpdate = true;
+        } else g.setAttribute('color', new T.BufferAttribute(rgb, 3));
+      }
+      mat.color.set(colors ? 0xffffff : 0xe6e1d8);
+      mat.vertexColors = !!colors;
+      mat.needsUpdate = true;
+      render();
+    },
     show(data, reset) {
       mesh.geometry.dispose();
+      topology?.dispose();
       const g = new T.BufferGeometry();
+      topology = g;
       g.setAttribute('position', new T.BufferAttribute(data.verts, 3));
       g.setIndex(new T.BufferAttribute(data.faces, 1));
       if (data.smooth) g.computeVertexNormals();
       mat.flatShading = !data.smooth;
       mat.needsUpdate = true;
-      mesh.geometry = g;
+      // Split only the render copy at seams. Printable topology stays welded.
+      mesh.geometry = g.toNonIndexed();
+      if (!data.smooth) mesh.geometry.computeVertexNormals();
+
       size = data.size;
       const dim = Math.max(...size);
       grid.scale.setScalar(dim * 1.6);
@@ -115,7 +144,37 @@ export function preview(host) {
     },
     async glb() {
       const copy = mesh.clone();
-      copy.material = new T.MeshStandardMaterial({ color: 0xdddddd, side: T.DoubleSide });
+      copy.material = new T.MeshStandardMaterial({
+        color: mat.vertexColors ? 0xffffff : 0xdddddd,
+        vertexColors: mat.vertexColors,
+        side: T.DoubleSide,
+      });
+      // glTF attaches colour to vertices. Split only where neighbouring
+      // triangles disagree, and reuse the original indices in mono mode.
+      copy.geometry = topology;
+      if (faceColors) {
+        const src = topology.index.array;
+        const remap = new Map(),
+          index = new Uint32Array(src.length);
+        const dst = new T.BufferGeometry();
+        for (let i = 0; i < src.length; i++) {
+          const key = src[i] * 16777216 + faceColors[Math.floor(i / 3)];
+          if (!remap.has(key)) remap.set(key, remap.size);
+          index[i] = remap.get(key);
+        }
+        dst.setIndex(new T.BufferAttribute(index, 1));
+        for (const name of topology.hasAttribute('normal')
+          ? ['position', 'normal', 'color']
+          : ['position', 'color']) {
+          const input = mesh.geometry.getAttribute(name).array;
+          const array = new Float32Array(remap.size * 3);
+          for (let i = 0; i < src.length; i++) {
+            for (let j = 0; j < 3; j++) array[3 * index[i] + j] = input[3 * i + j];
+          }
+          dst.setAttribute(name, new T.BufferAttribute(array, 3));
+        }
+        copy.geometry = dst;
+      }
       // glTF uses metres and Y-up. STL and 3MF remain Z-up in millimetres.
       copy.rotation.x = -Math.PI / 2;
       copy.scale.setScalar(0.001);
@@ -124,6 +183,7 @@ export function preview(host) {
         return await new GLTFExporter().parseAsync(copy, { binary: true });
       } finally {
         copy.material.dispose();
+        if (copy.geometry !== topology) copy.geometry.dispose();
       }
     },
   };

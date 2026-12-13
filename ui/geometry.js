@@ -37,7 +37,9 @@ export function fit(data, length) {
   return Float32Array.from(data, (x, i) => (x - origin[i % 3]) * k);
 }
 
-export function inspect(xyz, clean = false) {
+export function inspect(xyz, clean = false, paint) {
+  if (paint && paint.length !== xyz.length / 9) throw Error('Missing face colours.');
+  const colors = paint && new Uint32Array(paint.length);
   const map = new Map(),
     edges = new Map(),
     seen = new Set(),
@@ -85,6 +87,7 @@ export function inspect(xyz, clean = false) {
       }
       seen.add(key);
     }
+    if (colors) colors[faces.length / 3] = paint[i / 9];
     faces.push(a, b, c);
     edge(a, b);
     edge(b, c);
@@ -115,7 +118,15 @@ export function inspect(xyz, clean = false) {
     if (Math.round(n / 65536) === 1) open++;
     else if (n !== 131072) bad++;
   }
-  return { verts: new Float32Array(verts), faces: new Uint32Array(faces), open, bad, removed, shells };
+  return {
+    colors: colors?.subarray(0, faces.length / 3),
+    verts: new Float32Array(verts),
+    faces: new Uint32Array(faces),
+    open,
+    bad,
+    removed,
+    shells,
+  };
 }
 
 export function stl({ verts: v, faces: f }) {
@@ -154,15 +165,34 @@ export function stl({ verts: v, faces: f }) {
   return buf;
 }
 
-export function threeMF({ verts: v, faces: f }) {
+export function threeMF({ verts: v, faces: f, colors }) {
+  // Standard Materials and Properties extension. Keep a single welded mesh
+  // and give all three corners of each face the same sRGB property.
   const xml = [
-    '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>',
+    '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"',
   ];
+  const ids = new Map();
+  if (colors) {
+    if (colors.length !== f.length / 3) throw Error('Missing face colours.');
+    xml.push(
+      ' xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources><m:colorgroup id="2">',
+    );
+    for (const c of colors)
+      if (!ids.has(c)) {
+        ids.set(c, ids.size);
+        xml.push('<m:color color="#' + c.toString(16).padStart(6, '0').toUpperCase() + '"/>');
+      }
+    xml.push('</m:colorgroup><object id="1" type="model" pid="2" pindex="0">');
+  } else xml.push('><resources><object id="1" type="model">');
+  xml.push('<mesh><vertices>');
   for (let i = 0; i < v.length; i += 3)
     xml.push('<vertex x="' + v[i] + '" y="' + v[i + 1] + '" z="' + v[i + 2] + '"/>');
   xml.push('</vertices><triangles>');
-  for (let i = 0; i < f.length; i += 3)
-    xml.push('<triangle v1="' + f[i] + '" v2="' + f[i + 1] + '" v3="' + f[i + 2] + '"/>');
+  for (let i = 0; i < f.length; i += 3) {
+    const id = colors && ids.get(colors[i / 3]);
+    const paint = colors ? ` pid="2" p1="${id}" p2="${id}" p3="${id}"` : '';
+    xml.push(`<triangle v1="${f[i]}" v2="${f[i + 1]}" v3="${f[i + 2]}"${paint}/>`);
+  }
   xml.push('</triangles></mesh></object></resources><build><item objectid="1"/></build></model>');
   return zipSync(
     {
@@ -176,4 +206,26 @@ export function threeMF({ verts: v, faces: f }) {
     },
     { level: 4 },
   );
+}
+
+// Some cache meshes contain fully transparent marker triangles. Keep indices
+// aligned across all streams when hiding them, including the four FDM samples.
+export function withoutMarkers(part) {
+  if (!part.visible || !part.markers?.length) return part;
+  const skip = new Set(part.markers);
+  function filter(input, stride) {
+    const output = new input.constructor(input.length - stride * skip.size);
+    for (let i = 0, k = 0; i < input.length; i += stride) {
+      if (skip.has(i / stride)) continue;
+      output.set(input.subarray(i, i + stride), k);
+      k += stride;
+    }
+    return output;
+  }
+  return {
+    ...part,
+    xyz: filter(part.xyz, 9),
+    colors: filter(part.colors, 1),
+    samples: filter(part.samples, 4),
+  };
 }

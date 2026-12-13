@@ -53,12 +53,45 @@
         </div>
         <div class="caption"><span id="resultsLabel">Quick picks</span><span id="count"></span></div>
         <div id="results"></div>
-        <div class="footnote">
-          <i data-lucide="info"></i
-          ><span
-            >Search uses cache names. Click a model to open it or use + to add it to the assembly.</span
-          >
-        </div>
+        <section id="paint" hidden>
+          <div class="row">
+            <h2>Colour</h2>
+            <span id="coverage"></span>
+          </div>
+          <div class="segment" id="modes">
+            <button value="full">Full colour</button>
+            <button value="filament" class="on">Filaments</button>
+            <button value="mono">Mono</button>
+          </div>
+          <div id="separation">
+            <label class="row"
+              >Palette limit
+              <select id="limit">
+                <option value="9">9 · H3C</option>
+                <option>8</option>
+                <option>7</option>
+                <option>6</option>
+                <option>5</option>
+                <option>4</option>
+                <option>3</option>
+                <option>2</option>
+              </select>
+            </label>
+            <div id="swatches"></div>
+            <label class="row"
+              >Merge patches below
+              <select id="threshold">
+                <option value="0">Off</option>
+                <option value="0.25" selected>0.25 mm²</option>
+                <option value="0.5">0.5 mm²</option>
+                <option value="1">1 mm²</option>
+                <option value="2">2 mm²</option>
+              </select>
+            </label>
+          </div>
+          <div class="row"><span id="paintHint"></span><button id="resetPaint" hidden>Reset</button></div>
+          <p id="missing" hidden></p>
+        </section>
       </aside>
       <section id="stage">
         <div id="view"></div>
@@ -93,6 +126,10 @@
             <select id="variant" aria-label="Model variant" hidden></select>
             <div class="caption">Assembly <span id="partCount"></span></div>
             <div id="parts"></div>
+            <label id="markers" hidden
+              ><input type="checkbox" checked id="hideMarkers" /> Hide transparent faces
+              <span id="markerCount"></span
+            ></label>
           </section>
           <section>
             <h2>Print setup</h2>
@@ -140,6 +177,7 @@
               ><button value="glb">GLB</button>
             </div>
           </div>
+          <p id="fileHint" hidden></p>
           <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
         </div>
       </aside>
@@ -153,7 +191,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.1</h2>
+      <h2>Runeform 0.2</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -166,6 +204,12 @@
         Exports contain static geometry. Original preserves triangles. Clean removes duplicate and
         degenerate faces. FDM solid rebuilds the surface, fills enclosed spaces and can fuse or soften
         details. Inspect detached shells, thin areas and supports in your slicer.
+      </p>
+      <p>
+        Full colour samples the surface per face. Filaments groups similar colours by area. Click a swatch
+        to change a group, or expand a part to override its colour. Changing the model or palette limit
+        resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL loses
+        colour.
       </p>
       <p>Powered by Skillbert’s RSMV and OpenRS2. For personal projects only. No affiliation with Jagex.</p>
       <p>

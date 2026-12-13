@@ -4,7 +4,6 @@ import {
   Database,
   CircleHelp,
   Search,
-  Info,
   Box,
   Pentagon,
   Grid3x3,
@@ -28,6 +27,7 @@ import {
   Shell,
   Cat,
 } from 'lucide';
+import { paintSlots } from './palette.js';
 import { preview } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
@@ -53,7 +53,6 @@ createIcons({
     Database,
     CircleHelp,
     Search,
-    Info,
     Box,
     Pentagon,
     Grid3x3,
@@ -76,6 +75,93 @@ let preset = 'raw',
   busy = false,
   ready = false,
   view;
+let mode = 'filament',
+  sourceColors,
+  swatches = [],
+  slots,
+  edits = new Map();
+const limit = () => (mode === 'filament' ? Number($('limit').value) : 0);
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const palette = () => swatches.map((c) => edits.get(c) ?? c);
+function fileHint() {
+  const mono = mode === 'mono';
+  const hint =
+    format === 'stl' && !mono
+      ? 'STL drops colour. Choose 3MF to keep it.'
+      : format === '3mf' && mode === 'full'
+        ? 'Check the colour count in Bambu Studio before accepting simplification.'
+        : '';
+  $('fileHint').hidden = !hint;
+  show('fileHint', hint);
+}
+function applyColors() {
+  const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
+  view.color(colors);
+  $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
+  const count = mode === 'full' ? new Set(sourceColors).size : new Set(palette()).size;
+  show(
+    'coverage',
+    mode === 'mono' ? 'No colour data' : fmt(count) + (count === 1 ? ' colour' : ' colours'),
+  );
+  fileHint();
+}
+function colorInput(c, label, change) {
+  const input = el('input');
+  input.type = 'color';
+  input.value = hex(c);
+  input.title = label + ' · ' + input.value;
+  input.setAttribute('aria-label', label);
+  input.onchange = () => {
+    input.title = label + ' · ' + input.value;
+    change(parseInt(input.value.slice(1), 16));
+  };
+  return input;
+}
+function drawPaint() {
+  $('paint').hidden = false;
+  $('separation').hidden = mode !== 'filament';
+  $('swatches').replaceChildren(
+    ...palette().map((c, i) =>
+      colorInput(c, 'Change colour ' + (i + 1), (value) => {
+        edits.set(swatches[i], value);
+        applyColors();
+      }),
+    ),
+  );
+  show(
+    'paintHint',
+    {
+      filament: 'Click a swatch to recolour its region.',
+      full: 'Keep all sampled face colours.',
+      mono: 'Export geometry only.',
+    }[mode],
+  );
+  const missing = parts.reduce((n, p) => n + (p.visible && p.override == null ? p.fallback : 0), 0);
+  $('missing').hidden = !missing || mode === 'mono';
+  show('missing', 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.');
+  applyColors();
+}
+$('resetPaint').onclick = () => {
+  edits.clear();
+  drawPaint();
+};
+function recolor() {
+  if (!ready) return;
+  block('Matching colours…');
+  worker.postMessage({ recolor: true, limit: limit(), threshold: Number($('threshold').value) });
+}
+$('threshold').onchange = recolor;
+$('hideMarkers').onchange = () => processMesh(true);
+$('limit').onchange = () => {
+  edits.clear();
+  recolor();
+};
+$('modes').onclick = (e) => {
+  if (!e.target.value || e.target.value === mode) return;
+  mode = e.target.value;
+  select('modes', e.target);
+  recolor();
+};
 const names = { npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
 const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid' };
 function message(text, error = false) {
@@ -191,11 +277,16 @@ async function load(id, append = false, variant = 0, category = kind) {
     if (!append) {
       parts = [];
       model = data;
+      edits.clear();
     }
     parts.push(
       ...data.parts.map((p) => ({
         id: p.id,
         xyz: new Float32Array(p.xyz),
+        colors: new Uint32Array(p.colors),
+        samples: new Uint32Array(p.samples),
+        fallback: p.fallback,
+        markers: p.markers,
         visible: true,
         offset: [0, 0, 0],
         angle: 0,
@@ -224,6 +315,9 @@ async function load(id, append = false, variant = 0, category = kind) {
 $('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind);
 function drawParts() {
   const host = $('parts');
+  const markers = parts.reduce((n, p) => n + (p.visible ? p.markers.length : 0), 0);
+  $('markers').hidden = !markers;
+  show('markerCount', '(' + markers + ')');
   host.replaceChildren();
   show('partCount', parts.filter((p) => p.visible).length + ' / ' + parts.length);
   for (const p of parts) {
@@ -262,6 +356,24 @@ function drawParts() {
       };
       l.append(input);
       edit.append(l);
+    }
+    const override = el('label', 'partColor', 'Part colour');
+    override.append(
+      colorInput(p.override ?? p.colors[0], 'Override model ' + p.id, (value) => {
+        p.override = value;
+        drawParts();
+        processMesh();
+      }),
+    );
+    edit.append(override);
+    if (p.override != null) {
+      const restore = el('button', 'restore', 'Restore');
+      restore.onclick = () => {
+        delete p.override;
+        drawParts();
+        processMesh();
+      };
+      edit.append(restore);
     }
     const label = el('span', '', 'Model ' + p.id);
     label.title = p.owner;
@@ -305,11 +417,14 @@ function processMesh(reset = false) {
       ' extra layer' +
       (radius === 1 ? '' : 's'),
   );
-  if (!parts.some((p) => p.visible)) {
+  if (!parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))) {
     $('view').hidden = true;
+    $('paint').hidden = true;
     show('bounds', '—');
     show('triangles', '—');
     block('');
+    if (parts.some((p) => p.visible))
+      message('Only transparent faces remain. Uncheck Hide transparent faces to see them.', true);
     return;
   }
   $('view').hidden = false;
@@ -319,6 +434,7 @@ function processMesh(reset = false) {
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
       $('view').hidden = true;
+      $('paint').hidden = true;
       fail(Error(r.error));
       return;
     }
@@ -326,7 +442,16 @@ function processMesh(reset = false) {
       download(r.bytes);
       return;
     }
+    swatches = r.palette || [];
+    slots = r.slots;
+    if (r.recolor) {
+      drawPaint();
+      block('');
+      return;
+    }
+    sourceColors = r.colors;
     view.show(r, reset);
+    drawPaint();
     ready = true;
     show('mode', presets[preset]);
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
@@ -355,7 +480,16 @@ function processMesh(reset = false) {
     );
     block('');
   };
-  worker.postMessage({ parts, length, preset, resolution, radius });
+  worker.postMessage({
+    parts,
+    hideMarkers: $('hideMarkers').checked,
+    length,
+    preset,
+    resolution,
+    radius,
+    limit: limit(),
+    threshold: Number($('threshold').value),
+  });
 }
 for (const id of ['length', 'resolution', 'thickness']) $(id).onchange = () => processMesh(true);
 $('presets').onclick = (e) => {
@@ -377,6 +511,7 @@ $('presets').onclick = (e) => {
 $('formats').onclick = (e) => {
   if (!e.target.value) return;
   format = e.target.value;
+  fileHint();
   select('formats', e.target);
   $('export').querySelector('span').textContent = 'Export ' + format.toUpperCase();
 };
@@ -384,7 +519,13 @@ function download(bytes) {
   const a = el('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   a.download =
-    [model.name.replace(/[^a-z0-9]+/gi, '-'), model.id, preset, $('length').value + 'mm'].join('_') +
+    [
+      model.name.replace(/[^a-z0-9]+/gi, '-'),
+      model.id,
+      preset,
+      format === 'stl' ? 'mono' : mode === 'filament' ? new Set(palette()).size + 'col' : mode,
+      $('length').value + 'mm',
+    ].join('_') +
     '.' +
     format;
   a.click();
@@ -395,7 +536,7 @@ $('export').onclick = async () => {
   block('Encoding ' + format.toUpperCase() + '…');
   try {
     if (format === 'glb') download(await view.glb());
-    else worker.postMessage({ format });
+    else worker.postMessage({ format, mode, palette: palette() });
   } catch (e) {
     fail(e);
   }
@@ -445,6 +586,7 @@ function switchSource() {
   $('view').hidden = true;
   show('bounds', '—');
   show('triangles', '—');
+  $('paint').hidden = true;
   const previous = model;
   model = null;
   show('name', 'Select a model');

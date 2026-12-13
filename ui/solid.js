@@ -2,7 +2,7 @@ import { bounds, fit } from './geometry.js';
 
 // Convert a triangle soup to a binary solid on a padded grid. Thickness is
 // approximate. Closing gaps and losing small surface details are intentional.
-export function solidify(data, resolution, radius) {
+export function solidify(data, resolution, radius, paint) {
   const { min, size } = bounds(data),
     length = Math.max(...size);
   const pitch = length / resolution;
@@ -19,6 +19,9 @@ export function solidify(data, resolution, radius) {
   const [nx, ny, nz] = size.map((s) => Math.ceil(s / pitch) + 2 * pad + 1);
   const plane = nx * ny,
     total = plane * nz;
+  // Index the nearest sampled subtriangle per occupied cell. Zero means
+  // unpainted, so even pure black is a valid sample.
+  const labels = paint && new Uint32Array(total);
   const cells = new Uint8Array(total),
     queue = new Int32Array(total);
   const p = Float64Array.from(data, (x, i) => (x - min[i % 3]) / pitch + pad);
@@ -40,8 +43,10 @@ export function solidify(data, resolution, radius) {
       const n = Math.max(1, Math.ceil((1 - t) * cols));
       for (let k = 0; k <= n; k++) {
         const u = ((1 - t) * k) / n;
-        cells[Math.round(x + u * b[0]) + nx * Math.round(y + u * b[1]) + plane * Math.round(z + u * b[2])] =
-          1;
+        const cell =
+          Math.round(x + u * b[0]) + nx * Math.round(y + u * b[1]) + plane * Math.round(z + u * b[2]);
+        cells[cell] = 1;
+        if (labels) labels[cell] = 1 + 4 * (i / 9) + (t > 0.5 ? 1 : u > 0.5 ? 2 : t + u < 0.5 ? 0 : 3);
       }
     }
   }
@@ -56,6 +61,7 @@ export function solidify(data, resolution, radius) {
         const q = queue[start] + d;
         if (!cells[q]) {
           cells[q] = 1;
+          if (labels) labels[q] = labels[queue[start]];
           queue[end++] = q;
         }
       }
@@ -92,7 +98,10 @@ export function solidify(data, resolution, radius) {
           v = c.map((x, k) => x - a[k]);
         const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         const dot = n.reduce((s, x, k) => s + x * (point[outside[0]][k] - a[k]), 0);
-        pts.push(a, ...(dot > 0 ? [b, c] : [c, b]));
+        // Each output facet inherits the nearest inside corner of its tetrahedron.
+        const distance = (q) => point[q].reduce((s, x, k) => s + (3 * x - a[k] - b[k] - c[k]) ** 2, 0);
+        const nearest = inside.reduce((q, r) => (distance(q) <= distance(r) ? q : r));
+        pts.push({ corner: offsets[nearest], points: [a, ...(dot > 0 ? [b, c] : [c, b])] });
       }
       const m = inside.flatMap((a) => outside.map((b) => mid(a, b)));
       face(m[0], m[1], m[2]);
@@ -107,7 +116,15 @@ export function solidify(data, resolution, radius) {
         let mask = 0;
         for (let i = 0; i < 8; i++) if (cells[idx + offsets[i]] !== 2) mask |= 1 << i;
         if (mask === 0 || mask === 255) continue;
-        for (const pt of table[mask]) out.push(x + pt[0], y + pt[1], z + pt[2]);
+        for (const { corner, points } of table[mask]) {
+          for (const pt of points) out.push(x + pt[0], y + pt[1], z + pt[2]);
+          if (labels) {
+            // A diagonal can touch a filled void with no original surface label.
+            let label = labels[idx + corner];
+            if (!label) for (const d of offsets) if ((label = labels[idx + d])) break;
+            paint.colors.push(paint.samples[label - 1] ?? 0xaaaaaa);
+          }
+        }
         if (out.length > 9_000_000) throw Error('Mesh exceeds one million faces. Lower the resolution.');
       }
   if (!out.length) throw Error('No geometry after voxelization.');

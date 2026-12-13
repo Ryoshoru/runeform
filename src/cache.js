@@ -1,3 +1,4 @@
+import { surface } from './materials.js';
 import Bzip from 'seek-bzip';
 import { mkdir, readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -180,6 +181,9 @@ export class Source extends DirectCacheFileSource {
   async definition(kind, id) {
     const [major, , parser] = kinds[kind];
     return parser.read(await this.getFileById(major, id), this);
+  }
+  surface(meshes, def) {
+    return surface(this, meshes, def);
   }
   async mesh(id) {
     return parseOb3Model(await this.getFileById(cacheMajors.models, id), this);

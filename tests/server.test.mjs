@@ -45,6 +45,11 @@ test(
           model.parts.map((p) => p.id),
           ids,
         );
+      for (const part of model.parts) {
+        assert.equal(part.colors.length, part.xyz.length / 9);
+        assert.equal(part.samples.length, part.colors.length * 4);
+        if (source === '2798') assert.equal(part.fallback, 0);
+      }
       const m = inspect(
         arrange(
           model.parts.map((p) => ({ ...p, visible: true, offset: [0, 0, 0], factor: 1, angle: 0 })),
@@ -53,6 +58,15 @@ test(
       );
       assert.ok(m.faces.length > 0);
       if (id === 50 && source === '2798') assert.equal(m.faces.length / 3, 9087);
+    }
+    if (source === '2798') {
+      const hats = [];
+      for (const id of [1038, 1042])
+        hats.push((await api('model?source=2798&kind=item&id=' + id)).parts[0]);
+      const [red, blue] = hats;
+      assert.deepEqual(red.xyz, blue.xyz);
+      assert.ok(red.colors[0] >>> 16 > (red.colors[0] & 255));
+      assert.ok(blue.colors[0] >>> 16 < (blue.colors[0] & 255));
     }
   },
 );

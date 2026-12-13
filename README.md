@@ -1,6 +1,6 @@
 # Runeform · RS3 printable model exporter
 
-A local desktop app for finding RuneScape 3 models, assembling their parts and preparing static geometry for a slicer. Uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
+A local desktop app for finding RuneScape 3 models, assembling their parts and preparing colour 3MF files for a slicer. Uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
 
 ## Start on Windows
 
@@ -21,7 +21,24 @@ For browser mode, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:
 2. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
 3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
 4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **120 mm**, **FDM solid**, **Fine**, **Light**. Compare the horns and wings against **Original**. To retain detail, try **High** with no extra thickening.
-5. Export **3MF** and inspect the layer preview in Bambu Studio or another slicer. Verify bed contact, separate islands, wall thickness and support placement before printing.
+5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
+
+## Colour workflow
+
+| Mode | When to use it |
+| --- | --- |
+| Filaments | Start with **9 · H3C** or choose a limit of 2–9. Click a swatch to change every region assigned to it. Identical swatches export as one colour. |
+| Full colour | Send all sampled face colours to Studio and decide how to simplify or mix them there. This can produce thousands of colours. |
+| Mono | Export the geometry without any colour properties. STL always works this way. |
+
+**For the H3C**, the nine-colour preset is a cap for discrete colour regions. [Bambu’s CMYKW workflow](https://blog.bambulab.com/what-h3c-brings-to-makers/) uses layer mixing. Choose **Full colour** to retain the most source information, then configure filament matching and any mixed colours in Studio. Runeform does not generate mixing ratios, select physical tool slots or embed machine settings.
+
+- Set the geometry and dimensions first. **Merge patches below** lets a small colour patch take the colour of a larger neighbour along the longest shared boundary. The threshold is surface area in mm². Start at 0.25 mm², or turn it off to retain tiny accents. Isolated parts stay separate. This filter applies only in Filaments mode.
+- Expand a model ID to set a solid **Part colour** before palette reduction. **Restore** removes the override. Swatch edits apply to matching source swatches. Opening another model or changing the palette limit clears those edits. Geometry changes can recalculate the palette.
+- **Hide transparent faces** skips triangles with zero alpha on all three vertices. Some are brightly coloured markers that can consume a filament slot. Uncheck it to keep every decoded face with **Original**.
+- RSMV supplies the vertex tints, material definitions and diffuse textures. Runeform applies entity-specific recolours, samples four points per triangle and averages in linear light. FDM reconstruction carries those samples onto the new surface. Light, effects, transparency within textures and detail smaller than those samples will differ from the game. A warning indicates missing material data. Try another snapshot if the local cache is incomplete.
+- For a quick check, try **Items → Red partyhat** and **Blue partyhat**. Both use model 2635 in snapshot 2798. Their definitions change its colour.
+- In Bambu Studio 2.9.2.65 on Linux, NPC 50 at 120 mm with Fine / Light FDM solid imported with all nine palette colours. The same geometry in Full colour imported with 1,706 colours and Studio suggested simplifying to three. Review both previews before clicking **Next**. These checks cover import only. Actual filament colour, changes and printability depend on your slicer and printer.
 
 ## Data sources and search
 
@@ -43,12 +60,13 @@ Voxel detail controls samples across the longest dimension. The grid pitch is ap
 
 The checks count edges with one incident face, edges with excess faces or conflicting winding, and vertex-connected shells. They do not prove printability or detect all self-intersections. The app preserves disconnected parts so you can decide which ones to remove.
 
-STL and 3MF use millimetres and Z-up. The 3MF contains a single mesh object without slicer settings. GLB uses metres and Y-up. All formats export the visible assembly as static geometry. Textures, colours, rigs, animations, runtime morphs, certain part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. The first release does not provide automatic supports, nozzle-specific wall checks, a plinth or multicolour painting.
+STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Rigs, animations, runtime morphs, some part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. Automatic supports, nozzle-specific wall checks and plinths are not included.
 
 ## Development
 
 - `src/cache.js` adapts OpenRS2 and NXT SQLite data to RSMV. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
+- `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, reconstruction and STL/3MF encoding away from the viewport.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 
@@ -58,7 +76,7 @@ npm test
 Remove-Item Env:RS3_LIVE
 ```
 
-Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles. The integration test also covers NPC 5917, item 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
+Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers NPC 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
 
 ## Attribution and use
 

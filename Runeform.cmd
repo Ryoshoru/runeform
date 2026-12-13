@@ -3,10 +3,12 @@ setlocal
 cd /d "%~dp0"
 where node >nul 2>nul || goto :missing
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)" || goto :missing
-if not exist "node_modules\.bin\electron.cmd" (
+if not exist "node_modules\.bin\electron.cmd" goto :install
+if exist "node_modules\pngjs\package.json" goto :run
+:install
   call npm ci
   if errorlevel 1 goto :failed
-)
+:run
 call npm start
 if errorlevel 1 goto :failed
 exit /b 0

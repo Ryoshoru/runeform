@@ -1,19 +1,47 @@
-import { arrange, inspect, bounds, threeMF, stl } from './geometry.js';
+import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geometry.js';
 import { solidify, relax } from './solid.js';
-let result;
+import { printPalette, paintSlots } from './palette.js';
+
+let result, separation;
+function palette({ limit, threshold }) {
+  separation = limit ? printPalette(result, limit, threshold) : null;
+  return separation;
+}
 self.onmessage = ({ data }) => {
   try {
     if (data.format) {
-      const bytes = data.format === '3mf' ? threeMF(result) : stl(result);
+      const colors =
+        data.mode === 'mono'
+          ? undefined
+          : data.mode === 'full'
+            ? result.colors
+            : paintSlots(separation.slots, data.palette);
+      const bytes = data.format === '3mf' ? threeMF({ ...result, colors }) : stl(result);
       self.postMessage({ bytes }, [bytes.buffer || bytes]);
       return;
     }
-    const { parts, length, preset, resolution, radius } = data;
+    if (data.recolor) {
+      self.postMessage({ recolor: true, ...palette(data) });
+      return;
+    }
+    const parts = data.hideMarkers ? data.parts.map(withoutMarkers) : data.parts;
+    const { length, preset, resolution, radius } = data;
     let xyz = arrange(parts, length);
-    if (preset === 'solid') xyz = solidify(xyz, resolution, radius);
-    result = inspect(xyz, preset === 'clean');
-    if (preset === 'solid') relax(result, length);
-    self.postMessage({ ...result, size: bounds(result.verts).size, smooth: preset === 'solid' });
+    const visible = parts.filter((p) => p.visible);
+    const solid = preset === 'solid';
+    const input = new Uint32Array((xyz.length / 9) * (solid ? 4 : 1));
+    let offset = 0;
+    for (const part of visible) {
+      const samples = solid ? part.samples : part.colors;
+      if (part.override != null) input.fill(part.override, offset, offset + samples.length);
+      else input.set(samples, offset);
+      offset += samples.length;
+    }
+    const paint = { samples: input, colors: [] };
+    if (solid) xyz = solidify(xyz, resolution, radius, paint);
+    result = inspect(xyz, preset === 'clean', solid ? paint.colors : input);
+    if (solid) relax(result, length);
+    self.postMessage({ ...result, size: bounds(result.verts).size, smooth: solid, ...palette(data) });
   } catch (e) {
     self.postMessage({ error: e.message });
   }

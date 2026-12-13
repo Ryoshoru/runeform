@@ -106,7 +106,7 @@ export async function resolve(source, kind, id, variant = 0) {
       }
     }
     if (!xyz.every(Number.isFinite)) throw Error('Invalid vertices in model ' + modelId);
-    if (xyz.length) parts.push({ id: modelId, xyz });
+    if (xyz.length) parts.push({ id: modelId, xyz, ...(await source.surface?.(data.meshes, def)) });
   }
   if (!parts.length) throw Error('No visible triangles in this model.');
   return { kind, id, name: def.name || 'Model ' + id, variant, choices: choices.map((o) => o.name), parts };

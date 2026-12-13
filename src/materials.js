@@ -1,0 +1,81 @@
+import { PNG } from 'pngjs';
+import { convertMaterial } from 'alt1cache/src/3d/materials/jmat';
+import { loadDds } from 'alt1cache/src/3d/materials/ddsimage';
+import { HSL2RGB, packedHSL2HSL } from 'alt1cache/src/utils';
+import { cacheMajors } from 'alt1cache/src/constants';
+import { pack, paintMesh } from './paint.js';
+
+const hsl = (x) => HSL2RGB(packedHSL2HSL(x));
+
+async function texture(source, id) {
+  // Recent NXT groups prefix the mip chain with its count and the first
+  // image length. DDS includes 32px atlas borders. PNG is already cropped.
+  for (const major of [cacheMajors.texturesDds, cacheMajors.texturesPng]) {
+    try {
+      const file = await source.getFile(major, id);
+      const bytes = file.subarray(5, 5 + file.readUInt32BE(1));
+      const dds = major === cacheMajors.texturesDds;
+      const width = dds ? bytes.readUInt32LE(16) : bytes.readUInt32BE(16);
+      const height = dds ? bytes.readUInt32LE(12) : bytes.readUInt32BE(20);
+      if (!width || !height || width * height > 4096 ** 2 || bytes.length !== file.readUInt32BE(1))
+        continue;
+      if (dds && (width <= 64 || height <= 64 || bytes.toString('ascii', 0, 4) !== 'DDS ')) continue;
+      return dds ? loadDds(bytes, 32, true) : PNG.sync.read(bytes);
+    } catch {
+      /* Partial local caches often have just one texture archive. */
+    }
+  }
+  return null;
+}
+
+export async function surface(source, meshes, def) {
+  const replacements = new Map((def.color_replacements || []).map(([a, b]) => [pack(...hsl(a)), hsl(b)]));
+  const swaps = new Map(def.material_replacements || []);
+  const materialId = (m) => swaps.get(m.materialId) ?? m.materialId;
+  const ids = new Set(meshes.map(materialId).filter((x) => x >= 0 && x !== 65535));
+  const materials = new Map(),
+    images = new Map();
+  if (ids.size) {
+    source.materialFiles ??= source
+      .getArchiveById(cacheMajors.materials, 0)
+      .then((files) => new Map(files.map((f) => [f.fileid, f.buffer])))
+      .catch(() => {
+        source.materialFiles = null;
+        return new Map();
+      });
+    const files = await source.materialFiles;
+    for (const id of ids) {
+      if (!files.has(id)) continue;
+      try {
+        const mat = convertMaterial(files.get(id), id, source);
+        materials.set(id, mat);
+        if (mat.textures.diffuse != null) images.set(mat.textures.diffuse, null);
+      } catch {
+        /* Unknown material versions fall back to vertex tints. */
+      }
+    }
+    const queue = [...images.keys()];
+    await Promise.all(
+      Array.from({ length: Math.min(4, queue.length) }, async () => {
+        while (queue.length) {
+          const id = queue.pop();
+          images.set(id, await texture(source, id));
+        }
+      }),
+    );
+  }
+  const colors = [],
+    samples = [],
+    markers = [];
+  let fallback = 0;
+  for (const mesh of meshes) {
+    const id = materialId(mesh),
+      mat = materials.get(id),
+      tex = mat?.textures.diffuse;
+    const image = mesh.attributes.texuvs && images.get(tex);
+    if ((ids.has(id) && !mat) || (tex != null && !image)) fallback += mesh.indices.count / 3;
+    // A diffuse-only material without its image would otherwise turn white.
+    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, samples, markers);
+  }
+  return { colors, samples, fallback, markers };
+}
