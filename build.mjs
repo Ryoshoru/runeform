@@ -78,3 +78,103 @@ if (pages) {
   }
   await writeFile(outdir + '/notices.txt', notices.join('\n\n------------\n\n'));
 }
+
+if (pages) {
+  const { createHash } = await import('node:crypto');
+  const { PNG } = await import('pngjs');
+  const icons = [];
+  // Rasterise the same hexagonal outline as the app header at install sizes.
+  const strokes = [
+    [
+      [18, 2],
+      [33, 11],
+      [33, 28],
+      [18, 37],
+      [3, 28],
+      [3, 11],
+      [18, 2],
+    ],
+    [
+      [3, 11],
+      [18, 20],
+      [18, 37],
+    ],
+    [
+      [11, 7],
+      [26, 16],
+      [26, 33],
+    ],
+    [
+      [18, 20],
+      [33, 11],
+    ],
+    [
+      [11, 16],
+      [11, 24],
+      [18, 28],
+    ],
+  ];
+  for (const size of [192, 512]) {
+    const png = new PNG({ width: size, height: size });
+    for (let i = 0; i < size * size; i++) {
+      const x = (((i % size) + 0.5) * 48) / size - 6,
+        y = ((Math.floor(i / size) + 0.5) * 48) / size - 4;
+      let d = 99;
+      for (const path of strokes)
+        for (let k = 1; k < path.length; k++) {
+          const [u, v] = path[k - 1],
+            a = path[k][0] - u,
+            b = path[k][1] - v;
+          const t = Math.max(0, Math.min(1, ((x - u) * a + (y - v) * b) / (a * a + b * b)));
+          d = Math.min(d, Math.hypot(x - u - a * t, y - v - b * t));
+        }
+      const m = Math.max(0, Math.min(1, 0.5 + ((1.35 - d) * size) / 48));
+      png.data.set([20 + 85 * m, 25 + 199 * m, 31 + 164 * m, 255], i * 4);
+    }
+    const src = 'icon-' + size + '.png';
+    await writeFile(outdir + '/' + src, PNG.sync.write(png));
+    icons.push({ src, sizes: size + 'x' + size, type: 'image/png' });
+  }
+  await writeFile(
+    outdir + '/manifest.webmanifest',
+    JSON.stringify({
+      name: 'Runeform · RS3 model exporter',
+      short_name: 'Runeform',
+      start_url: './',
+      scope: './',
+      display: 'standalone',
+      background_color: '#14191f',
+      theme_color: '#14191f',
+      icons,
+    }),
+  );
+  const index = await readFile(outdir + '/index.html', 'utf8');
+  await writeFile(
+    outdir + '/index.html',
+    index.replace(
+      '</head>',
+      '<link rel="manifest" href="./manifest.webmanifest"/><link rel="icon" href="./icon-192.png"/><meta name="theme-color" content="#14191f"/></head>',
+    ),
+  );
+  const files = [
+    'app.js',
+    'cache.js',
+    'work.js',
+    'index.html',
+    'style.css',
+    'inter.woff2',
+    'notices.txt',
+    'manifold.wasm',
+    'manifest.webmanifest',
+    ...icons.map((i) => i.src),
+  ];
+  const hash = createHash('sha256');
+  for (const file of files) hash.update(await readFile(outdir + '/' + file));
+  const service = await readFile('browser/offline.js', 'utf8');
+  await writeFile(
+    outdir + '/offline.js',
+    service
+      .replace('__HASH__', hash.digest('hex').slice(0, 16))
+      .replace('__FILES__', JSON.stringify(files)),
+  );
+}

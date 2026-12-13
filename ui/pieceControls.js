@@ -3,7 +3,7 @@
 export function pieceControls($, { view, request, clearInspection, refresh, mobile }) {
   const panel = $('pieces'),
     list = $('pieceList');
-  let review, sourceFaces, full;
+  let review, sourceFaces, full, printing;
   let attached = [];
   const external = () => review.items.filter((p) => p.id && !p.internal).map((p) => p.id);
   let excluded = [];
@@ -20,6 +20,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     $('pieceTitle').textContent = 'Review loose pieces';
     review = sourceFaces = full = null;
     attached = [];
+    printing = false;
     excluded = [];
   }
   function exports(format) {
@@ -42,7 +43,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     view().diagnostic(colors);
     view().mark(piece, omitted ? full : null, review.labels);
     const joined = attached.includes(piece.id);
-    const valid = full && review.measured && !excluded.includes(0);
+    const valid = printing && full && review.measured && !excluded.includes(0);
     $('supportActions').hidden = !valid || !external().length;
     $('attachPiece').hidden = !piece.id || !!piece.internal;
     $('attachPiece').textContent = joined ? 'Remove bridge' : 'Attach to body';
@@ -73,7 +74,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       ? 'Large mesh. Showing vertex connectivity only. Parts may overlap.'
       : count === 1
         ? 'All shells touch or intersect. No separate pieces found.'
-        : full
+        : printing && full
           ? 'Only the main body is kept by default. Include restores a piece. Attach adds a permanent bridge to the body.'
           : 'Touching surfaces grouped. Main has the largest surface area. Gaps use the complete model.';
     $('pieceTitle').textContent =
@@ -168,6 +169,9 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     highlighting,
     highlight,
     exports,
+    get selection() {
+      return review ? { excluded, attached } : null;
+    },
     get multiple() {
       return !!review && included() - attached.length > 1;
     },
@@ -179,7 +183,9 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     },
     receive(r) {
       if (r.pieceReview) {
+        printing = r.printPreset;
         full = r.sourceMesh;
+        attached = r.attached ?? [];
         review = r.pieceReview;
         excluded = r.excluded;
         sourceFaces = r.sourceFaces;

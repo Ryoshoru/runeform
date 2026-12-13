@@ -35,9 +35,11 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       let code = p.get('appearance')?.trim();
       if (!code && name && lookup) code = await lookup(name);
       if (!code) throw Error('Paste a player appearance or choose an appearance.dat file.');
-      const result = await player(source, code, Number(v), name);
-      source.avatar = { models: result.parts.map((p) => p.id), animation_group: 2699 };
-      source.lastRig = null;
+      const result = await player(source, code, Number(v), name, JSON.parse(p.get('equipment') || '[]'));
+      if (p.get('extra') !== '1') {
+        source.avatar = { models: result.parts.map((p) => p.id), animation_group: 2699 };
+        source.lastRig = null;
+      }
       return { ...result, appearance: code };
     }
     if (endpoint === 'search' && kind !== 'player') {
@@ -55,7 +57,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}$/.test(percent) || Number(percent) > 100)
         throw Error('Invalid pose selection.');
       try {
-        return await pose(source, avatar || +id, +seq, +percent);
+        return await pose(source, avatar || +id, +seq, +percent, JSON.parse(p.get('edit') || '{}'));
       } catch (e) {
         console.warn(e.message);
         throw Error('Could not apply this pose. Try another sequence or cache snapshot.');

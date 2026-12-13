@@ -1,10 +1,11 @@
+import { meshKey } from './strokes.js';
 import { planSplit, previewSplit, exportSplit } from './split.js';
 import { attachPieces } from './joints.js';
 import { makeMasks } from './cutouts.js';
 import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
 import { hollow } from './resin.js';
-import { diagnose } from './diagnostics.js';
+import { diagnose, deviation, tips } from './diagnostics.js';
 import { crosses } from './intersections.js';
 import { repair } from './repair.js';
 import { subdivide } from './smooth.js';
@@ -12,7 +13,7 @@ import { addBase } from './base.js';
 import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
 
-let result, separation, active, review, excluded, attached, profile, plans, partBounds;
+let result, separation, active, review, excluded, attached, profile, plans, partBounds, original;
 function palette({ limit, threshold }) {
   separation = limit ? printPalette(result, limit, threshold) : null;
   return separation;
@@ -50,7 +51,16 @@ self.onmessage = async ({ data }) => {
       return;
     }
     if (data.scan) {
-      self.postMessage({ diagnostic: diagnose(active, data.scan, data.target) });
+      self.postMessage({
+        diagnostic:
+          data.scan === 'tips'
+            ? tips(active, data.target)
+            : data.scan === 'original'
+              ? { reference: original, mode: 'original' }
+              : data.scan === 'deviation'
+                ? deviation(active, original)
+                : diagnose(active, data.scan, data.target),
+      });
       return;
     }
     if (data.format) {
@@ -75,7 +85,7 @@ self.onmessage = async ({ data }) => {
             : data.split
               ? splitFiles(result, review, excluded, colors, data.format)
               : data.format === '3mf'
-                ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) })
+                ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) }, data.project)
                 : stl(active);
       self.postMessage({ bytes, split: data.split }, [bytes.buffer || bytes]);
       return;
@@ -102,6 +112,7 @@ self.onmessage = async ({ data }) => {
       offset += colors.length;
     }
     result = inspect(xyz, preset === 'clean' || solid, input);
+    original = solid ? { verts: result.verts, faces: result.faces, colors: result.colors } : null;
     if (data.levels) result = subdivide(result, data.levels, length);
     const changes = [];
     if (solid) {
@@ -136,7 +147,10 @@ self.onmessage = async ({ data }) => {
         if (verified.bad || verified.open || verified.shells !== result.shells)
           throw Error('Local edits changed connectivity. Disable reinforcement or repair.');
       }
-      if (data.base) result = await addBase(result, data.base);
+      if (data.base) {
+        result = await addBase(result, data.base);
+        original.verts = original.verts.map((x, i) => x + result.translation[i % 3]);
+      }
       if (preset === 'sla' && data.hollow) result = await hollow(result, data.hollow);
       result.crossing = crosses(result);
     }
@@ -153,12 +167,25 @@ self.onmessage = async ({ data }) => {
         if (active !== result) active.crossing = crosses(active);
       } else changes.push('Large mesh · loose pieces kept for review');
     }
+    if (data.restore) {
+      if (data.restore.key === meshKey(result)) {
+        review ??= findPieces(result, solid);
+        excluded = data.restore.excluded;
+        attached = data.restore.attached;
+        active = attached.length
+          ? await attachPieces(result, review, excluded, attached, profile)
+          : selectPieces(result, review, excluded);
+        if (solid && active !== result) active.crossing = crosses(active);
+      } else changes.push('Geometry changed · review paint and loose pieces');
+    }
     self.postMessage({
       ...result,
       ...active,
       pieceReview: review,
       excluded,
-      sourceMesh: active === result ? null : result,
+      attached,
+      printPreset: solid,
+      sourceMesh: (solid && review?.items.length > 1) || active !== result ? result : null,
       changes,
       size: bounds(active.verts).size,
       ...palette(data),

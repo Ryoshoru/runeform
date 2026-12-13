@@ -34,6 +34,15 @@
           <option>Connecting to OpenRS2…</option>
         </select></label
       >
+      <button
+        id="projects"
+        class="icon"
+        title="Projects and favourites"
+        aria-label="Projects and favourites"
+        disabled
+      >
+        <i data-lucide="folder-open"></i>
+      </button>
       <button id="focusView" class="icon" aria-label="Hide controls">
         <i data-lucide="maximize-2"></i>
       </button>
@@ -70,7 +79,10 @@
               <button value="npc" class="on">NPCs</button><button value="item">Items</button
               ><button value="loc">Scenery</button><button value="model">Raw IDs</button>
             </div>
-            <div class="caption"><span id="resultsLabel">Quick picks</span><span id="count"></span></div>
+            <div class="caption">
+              <span id="resultsLabel">Quick picks</span><span id="count"></span
+              ><button id="gallery" class="tool" hidden>Gallery</button>
+            </div>
             <div id="results"></div>
             <div id="cacheChoice"></div>
           </div>
@@ -105,6 +117,7 @@
                 </select>
               </label>
               <div id="swatches"></div>
+              <button id="spools" class="tool">My filaments</button>
               <label class="row"
                 >Merge patches below
                 <select id="threshold">
@@ -127,8 +140,10 @@
               <div class="caption" id="identity">Selection</div>
               <h1 id="name">Select a model</h1>
               <select id="variant" aria-label="Model variant" hidden></select>
+              <button id="equipment" class="tool" hidden>Try on equipment</button>
               <div id="posing" hidden>
                 <button id="findPoses">Choose a pose</button>
+                <button id="poseStudio" class="tool">Pose studio</button>
                 <label id="poseChoice" class="row" hidden>Pose<select id="sequence"></select></label>
                 <label id="poseTime" class="row" hidden
                   >Position<input type="range" min="0" max="100" step="1" value="35" id="percent" /><output
@@ -137,6 +152,7 @@
                   ></label
                 >
               </div>
+              <button id="sceneLayout" class="tool" hidden>Arrange scene</button>
               <div class="caption">Assembly <span id="partCount"></span></div>
               <div id="parts"></div>
               <label id="markers" hidden
@@ -216,6 +232,26 @@
                   <label for="baseColor">Base colour</label
                   ><input id="baseColor" type="color" value="#54443b" />
                 </div>
+                <label class="row"
+                  >Surface<select id="terrain">
+                    <option value="plain">Plain</option>
+                    <option value="rock">Rock</option>
+                    <option value="cobbles">Cobblestone</option>
+                    <option value="grass">Grass</option>
+                    <option value="sand">Sand</option>
+                    <option value="dungeon">Dungeon tiles</option>
+                  </select></label
+                >
+                <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
+                <input
+                  id="baseName"
+                  maxlength="24"
+                  placeholder="Optional nameplate"
+                  aria-label="Nameplate text"
+                />
+                <label class="row" id="letterRow" hidden
+                  >Letter colour<input type="color" id="accent" value="#ebc47a"
+                /></label>
                 <p id="baseSize"></p>
               </div>
 
@@ -294,6 +330,9 @@
                   >Overlay<select id="overlay">
                     <option value="off">Off</option>
                     <option value="walls">Wall thickness</option>
+                    <option value="tips">Fine tips</option>
+                    <option value="original">Original preview</option>
+                    <option value="deviation">Change from original</option>
                     <option value="crossings">Intersections</option>
                     <option value="resin">Resin risks</option>
                   </select></label
@@ -357,6 +396,9 @@
               </div>
               <p id="pinInfo" class="helper" role="status"></p>
             </div>
+            <label class="toggle" hidden id="projectRow"
+              ><input type="checkbox" id="slicerProject" />Painted slicer project · Beta</label
+            >
             <p id="fileHint" hidden></p>
             <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
@@ -476,15 +518,19 @@
         </label>
         <input type="file" id="avatarFile" aria-label="Choose appearance file" accept=".dat,.txt" />
         <p id="avatarError" role="alert" hidden></p>
-        <button type="submit" id="importPlayer">Load player</button>
+        <div class="toolRow">
+          <button type="submit" id="importPlayer">Load player</button>
+          <button type="submit" class="tool" id="addPlayer">Add to scene</button>
+        </div>
       </form>
-      <p>Loading replaces your current assembly. Save any edits first.</p>
+      <p>Load player replaces the assembly. Add to scene keeps it and adds a static figure.</p>
     </dialog>
+    <dialog id="studio" aria-label="Runeform tools"></dialog>
     <dialog id="about">
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.9</h2>
+      <h2>Runeform 1.0</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -516,6 +562,16 @@
         adding a base.
       </p>
       <p>
+        Use the folder in the top bar to save a .runeform project, reopen your autosave, undo a change or
+        collect favourites. The project needs the same cache snapshot. Files and local saves can contain
+        player appearance codes. Sharing by link is available for non-player archive projects.
+      </p>
+      <p>
+        Pose studio previews frames and lets you rotate individual joints. Drag an orange joint on a linked
+        rig to bend the neighbouring bones. Use Arrange scene after adding another model to move whole
+        figures.
+      </p>
+      <p>
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
         FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
@@ -537,6 +593,7 @@
           current assembly and paint intact. Reloading will fetch the data again.
         </p>
         <button id="clearCache" type="button">Clear downloaded data</button>
+        <p id="offlineStatus"></p>
         <p id="cacheStatus" role="status"></p>
         <p><a href="./notices.txt" target="_blank" rel="noopener">Third-party notices</a></p>
       </section>

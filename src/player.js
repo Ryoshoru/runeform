@@ -76,7 +76,7 @@ async function loadKits(source) {
   return { kits, hair, skin, body, feet };
 }
 
-export async function player(source, text, variant, name) {
+export async function player(source, text, variant, name, equipment = []) {
   const { female, ids, overrides } = decodeAppearance(text);
   source.avatarKits ??= loadKits(source).catch((err) => {
     source.avatarKits = null;
@@ -147,6 +147,35 @@ export async function player(source, text, variant, name) {
         pieces.push({ id, def, slot: slot.label, title: slot.title });
     }
   }
+  // Apply swaps after parsing the original override bitstream. Replacing
+  // models earlier would change the field layout of all following slots.
+  if (!Array.isArray(equipment) || equipment.length > 16) throw Error('Choose up to 16 wearable items.');
+  const wornItems = [];
+  for (const itemId of equipment) {
+    if (!Number.isInteger(itemId) || itemId < 0 || itemId > 9999999) throw Error('Invalid item ID.');
+    const item = await source.getObject('items', itemId);
+    const slot = slots[item.equipSlotId];
+    const prefix = female ? 'female' : 'male';
+    const ids = variant
+      ? [item[prefix + 'Heads_0'], item[prefix + 'Heads_1']]
+      : [item[prefix + 'Models_0']?.id, item[prefix + 'Models_1'], item[prefix + 'Models_2']];
+    const models = ids.filter((id) => Number.isInteger(id) && id > 0 && id !== 65535);
+    if (!slot || !models.length) throw Error('Item ' + itemId + ' has no worn model for this body.');
+    const previous = wornItems.findIndex((i) => i.slot === slot);
+    if (previous !== -1) wornItems.splice(previous, 1);
+    for (let i = pieces.length - 1; i >= 0; i--) if (pieces[i].slot === slot) pieces.splice(i, 1);
+    for (const id of models)
+      pieces.push({
+        id,
+        def: {
+          color_replacements: [...(item.color_replacements ?? []), ...common],
+          material_replacements: item.material_replacements ?? [],
+        },
+        slot,
+        title: item.name,
+      });
+    wornItems.push({ id: itemId, slot, name: item.name });
+  }
   const parts = [];
   for (const { id, def, slot, title } of pieces) {
     const decoded = await decodeParts(source, [id], def, []);
@@ -160,5 +189,6 @@ export async function player(source, text, variant, name) {
     variant,
     choices: ['Body', 'Head'],
     parts,
+    wornItems,
   };
 }

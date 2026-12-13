@@ -1,3 +1,4 @@
+import { editRig } from './joints.js';
 import { AnimationMixer, BufferGeometry, LoopOnce, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { mergeBoneids, mergeModelDatas } from 'alt1cache/src/3d/modeltothree';
 import { mountBakedSkeleton, parseAnimationSequence4 } from 'alt1cache/src/3d/anims/animationframes';
@@ -83,9 +84,26 @@ async function rig(source, npc, seqId) {
   const point = new Vector3();
   const scaleXZ = (def.scaleXZ ?? 128) / 128,
     scaleY = (def.scaleY ?? 128) / 128;
-  return (percent) => {
+  const bones = posed.values().next().value.skeleton.bones;
+  const used = new Set();
+  for (const node of posed.values()) {
+    const { skinIndex, skinWeight } = node.geometry.attributes;
+    for (let i = 0; i < skinIndex.count; i++)
+      for (let k = 0; k < skinIndex.itemSize; k++)
+        if (skinWeight.getComponent(i, k) > 0) used.add(skinIndex.getComponent(i, k));
+  }
+  if (modern)
+    for (const id of used) {
+      const parent = bones.indexOf(bones[id]?.parent);
+      if (parent >= 0) used.add(parent);
+    }
+  let previous;
+  return (percent, edits) => {
+    if (previous) bones.forEach((b, i) => b.quaternion.copy(previous[i]));
     action.reset().play();
     mixer.setTime((clip.duration * percent) / 100);
+    previous = bones.map((b) => b.quaternion.clone());
+    const joints = editRig(bones, edits, modern, scaleXZ, scaleY).filter((j) => used.has(j.id));
     root.updateMatrixWorld(true);
     const result = [];
     for (const [partIndex, data] of parts.entries()) {
@@ -104,15 +122,15 @@ async function rig(source, npc, seqId) {
       if (!xyz.every(Number.isFinite)) throw Error('Invalid pose coordinates.');
       if (xyz.length) result.push({ id: ids[partIndex], xyz });
     }
-    return { parts: result, rig: type, duration: clip.duration };
+    return { parts: result, joints, rig: type, duration: clip.duration };
   };
 }
-export async function pose(source, npc, seqId, percent) {
+export async function pose(source, npc, seqId, percent, edits) {
   const key = (typeof npc === 'object' ? npc.models.join(',') : npc) + '/' + seqId;
   if (source.lastRig?.key !== key) source.lastRig = { key, build: rig(source, npc, seqId) };
   const current = source.lastRig;
   try {
-    return (await current.build)(percent);
+    return (await current.build)(percent, edits);
   } catch (err) {
     if (current === source.lastRig) source.lastRig = null;
     throw err;

@@ -113,6 +113,18 @@ test(
           second = await get(65),
           again = await get(15);
         assert.equal(first.rig, rig);
+        assert.ok(first.joints.length);
+        const angle = Object.fromEntries(first.joints.slice(0, 8).map((j) => [j.id, [0, 15, 0]]));
+        const edited = await api(
+          'pose?source=2798&kind=npc&id=' +
+            id +
+            '&sequence=' +
+            sequence +
+            '&percent=15&edit=' +
+            encodeURIComponent(JSON.stringify({ rotations: angle })),
+        );
+        assert.notDeepEqual(edited.parts, first.parts);
+        assert.deepEqual((await get(15)).parts, first.parts);
         assert.ok(first.duration > 0);
         const raw = await api('model?source=2798&kind=npc&id=' + id);
         for (const [i, p] of first.parts.entries()) {
@@ -170,6 +182,8 @@ test(
       pose.parts.map((p) => p.id),
       body.parts.map((p) => p.id),
     );
+    const outfit = await get('model', { appearance, equipment: '[1038]' });
+    assert.ok(outfit.parts.some((p) => p.slot === 'Helm' && /partyhat/i.test(p.title)));
     assert.ok((await get('model', { appearance, variant: 1 })).parts.length);
   },
 );

@@ -6,10 +6,14 @@ test('Pages output is restricted to public files and works under a repository pa
   const names = [
     'app.js',
     'cache.js',
+    'icon-192.png',
+    'icon-512.png',
     'index.html',
     'inter.woff2',
+    'manifest.webmanifest',
     'manifold.wasm',
     'notices.txt',
+    'offline.js',
     'style.css',
     'work.js',
   ];

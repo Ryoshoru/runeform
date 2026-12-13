@@ -4,7 +4,11 @@ app.setName('Runeform');
 app
   .whenReady()
   .then(async () => {
-    const { server, url } = await start();
+    // Keep the storage origin stable across launches for local projects.
+    const { server, url } = await start(38674).catch((err) => {
+      if (err.code === 'EADDRINUSE') return start();
+      throw err;
+    });
     const window = new BrowserWindow({
       width: 1480,
       height: 940,

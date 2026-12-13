@@ -3,7 +3,7 @@ const linear = Array.from({ length: 256 }, (_, i) => {
   const s = i / 255;
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 });
-function lab(c) {
+export function lab(c) {
   const r = linear[c >>> 16],
     g = linear[(c >> 8) & 255],
     b = linear[c & 255];
@@ -16,7 +16,7 @@ function lab(c) {
     0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
   ];
 }
-function distance(a, b) {
+export function distance(a, b) {
   return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 }
 function area(v, f, i) {

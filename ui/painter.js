@@ -3,7 +3,8 @@ import { PaintLayer, paintSurface, meshKey } from './strokes.js';
 export function painter(view, refresh, beforePaint) {
   const $ = (id) => document.getElementById(id);
   const canvas = $('view').querySelector('canvas');
-  let surface,
+  let saved,
+    surface,
     key,
     layer,
     colors,
@@ -73,7 +74,7 @@ export function painter(view, refresh, beforePaint) {
   $('closeBrush').onclick = () => toggle(false);
   $('tool').onchange = tools;
   document.addEventListener('keydown', (e) => {
-    if ($('about').open) return;
+    if ($('about').open || $('studio').open) return;
     if (active && e.key === 'Escape') {
       toggle(false);
       return;
@@ -163,7 +164,24 @@ export function painter(view, refresh, beforePaint) {
     canvas.addEventListener(type, finish, true);
   return {
     stop: () => toggle(false),
-    clear: () => layers.clear(),
+    clear: () => {
+      saved = null;
+      layers.clear();
+    },
+    get key() {
+      return key;
+    },
+    save() {
+      if (!layer?.count) return null;
+      const values = [];
+      layer.values.forEach((v, i) => {
+        if (v >= 0) values.push(i, v);
+      });
+      return values;
+    },
+    restore(values) {
+      saved = values;
+    },
     mesh(data) {
       key = meshKey(data);
       surface = paintSurface(data);
@@ -180,6 +198,22 @@ export function painter(view, refresh, beforePaint) {
       ink = Math.min(ink, (palette?.length || 1) - 1);
       const id = key + '/' + (swatches?.length || 'full');
       layer = layers.get(id) ?? new PaintLayer(input.length);
+      if (saved) {
+        for (let i = 0; i < saved.length; i += 2) {
+          const index = saved[i],
+            value = saved[i + 1];
+          if (
+            Number.isInteger(index) &&
+            index >= 0 &&
+            index < input.length &&
+            Number.isInteger(value) &&
+            value >= 0 &&
+            value < (palette?.length ?? 16777216)
+          )
+            layer.write(index, value);
+        }
+        saved = null;
+      }
       layers.delete(id);
       layers.set(id, layer);
       if (layers.size > 6) layers.delete(layers.keys().next().value);

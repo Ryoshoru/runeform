@@ -1,3 +1,4 @@
+import { terrain, plaque } from './terrain.js';
 import Module from 'manifold-3d';
 import { bounds, inspect } from './geometry.js';
 let wasm;
@@ -33,7 +34,10 @@ export function footprint(verts, shape, margin, embed) {
   return { x, y, a: a + margin, b: b + margin };
 }
 
-export async function addBase(mesh, { shape, margin, height, embed, color }) {
+export async function addBase(
+  mesh,
+  { shape, margin, height, embed, color, surface, border, label, accent = color },
+) {
   if (mesh.open || mesh.bad)
     throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
   if (
@@ -43,7 +47,8 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     throw Error('Check base dimensions. Embed must be less than base height.');
   if (embed >= bounds(mesh.verts).size[2]) throw Error('The base covers the model. Reduce embed depth.');
   const { x, y, a, b } = footprint(mesh.verts, shape, margin, embed);
-  const { Manifold, Mesh } = await getKernel();
+  const kernel = await getKernel();
+  const { Manifold, Mesh } = kernel;
   const objects = [];
   function keep(obj) {
     objects.push(obj);
@@ -61,18 +66,38 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     });
     const body = keep(new Manifold(input));
     const part = keep(body.translate([0, 0, height - embed]));
+    const dims = { shape, x, y, a, b, height, surface, border };
     const base =
-      shape === 'rectangle'
-        ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
-        : keep(keep(keep(Manifold.cylinder(height, 1, 1, 128)).scale([a, b, 1])).translate([x, y, 0]));
-    const joined = keep(part.add(base));
+      border || (surface && surface !== 'plain')
+        ? terrain(kernel, keep, dims)
+        : shape === 'rectangle'
+          ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
+          : keep(keep(keep(Manifold.cylinder(height, 1, 1, 128)).scale([a, b, 1])).translate([x, y, 0]));
+    const solids = [part, base];
+    let lettersId,
+      width = a * 2,
+      depth = b * 2;
+    if (label) {
+      const { ledge, raised, w, h } = plaque(kernel, keep, label, dims);
+      width = Math.max(width, w);
+      depth += h;
+      const text = keep(raised.asOriginal());
+      lettersId = text.originalID();
+      solids.push(ledge, text);
+    }
+    const joined = keep(Manifold.union(solids));
     const out = joined.getMesh();
     // Follow input face IDs through the boolean cut. Base triangles are a
     // separate origin in Manifold, including those split around the feet.
     const colors = new Uint32Array(out.triVerts.length / 3);
     for (let k = 0; k < out.runOriginalID.length; k++) {
       for (let i = out.runIndex[k] / 3; i < out.runIndex[k + 1] / 3; i++)
-        colors[i] = out.runOriginalID[k] === id ? mesh.colors[out.faceID[i]] : color;
+        colors[i] =
+          out.runOriginalID[k] === id
+            ? mesh.colors[out.faceID[i]]
+            : out.runOriginalID[k] === lettersId
+              ? accent
+              : color;
     }
     const xyz = Float32Array.from(
       { length: out.triVerts.length * 3 },
@@ -86,7 +111,11 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     const result = inspect(xyz, false, colors);
     if (result.bad || result.open || result.shells > mesh.shells)
       throw Error('Base did not fuse cleanly. Change the embed depth.');
-    return { ...result, baseSize: [a * 2, b * 2, height] };
+    return {
+      ...result,
+      translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), height - embed],
+      baseSize: [width, depth, height],
+    };
   } finally {
     for (const obj of objects.reverse()) obj.delete();
   }

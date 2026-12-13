@@ -167,6 +167,25 @@ export function preview(host) {
   }).observe(host);
   return {
     frame,
+    snapshot() {
+      render();
+      const canvas = document.createElement('canvas');
+      const source = renderer.domElement;
+      const ratio = Math.min(240 / source.width, 170 / source.height);
+      canvas.width = 240;
+      canvas.height = 170;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#19242d';
+      ctx.fillRect(0, 0, 240, 170);
+      ctx.drawImage(
+        source,
+        (240 - source.width * ratio) / 2,
+        (170 - source.height * ratio) / 2,
+        source.width * ratio,
+        source.height * ratio,
+      );
+      return canvas.toDataURL('image/webp', 0.84);
+    },
     mark(piece, original, labels) {
       ghost.visible = !!original;
       if (original) {
@@ -204,13 +223,23 @@ export function preview(host) {
       textured = parts ? textureGeometry(display, parts, hideMarkers, levels, sourceFaces) : null;
       updateSurface();
     },
-    diagnostic(colors) {
+    diagnostic(colors, reference) {
       diagnostics?.dispose();
       diagnostics = null;
+      if (reference) colors = reference.colors;
       if (colors) {
         diagnostics = new T.BufferGeometry();
-        diagnostics.setAttribute('position', display.attributes.position);
-        diagnostics.setAttribute('normal', display.attributes.normal);
+        if (reference) {
+          const vertices = Float32Array.from(
+            { length: reference.faces.length * 3 },
+            (_, i) => reference.verts[3 * reference.faces[Math.floor(i / 3)] + (i % 3)],
+          );
+          diagnostics.setAttribute('position', new T.BufferAttribute(vertices, 3));
+          diagnostics.computeVertexNormals();
+        } else {
+          diagnostics.setAttribute('position', display.attributes.position);
+          diagnostics.setAttribute('normal', display.attributes.normal);
+        }
         const rgb = new Float32Array(colors.length * 9),
           c = new T.Color();
         colors.forEach((value, i) => {

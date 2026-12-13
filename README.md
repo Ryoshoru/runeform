@@ -8,9 +8,33 @@ A browser and desktop app for finding RuneScape 3 models, assembling their parts
 
 Use the launch link above in a current browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
 
-- Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. You still need a connection to load the site and any uncached groups.
+- Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
 - For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
 - The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
+
+## Projects and the gallery
+
+Use **Gallery** above the search results to preview six models at a time. Each preview uses the currently selected cache. Choose a variant in the tile before opening it. To keep a particular setup, use the **folder icon → Save favourite**. Enter a collection name to group related models.
+
+- **Save file** writes a local `.runeform` recipe. **Open file** rebuilds the scene from that exact cache snapshot. The file records model IDs, the pose, transforms, print setup, colour overrides, the active paint layer and loose-piece choices. The app checks mesh identity before replaying face-specific edits. Slicer templates and temporary split previews are separate. A project does not embed game assets.
+- **Undo** and **Redo** revisit recent project states. The brush still has separate stroke history. Local autosave keeps the latest successful setup. To return to it after a reload, open the folder and choose **Autosave** before making new edits. Download a file to keep a durable copy. Clearing site storage removes local saves, favourites, saved poses and spools.
+- **Copy link** encodes an archive project in the link fragment. Anyone with the link can see the settings and labels. Large projects, installed-cache projects and player projects should be shared by file. Files and local saves can contain the player name and public appearance code. Only share those with people you trust.
+
+## Pose studio and scenes
+
+Choose a body, then open **Parts → Pose studio**. Choose an animation and tap one of six frame thumbnails. The usual Position slider still supports finer timing. Pick a joint on the front or side view and rotate it, or drag an orange joint on a linked skeletal rig to bend up to two parents. Legacy pivots allow rotation only. This is a geometric solver without anatomical constraints. Some cache bones affect invisible details. Save a pose as a favourite to reuse its frame and edits. **Use pose** bakes the changes into the printable figure.
+
+For player bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
+
+Open **Arrange scene** to drag whole groups in a top view. **Line up** moves their bounds apart and grounds them. **Ground all** keeps the horizontal layout. The optional shared base defaults to oval if no other shape is selected. In a print preset, choose **Display base** for rock, cobblestone, grass, sand or dungeon relief, a raised border and a nameplate in a separate colour. The base height specifies the underlying slab. Raised terrain and lettering add material above it. Short labels work best on small bases.
+
+Under **Inspect print**, **Original preview** temporarily shows the unprocessed assembly and disables export. Choose **Off** to return to the print surface. **Change from original** samples each processed triangle centre against the nearest source triangle, including added geometry. This one-way distance cannot detect every missing detail. **Fine tips** estimates the width of pointed features at one wall-target depth. Use it alongside the wall scan and check the sliced layers.
+
+## Matching your own filaments
+
+In **Colour → Filaments → My filaments**, add named spools or save the current swatches. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
+
+**Use a slicer project** loads a small trusted Bambu Studio or OrcaSlicer 3MF as a settings template. Choose a project saved with the intended machine, process and filament slots. It matches to the first nine solid colours and enables **Painted slicer project** for a single 3MF. The file keeps project settings, including any custom machine code. It replaces the scene with your model and painted triangle assignments. Extra plates, embedded presets, thumbnails, supports and sliced toolpaths are not copied. Check printer, nozzle, material and slot choices after opening. Only use templates you trust. Clear the checkbox for standard 3MF. Separate ZIP exports always use standard files.
 
 ## Phones and foldables
 

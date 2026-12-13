@@ -1,9 +1,15 @@
+import { projectHistory, fields, settings, checkProject } from './projects.js';
+import { arrangeScene } from './scene.js';
+import { spoolEditor, closestSpools } from './filaments.js';
+import { posing, wardrobe, browseGallery } from './studio.js';
+import { lettering } from './terrain.js';
 import { pieceControls } from './pieceControls.js';
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
 import { request as browserRequest } from '../browser/client.js';
 import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
+  FolderOpen,
   Maximize2,
   Minimize2,
   Palette,
@@ -64,6 +70,7 @@ createIcons({
   icons: {
     User,
     Boxes,
+    FolderOpen,
     Maximize2,
     Minimize2,
     Palette,
@@ -107,9 +114,36 @@ let mode = 'filament',
 const mobile = mobileLayout(
   $,
   () => brush?.stop(),
-  () => pieces.stop(),
+  () => {
+    pieces.stop();
+    if ($('overlay').value === 'original' && !busy) {
+      $('overlay').value = 'off';
+      updateReport(null);
+      block('');
+    }
+  },
 );
-let sourceFaces, currentMesh, planIndex;
+let sourceFaces, currentMesh, planIndex, slicer;
+$('slicerProject').onchange = () => {
+  if (!$('slicerProject').checked || !slicer) return;
+  const matched = closestSpools(palette(), slicer.colors);
+  edits = new Map(swatches.map((c, i) => [c, matched[i]]));
+  drawPaint();
+};
+$('spools').onclick = () =>
+  spoolEditor(
+    palette(),
+    (matched) => {
+      if (slicer && matched.some((c) => !slicer.colors.includes(c))) $('slicerProject').checked = false;
+      edits = new Map(swatches.map((c, i) => [c, matched[i]]));
+      drawPaint();
+    },
+    (template) => {
+      slicer = template;
+      $('slicerProject').checked = true;
+      updateExport();
+    },
+  );
 const pieces = pieceControls($, {
   mobile,
   view: () => view,
@@ -149,9 +183,13 @@ function updateExport() {
     !!currentMesh.bad ||
     currentMesh.faces.length > 900000;
   $('splitPlan').hidden = planIndex == null;
-  $('export').querySelector('span').textContent = split
-    ? 'Export ' + format.toUpperCase() + ' files · ZIP'
-    : 'Export ' + format.toUpperCase();
+  $('projectRow').hidden = !slicer || split || format !== '3mf' || mode !== 'filament';
+  $('export').querySelector('span').textContent =
+    $('overlay').value === 'original'
+      ? 'Viewing original'
+      : split
+        ? 'Export ' + format.toUpperCase() + ' files · ZIP'
+        : 'Export ' + format.toUpperCase();
 }
 $('separateFiles').onchange = updateExport;
 
@@ -273,6 +311,7 @@ function applyColors() {
         : fmt(count) + (count === 1 ? ' colour' : ' colours'),
   );
   fileHint();
+  checkpoint();
 }
 function colorInput(c, label, change) {
   const input = el('input');
@@ -293,6 +332,7 @@ function drawPaint() {
     ...palette().map((c, i) =>
       colorInput(c, 'Change colour ' + (i + 1), (value) => {
         edits.set(swatches[i], value);
+        if (slicer && !slicer.colors.includes(value)) $('slicerProject').checked = false;
         applyColors();
       }),
     ),
@@ -313,6 +353,7 @@ function drawPaint() {
 $('textures').onchange = applyColors;
 $('resetPaint').onclick = () => {
   edits.clear();
+  $('slicerProject').checked = false;
   drawPaint();
 };
 function recolor() {
@@ -329,6 +370,7 @@ $('limit').onchange = () => {
 $('modes').onclick = (e) => {
   if (!e.target.value || e.target.value === mode) return;
   mode = e.target.value;
+  updateExport();
   select('modes', e.target);
   recolor();
 };
@@ -355,10 +397,18 @@ function block(text) {
   $('inspectPrint').hidden = !printing() || !ready;
   $('inspectPrint').disabled = busy;
   $('inspectPrint').classList.toggle('on', inspectionActive());
-  $('export').disabled = busy || !ready;
+  $('projects').disabled = busy || !$('source').value;
+  $('export').disabled = busy || !ready || $('overlay').value === 'original';
+  $('export').title = $('overlay').value === 'original' ? 'Close the original preview first' : '';
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
     field.disabled = busy;
-  if (!busy) pieces.highlight();
+  if (!busy) {
+    pieces.highlight();
+    checkpoint();
+    if ($('overlay').value === 'original')
+      $('export').querySelector('span').textContent = 'Viewing original';
+    else updateExport();
+  }
   message(text);
 }
 function fail(err) {
@@ -401,7 +451,20 @@ function highlight() {
   for (const row of $('results').children)
     row.classList.toggle('on', model?.kind === kind && model?.id === Number(row.dataset.id));
 }
+let galleryEntries = [];
+$('gallery').onclick = () => {
+  const category = kind;
+  browseGallery(
+    galleryEntries,
+    (id, variant) => api('model', { kind: category, id, variant }),
+    (id, variant) => {
+      $('studio').close();
+      load(id, false, variant, category);
+    },
+  );
+};
 async function search() {
+  $('gallery').hidden = true;
   const seq = ++searchIndex,
     q = $('query').value.trim();
   show('resultsLabel', q ? 'Search results' : 'Quick picks');
@@ -411,6 +474,8 @@ async function search() {
     const list = await api('search', { q });
     if (seq !== searchIndex) return;
     $('results').replaceChildren();
+    galleryEntries = list;
+    $('gallery').hidden = !list.length;
     show('count', list.length === 60 ? '60+' : list.length);
     if (!list.length) $('results').append(el('p', 'note', 'No matches. Try fewer words or enter an ID.'));
     for (const { id, name } of list) {
@@ -515,13 +580,221 @@ $('avatarForm').onsubmit = async (e) => {
         : 'Enter a display name or an appearance code.',
     );
   $('avatarDialog').close();
-  await load('avatar', false, 0, 'player', { name, appearance });
+  const extra = e.submitter === $('addPlayer') && !!parts.length;
+  await load('avatar', extra, 0, 'player', { name, appearance });
+  if (extra && parts.length) {
+    $('avatarForm').reset();
+    mobile.open('parts');
+  }
 };
 function profile(m) {
-  return m?.kind === 'player' ? { name: m.profileName, appearance: m.appearance } : {};
+  return m?.kind === 'player'
+    ? {
+        name: m.profileName,
+        appearance: m.appearance,
+        equipment: JSON.stringify(m.wornItems?.map((i) => i.id) ?? []),
+      }
+    : {};
 }
+function modelParts(data, group) {
+  return data.parts.map((p, index) => ({
+    group,
+    index,
+    primary: group ? null : index,
+    id: p.id,
+    xyz: new Float32Array(p.xyz),
+    colors: new Uint32Array(p.colors),
+    fallback: p.fallback,
+    markers: p.markers,
+    maps: p.maps,
+    layers: p.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
+    visible: true,
+    offset: [0, 0, 0],
+    angle: 0,
+    factor: 1,
+    owner: data.name,
+    slot: p.slot,
+    itemName: p.title,
+  }));
+}
+function showAssembly() {
+  show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
+  show('name', model.name);
+  show('mobileName', model.name);
+
+  $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
+  $('variant').value = model.variant;
+  $('variant').hidden =
+    model.choices.length < 2 ||
+    parts.length !== model.parts.length ||
+    parts.some((p, i) => p.id !== model.parts[i]?.id);
+  highlight();
+  drawParts();
+}
+let sources = [],
+  restoring;
+const projects = projectHistory();
+function capture() {
+  return {
+    version: 1,
+    name: model.name,
+    source: $('source').value,
+    models: sources,
+    preset,
+    format,
+    mode,
+    fields: settings(),
+    pose: poseState,
+    profile: printing() ? $('printProfile').value : null,
+    parts: parts.map(({ group, index, id, offset, visible, angle, factor, override }) => ({
+      group,
+      index,
+      id,
+      offset,
+      visible,
+      angle,
+      factor,
+      override,
+    })),
+    edits: [...edits],
+    selection: pieces.selection,
+    key: brush.key,
+    paint: brush.save(),
+  };
+}
+function checkpoint() {
+  if (ready && !busy && !restoring && model && currentMesh) projects.record(capture());
+}
+$('projects').onclick = () => {
+  brush.stop();
+  checkpoint();
+  projects.open(ready && model && currentMesh ? capture() : null, restoreProject, () => view.snapshot());
+};
+$('sceneLayout').onclick = () =>
+  arrangeScene(parts, (draft, connect) => {
+    if (connect && $('base').value === 'off') $('base').value = 'oval';
+    if (!connect) $('base').value = 'off';
+    parts = draft;
+    drawParts();
+    processMesh(true);
+  });
+async function restoreProject(data) {
+  if (busy && ready) return;
+  block('Opening project…');
+  try {
+    checkProject(data);
+    if (![...$('source').options].some((o) => o.value === data.source))
+      throw Error('This project needs cache ' + data.source + '.');
+    if (['solid', 'sla'].includes(data.preset) && !Object.hasOwn(profiles[data.preset], data.profile))
+      throw Error('Unknown print preset.');
+    const models = [];
+    for (const entry of data.models) {
+      const { kind, id, variant, name, appearance, equipment } = entry;
+      const m = await api('model', {
+        source: data.source,
+        kind,
+        id,
+        variant,
+        extra: models.length ? 1 : 0,
+        ...(kind === 'player' ? { name: name || '', appearance, equipment: equipment || '[]' } : {}),
+      });
+      if (kind === 'player') m.profileName = name;
+      models.push(m);
+    }
+    const primary = models[0];
+    const assembled = models.map((m, i) => modelParts(m, i));
+    const next = data.parts.map((p) => {
+      const part = assembled[p.group]?.[p.index];
+      if (!part || part.id !== p.id) throw Error('This assembly no longer matches the original cache.');
+      return {
+        ...part,
+        visible: p.visible,
+        offset: p.offset.slice(),
+        factor: p.factor,
+        angle: p.angle,
+        override: p.override,
+      };
+    });
+    let options;
+    if (data.pose?.sequence) {
+      const { kind, id } = primary;
+      const params = { kind, id, source: data.source };
+      options = await api('poses', params);
+      const { sequence, percent, edit } = data.pose;
+      const posed = await api('pose', { ...params, sequence, percent, edit: JSON.stringify(edit ?? {}) });
+      for (const p of next.filter((p) => p.group === 0)) {
+        const part = posed.parts[p.index];
+        if (part?.id !== p.id || part.xyz.length !== p.xyz.length)
+          throw Error('This pose does not match the saved body.');
+        p.xyz = new Float32Array(part.xyz);
+      }
+    }
+    restoring = data;
+    worker?.terminate();
+    $('source').value = data.source;
+    show(
+      'status',
+      data.source === 'local'
+        ? 'Local NXT cache'
+        : $('source').selectedOptions[0].text + (__PAGES__ ? ' · Browser' : ' · On demand'),
+    );
+    model = primary;
+    parts = next;
+    sources = data.models;
+    slicer = null;
+    brush.clear();
+    edits = new Map(data.edits);
+    setupPose();
+    if (options) {
+      $('sequence').replaceChildren(
+        new Option('Original', ''),
+        ...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
+      );
+      $('findPoses').hidden = true;
+      $('poseChoice').hidden = false;
+      poseState = data.pose;
+      showPose();
+    }
+    showAssembly();
+    mode = data.mode;
+    format = data.format;
+    preset = data.preset;
+    for (const [id, value] of [
+      ['modes', mode],
+      ['formats', format],
+      ['presets', preset],
+    ])
+      select(id, $(id).querySelector('[value="' + value + '"]'));
+    $('section').value = 100;
+    $('overlay').value = 'off';
+    $('advanced').open = $('analysis').open = false;
+    $('description').hidden = printing();
+    for (const id of ['advanced', 'profilePanel', 'baseRow', 'analysis']) $(id).hidden = !printing();
+    for (const key of fields) {
+      const input = $(key);
+      if (input.type === 'checkbox') input.checked = data.fields[key];
+      else input.value = data.fields[key];
+    }
+    nozzle = Number($('nozzle').value);
+    if (printing()) {
+      preferences[preset] = { name: data.profile, settings: {} };
+      restoreProfile();
+    }
+    search();
+    mobile.close();
+    processMesh(true);
+  } catch (e) {
+    restoring = null;
+    fail(e);
+  }
+}
+
 async function load(id, append = false, variant = 0, category = kind, extra = {}) {
   if (busy && ready) return;
+  if (append && sources.length >= 32) {
+    message('Up to 32 models can share a scene.', true);
+    return;
+  }
   const seq = ++modelIndex;
   if (!parts.length) append = false;
   block(
@@ -530,10 +803,13 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       : 'Loading ' + names[category] + ' #' + id + '…',
   );
   try {
-    const data = await api('model', { id, variant, kind: category, ...extra });
+    const data = await api('model', { id, variant, kind: category, ...extra, extra: append ? 1 : 0 });
     if (category === 'player') data.profileName = extra.name;
     if (seq !== modelIndex) return;
     if (!append) {
+      $('overlay').value = 'off';
+      $('section').value = 100;
+      slicer = null;
       if (category === 'player') {
         $('avatarForm').reset();
         updateProfile();
@@ -546,37 +822,11 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       setupPose();
       edits.clear();
     }
-    parts.push(
-      ...data.parts.map((p, index) => ({
-        primary: append ? null : index,
-        id: p.id,
-        xyz: new Float32Array(p.xyz),
-        colors: new Uint32Array(p.colors),
-        fallback: p.fallback,
-        markers: p.markers,
-        maps: p.maps,
-        layers: p.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
-        visible: true,
-        offset: [0, 0, 0],
-        angle: 0,
-        factor: 1,
-        owner: data.name,
-        slot: p.slot,
-        itemName: p.title,
-      })),
-    );
-    show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
-    show('name', model.name);
-    show('mobileName', model.name);
+    if (!append) sources = [];
+    parts.push(...modelParts(data, sources.length));
+    sources.push({ kind: data.kind, id: data.id, variant: data.variant, ...profile(data) });
+    showAssembly();
     if (!append) mobile.closeBrowser();
-    $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
-    $('variant').value = model.variant;
-    $('variant').hidden =
-      model.choices.length < 2 ||
-      parts.length !== model.parts.length ||
-      parts.some((p, i) => p.id !== model.parts[i]?.id);
-    highlight();
-    drawParts();
     processMesh(true);
   } catch (e) {
     if (seq === modelIndex) {
@@ -587,7 +837,23 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
 }
 $('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind, profile(model));
 let poseState;
+$('poseStudio').onclick = () =>
+  posing(model, poseState, api, (state, options) => {
+    $('sequence').replaceChildren(new Option('Original', ''), ...options);
+    $('findPoses').hidden = true;
+    $('poseChoice').hidden = false;
+    $('sequence').value = state.sequence;
+    $('percent').value = state.percent;
+    applyPose(state.edit);
+  });
+$('equipment').onclick = () =>
+  wardrobe(
+    model,
+    (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
+    api,
+  );
 function setupPose() {
+  $('equipment').hidden = model.kind !== 'player' || model.variant !== 0;
   poseState = { sequence: '', percent: 35 };
   $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
   $('findPoses').hidden = false;
@@ -618,14 +884,20 @@ function showPose() {
   $('poseTime').hidden = !poseState.sequence;
   show('poseLabel', poseState.percent + '%');
 }
-async function applyPose() {
+async function applyPose(edit) {
   if (busy) return;
   const sequence = $('sequence').value,
     percent = Number($('percent').value);
   block('Preparing static pose…');
   try {
     const posed = sequence
-      ? await api('pose', { kind: model.kind, id: model.id, sequence, percent })
+      ? await api('pose', {
+          kind: model.kind,
+          id: model.id,
+          sequence,
+          percent,
+          edit: JSON.stringify(edit ?? {}),
+        })
       : model;
     const body = parts.filter((p) => p.primary != null);
     if (
@@ -635,7 +907,7 @@ async function applyPose() {
     )
       throw Error('Pose does not match these parts.');
     for (const p of body) p.xyz = new Float32Array(posed.parts[p.primary].xyz);
-    poseState = { sequence, percent };
+    poseState = { sequence, percent, edit };
     showPose();
     processMesh(true);
   } catch (e) {
@@ -644,8 +916,10 @@ async function applyPose() {
   }
 }
 $('percent').oninput = () => show('poseLabel', $('percent').value + '%');
-$('sequence').onchange = $('percent').onchange = applyPose;
+$('sequence').onchange = () => applyPose();
+$('percent').onchange = () => applyPose(poseState.edit);
 function drawParts() {
+  $('sceneLayout').hidden = new Set(parts.filter((p) => p.visible).map((p) => p.group)).size < 2;
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
   const host = $('parts');
   const markers = parts.reduce((n, p) => n + (p.visible ? p.markers.length : 0), 0);
@@ -804,7 +1078,7 @@ function probeWall(e) {
 }
 function updateReport(r) {
   measured = r?.values;
-  view.diagnostic(r?.colors);
+  view.diagnostic(r?.colors, r?.reference);
   const legend = $('legend');
   legend.replaceChildren();
   $('report').hidden = legend.hidden = !r;
@@ -814,7 +1088,30 @@ function updateReport(r) {
     s.prepend(el('i', color));
     legend.append(s);
   }
-  if (r.mode === 'walls') {
+  if (r.mode === 'original') {
+    label('grey', 'Original · preview only');
+    show('report', 'Before print processing. Choose Off to return to the export mesh.');
+  } else if (r.mode === 'tips') {
+    label('amber', 'Fine tips');
+    show(
+      'report',
+      r.count +
+        ' pointed details estimated narrower than ' +
+        r.target +
+        ' mm at that depth. Short or rounded tips can be missed.',
+    );
+  } else if (r.mode === 'deviation') {
+    label('green', 'Under 0.1 mm');
+    label('amber', '0.1–0.5 mm');
+    label('red', 'Over 0.5 mm');
+    legend.append(probe);
+    show(
+      'report',
+      'Face centres to nearest original surface · ' +
+        r.peak.toFixed(2) +
+        ' mm maximum. Includes added geometry.',
+    );
+  } else if (r.mode === 'walls') {
     label('red', 'Below ' + (r.target * 0.7).toFixed(2) + ' mm');
     label('amber', (r.target * 0.7).toFixed(2) + '–' + r.target + ' mm');
     label('green', 'At target or above');
@@ -902,7 +1199,7 @@ $('advanced').ontoggle = () => {
 $('target').onchange = () => {
   updatePrintProfile();
   if ($('reinforce').checked) processMesh();
-  else if ($('overlay').value === 'walls') scan();
+  else if (['walls', 'tips'].includes($('overlay').value)) scan();
 };
 $('nozzle').onchange = () => {
   const { name, settings } = preferences.solid;
@@ -913,6 +1210,7 @@ $('nozzle').onchange = () => {
 };
 $('cancel').onclick = () => {
   worker?.terminate();
+  restoring = null;
   block('');
   $('cancel').hidden = true;
   $('overlay').value = 'off';
@@ -971,9 +1269,14 @@ function processMesh(reset = false) {
   if (reveal) $('baseSettings').scrollIntoView({ block: 'nearest' });
   const number = reading;
   $('embed').max = (number('baseHeight') - 0.1).toFixed(1);
+  $('letterRow').hidden = !$('baseName').value.trim();
   const base = baseOn
     ? {
         shape: $('base').value,
+        surface: $('terrain').value,
+        border: $('border').checked,
+        label: lettering($('baseName').value),
+        accent: parseInt($('accent').value.slice(1), 16),
         margin: number('rim'),
         height: number('baseHeight'),
         embed: number('embed'),
@@ -997,6 +1300,7 @@ function processMesh(reset = false) {
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
+      restoring = null;
       if (ready) {
         pieces.stop();
         fail(Error(r.error));
@@ -1038,6 +1342,10 @@ function processMesh(reset = false) {
     }
     if (!r.filtered) {
       swatches = r.palette || [];
+      if (slicer && $('slicerProject').checked && swatches.length) {
+        const matched = closestSpools(swatches, slicer.colors);
+        edits = new Map(swatches.map((c, i) => [c, matched[i]]));
+      }
       slots = r.slots;
     }
     if (r.recolor) {
@@ -1049,6 +1357,8 @@ function processMesh(reset = false) {
       const original = r.sourceMesh ?? r;
       sourceColors = original.colors;
       brush.mesh(original);
+      if (restoring && restoring.key === brush.key) brush.restore(restoring.paint);
+      restoring = null;
       height = r.size[2];
     }
     currentMesh = {
@@ -1125,6 +1435,7 @@ function processMesh(reset = false) {
     else block('');
   };
   worker.postMessage({
+    restore: restoring?.selection ? { ...restoring.selection, key: restoring.key } : null,
     parts: parts.map(({ maps, layers, ...p }) =>
       printing() && $('cutouts').checked && p.visible ? { ...p, maps, layers } : p,
     ),
@@ -1168,6 +1479,10 @@ for (const id of [
   'embed',
   'baseColor',
   'base',
+  'terrain',
+  'accent',
+  'border',
+  'baseName',
 ])
   $(id).onchange = () => processMesh(id === 'length');
 $('presets').onclick = (e) => {
@@ -1190,6 +1505,7 @@ $('formats').onclick = (e) => {
   fileHint();
   select('formats', e.target);
   updateExport();
+  checkpoint();
 };
 function download(bytes, split = false) {
   const a = el('a');
@@ -1230,6 +1546,7 @@ $('export').onclick = async () => {
         mode,
         split: planIndex != null || pieces.exports(format),
         planExport: planIndex,
+        project: !$('projectRow').hidden && $('slicerProject').checked ? slicer : null,
         palette: palette(),
         painted: brush.painted,
       });
@@ -1258,10 +1575,12 @@ document.addEventListener('keydown', (e) => {
     e.metaKey ||
     ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) ||
     $('avatarDialog').open ||
+    $('studio').open ||
     $('about').open
   )
     return;
   if (busy) return;
+  if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
     e.preventDefault();
     mobile.open('browse');
@@ -1316,6 +1635,18 @@ async function boot() {
     );
     if (hasLocal) $('source').add(new Option('Local NXT cache', 'local'));
     $('source').onchange = switchSource;
+    if (location.hash.startsWith('#runeform=')) {
+      try {
+        const recipe = JSON.parse(decodeURIComponent(location.hash.slice(10)));
+        checkProject(recipe);
+        if (recipe.models.some((m) => m.kind === 'player'))
+          throw Error('Use a project file to open player appearances.');
+        await restoreProject(recipe);
+        if (model) return;
+      } catch (e) {
+        console.warn(e.message);
+      }
+    }
     switchSource();
   } catch (e) {
     show('status', 'Workspace unavailable');
@@ -1323,3 +1654,15 @@ async function boot() {
   }
 }
 boot();
+if (__PAGES__ && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .register('./offline.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      show(
+        'offlineStatus',
+        'App ready offline. Open a model and its poses online first to cache their data.',
+      );
+    })
+    .catch(() => show('offlineStatus', 'Offline access unavailable in this browser.'));
+}
