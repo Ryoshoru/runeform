@@ -1,7 +1,7 @@
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
-  'length base baseHeight embed rim terrain seed wrap inlay terrainColor smoothMethod baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures threshold limit'.split(
+  'length base baseHeight embed rim terrain seed wrap inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures threshold limit'.split(
     ' ',
   );
 export function settings() {
@@ -78,6 +78,7 @@ export function checkProject(p) {
   // Older version-one recipes predate wrapped relief and smoothing choices.
   p.fields = {
     seed: '0',
+    letterStyle: 'modern',
     wrap: false,
     inlay: false,
     terrainColor: '#df6730',

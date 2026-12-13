@@ -8,6 +8,7 @@ const files = {
   '/notices.txt': 'notices.txt',
   '/license.txt': 'license.txt',
   '/manifold.wasm': 'manifold.wasm',
+  '/jersey.woff2': 'jersey.woff2',
   '/inter.woff2': 'inter.woff2',
   '/': 'index.html',
   '/app.js': 'app.js',

@@ -675,9 +675,6 @@ dialog p {
   font-size: 11px;
   margin: 6px 0;
 }
-#analysis:not([hidden]) ~ #check {
-  margin-top: 10px;
-}
 #advanced .row + .row {
   margin-top: 6px;
 }
@@ -1120,16 +1117,6 @@ input[type='color']::-moz-color-swatch {
   text-align: right;
   font-size: 11px;
 }
-#legend {
-  position: absolute;
-  top: 66px;
-  left: 20px;
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  max-width: calc(100% - 40px);
-  pointer-events: none;
-}
 #legend span {
   display: flex;
   align-items: center;
@@ -1161,25 +1148,6 @@ input[type='color']::-moz-color-swatch {
 #legend strong {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
-}
-
-#inspectPrint {
-  font-size: 11px;
-  padding: 7px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 5px;
-}
-#inspectPrint svg {
-  width: 15px;
-  height: 15px;
-}
-@media (max-width: 1250px) {
-  #inspectPrint {
-    font-size: 0;
-    gap: 0;
-  }
 }
 
 /* Share the workspace between the desktop columns and the compact tool panel. */
@@ -1378,14 +1346,6 @@ body.compact {
   }
   & #cancel {
     min-width: 74px;
-  }
-  & #legend {
-    left: 6px;
-    top: 62px;
-    max-width: calc(100% - 12px);
-    gap: 4px 10px;
-    padding: 6px;
-    font-size: 10px;
   }
   &[data-panel='colour'] #left:has(#paint[hidden])::before {
     content: 'Load a model to edit its colours.';
@@ -1667,7 +1627,7 @@ body.compact {
   &.focusView {
     grid-template-rows: minmax(0, 1fr);
   }
-  &.focusView :is(header, #dock, #topview, #bottomview, #legend) {
+  &.focusView :is(header, #dock, #topview, #bottomview, #analysis) {
     display: none;
   }
   &.focusView main {
@@ -1746,7 +1706,7 @@ body.compact {
 }
 @container (height < 200px) {
   body.compact #topview,
-  body.compact #legend {
+  body.compact #analysis {
     display: none;
   }
 }
@@ -1782,11 +1742,6 @@ body.compact {
     width: 40px;
     min-width: 40px;
     min-height: 36px;
-  }
-  body.compact #stage #legend {
-    left: 65px;
-    top: 5px;
-    max-width: calc(100% - 130px);
   }
 }
 @media (max-width: 360px) {
@@ -1988,9 +1943,6 @@ body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
 #sceneLayout {
   width: 100%;
   margin-top: 7px;
-}
-#baseSettings #baseName {
-  margin-top: 8px;
 }
 @media (max-width: 550px) {
   .studioBody {
@@ -2250,7 +2202,7 @@ body.poseEditing #right {
   text-align: right;
 }
 body.animating #bottomview .readout,
-body.animating #legend {
+body.animating #analysis {
   visibility: hidden;
 }
 .ikStage {
@@ -2668,8 +2620,7 @@ body:not(.compact) main {
   grid-template-columns: var(--left-pane) minmax(0, 1fr) var(--right-pane);
   transition: grid-template-columns 0.26s ease;
 }
-body:not(.compact)
-  :is(aside, header, footer, #topview, #bottomview, .wipeControls, .ikModes, .ikTop, .ikStatus),
+body:not(.compact) :is(aside, header, footer, #topview, #bottomview, #analysis, .ikModes, .ikTop, .ikStatus),
 body.compact :is(#scroll, #save, #browserTools, #paint, .ikPanel),
 dialog {
   zoom: var(--ui);
@@ -2921,9 +2872,7 @@ dialog#studio:has(.gallery) {
 }
 .wipeLeft,
 .wipeRight,
-.wipeControls,
-.wipeLegend,
-.wipeInfo > div {
+.wipeLegend {
   position: absolute;
   background: color-mix(in srgb, var(--bg) 94%, transparent);
   border: 1px solid var(--border);
@@ -2943,7 +2892,6 @@ dialog#studio:has(.gallery) {
   left: calc(var(--divide) + 10px);
   color: var(--accent);
 }
-.wipeControls,
 .wipeLegend {
   display: flex;
   align-items: center;
@@ -2953,23 +2901,13 @@ dialog#studio:has(.gallery) {
   padding: 4px;
   pointer-events: auto;
 }
-.wipeControls button,
-.wipeInfo summary {
-  padding: 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.wipeControls button {
-  color: var(--accent);
-}
-.wipeInfo > div {
-  bottom: calc(100% + 6px);
-  left: 0;
-  padding: 13px;
-  width: min(310px, 86cqw);
-  max-height: 62cqh;
-  overflow: auto;
+.wipeInfo {
+  margin-top: 12px;
   line-height: 1.55;
+}
+.wipeInfo button {
+  color: var(--accent);
+  padding: 6px 0;
 }
 .wipeInfo select {
   display: block;
@@ -2988,13 +2926,9 @@ dialog#studio:has(.gallery) {
   #stage.comparing #bottomview {
     display: none;
   }
-  .wipeControls {
-    bottom: 6px;
-    left: 8px;
-  }
   .wipeLeft,
   .wipeRight {
-    bottom: 56px;
+    bottom: 14px;
   }
   .wipeLegend {
     top: 64px;
@@ -3005,13 +2939,9 @@ dialog#studio:has(.gallery) {
   #stage.comparing #bottomview {
     display: none;
   }
-  .wipeControls {
-    bottom: 5px;
-    left: 6px;
-  }
   .wipeLeft,
   .wipeRight {
-    bottom: 55px;
+    bottom: 14px;
   }
   .wipeLegend {
     display: none;
@@ -3292,12 +3222,8 @@ body.compact #save #meshAlert {
   color: var(--accent);
   border-radius: 8px;
 }
-#stage.filePreview :is(#brush, #compare, #inspectPrint),
-#inspectPrint.on svg {
+#stage.filePreview :is(#brush, #compare, #inspectPrint) {
   display: none;
-}
-#stage #inspectPrint.on {
-  font-size: 11px;
 }
 @container (max-height:400px) and (min-width:540px) {
   #exitPreview {
@@ -3362,23 +3288,31 @@ body.largeUI .subtitle {
   background-position: -0.58em -0.24em;
   user-select: none;
   border-radius: 6px;
-  clip-path: polygon(3% 15%, 50% 15%, 95% 11%, 96% 79%, 65% 90%, 43% 79%, 8% 79%);
+  clip-path: polygon(5% 19%, 89% 19%, 94% 66%, 77% 84%, 45% 84%, 30% 74%, 10% 76%);
+}
+.gameMark.rs {
+  filter: url('#launcherAlpha');
 }
 .gameMark.os {
   background-position: -2.5em -0.24em;
   clip-path: polygon(
-    4% 91%,
-    12% 60%,
-    7% 29%,
-    14% 12%,
-    32% 5%,
-    53% 11%,
-    73% 4%,
-    86% 9%,
-    91% 25%,
-    86% 56%,
-    97% 90%,
-    57% 87%
+    6% 87%,
+    9% 67%,
+    15% 65%,
+    12% 41%,
+    14% 22%,
+    22% 11%,
+    34% 8%,
+    49% 13%,
+    62% 8%,
+    74% 8%,
+    83% 15%,
+    88% 35%,
+    86% 59%,
+    93% 61%,
+    94% 82%,
+    77% 81%,
+    26% 89%
   );
 }
 #activeGame {
@@ -3795,4 +3729,164 @@ body.compact #editSize {
   body.compact #settingsDialog {
     padding: 14px;
   }
+}
+
+@font-face {
+  font-family: Jersey;
+  src: url('./jersey.woff2') format('woff2');
+  font-display: swap;
+}
+#baseSettings {
+  margin: 8px 0;
+  padding: 10px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.baseLine,
+.baseLine label,
+#letterRow,
+#terrainTools,
+.inspectRow {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+}
+.baseLine {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.baseLine + .baseLine {
+  margin-top: 9px;
+}
+#baseSettings :is(#baseName, #terrain) {
+  min-width: 0;
+  flex: 1;
+  width: 0;
+  margin: 0;
+}
+#baseSettings :is(input[type='color']) {
+  width: 27px;
+  height: 26px;
+  flex: none;
+  padding: 1px;
+}
+#baseSettings :is(.toggle, details, #baseSize) {
+  margin: 0;
+}
+#baseSettings details {
+  margin-top: 8px;
+}
+#baseSettings summary {
+  font-size: 12px;
+  padding: 4px 0;
+}
+#baseSettings #baseSize {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+#letterStyle {
+  width: 93px;
+}
+#resetColors {
+  color: var(--accent);
+  font-size: 11px;
+  padding: 4px 0;
+}
+.baseLine.swatches {
+  flex-wrap: wrap;
+}
+#analysis {
+  position: absolute;
+  z-index: 3;
+  top: 70px;
+  right: 16px;
+  width: min(332px, calc(100% - 32px));
+  max-height: calc(100% - 82px);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 6px;
+  padding: 9px;
+  background: color-mix(in srgb, var(--bg) 97%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px #0003;
+}
+#analysis > :not(.grip) {
+  grid-column: 2;
+}
+#stage #analysis .grip {
+  grid-column: 1;
+  grid-row: 1/5;
+  height: 100%;
+}
+#analysis #overlay {
+  flex: 1;
+  min-width: 0;
+}
+#stage #analysis #legend {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  max-width: none;
+  font-size: 11px;
+}
+#analysis #sectionRow,
+#analysis #report {
+  margin: 0;
+}
+#closeInspect {
+  font-size: 22px;
+}
+.toolbar :is(#shaded, #frame) {
+  position: relative;
+  margin-left: 7px;
+}
+.toolbar :is(#shaded, #frame)::before {
+  pointer-events: none;
+  content: '';
+  position: absolute;
+  left: -5px;
+  height: 55%;
+  width: 1px;
+  background: #a5b7c04a;
+}
+@container (width < 400px) {
+  body.compact #stage .toolbar .icon {
+    width: clamp(29px, calc((100cqw - 68px) / 7), 42px);
+    min-width: 0;
+  }
+}
+@container (height < 420px) and (width >= 540px) {
+  body.compact #stage .toolbar :is(#shaded, #frame) {
+    margin: 5px 0 0;
+  }
+  body.compact #stage .toolbar :is(#shaded, #frame)::before {
+    width: 55%;
+    height: 1px;
+    left: 22%;
+    top: -4px;
+  }
+  body.compact #stage #analysis {
+    right: 74px;
+    top: 8px;
+    max-height: calc(100% - 16px);
+  }
+}
+.pivot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 3px black;
+  background: var(--accent);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
 }

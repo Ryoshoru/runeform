@@ -151,6 +151,7 @@ function previewFile(on) {
     pieces.stop();
     mobile.close();
     if (inspectionActive()) {
+      $('analysis').hidden = true;
       $('overlay').value = 'off';
       $('section').value = 100;
       updateReport(null);
@@ -189,6 +190,7 @@ function comparisonState(original) {
 function closeCompare() {
   stopCompare?.();
   stopCompare = null;
+  $('compare').title = 'Compare original and result';
   $('compare').classList.remove('on');
   $('compare').setAttribute('aria-pressed', 'false');
 }
@@ -198,6 +200,7 @@ $('compare').onclick = () => {
   mobile.close();
   pieces.stop();
   if (inspectionActive()) {
+    $('analysis').hidden = true;
     $('overlay').value = 'off';
     $('section').value = 100;
     updateReport(null);
@@ -251,7 +254,7 @@ const pieces = pieceControls($, {
     closeCompare();
     closePlan();
     brush.stop();
-    $('analysis').open = false;
+    $('analysis').hidden = true;
     $('section').value = 100;
     $('overlay').value = 'off';
     updateCut();
@@ -298,7 +301,7 @@ $('separateFiles').onchange = updateExport;
 
 function requestPlan(plan) {
   pieces.stop();
-  $('analysis').open = false;
+  $('analysis').hidden = true;
   $('section').value = 100;
   $('overlay').value = 'off';
   updateCut();
@@ -557,7 +560,7 @@ function block(text, interruptible = false) {
   $('compare').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
-  $('analysis').querySelector('summary').inert = busy;
+  $('analysis').inert = busy || animating;
   $('pieces').querySelector('summary').inert = busy;
   $('inspectPrint').hidden = !printing() || !ready;
   $('inspectPrint').disabled = busy;
@@ -618,6 +621,7 @@ for (const input of themes)
     document.documentElement.dataset.theme = input.value;
     persist('theme', input.value);
   };
+movable($('analysis'), $('stage'), 'Inspection');
 movable($('paintTools'), $('stage'), 'Paint');
 movable($('topview').querySelector('.toolbar'), $('stage'), 'View');
 movable($('angles'), $('stage'), 'Camera');
@@ -1017,9 +1021,10 @@ async function restoreProject(data) {
       select(id, $(id).querySelector('[value="' + value + '"]'));
     $('section').value = 100;
     $('overlay').value = 'off';
-    $('advanced').open = $('analysis').open = false;
+    $('advanced').open = false;
+    $('analysis').hidden = true;
     $('description').hidden = printing();
-    for (const id of ['advanced', 'profilePanel', 'baseRow', 'analysis']) $(id).hidden = !printing();
+    for (const id of ['advanced', 'profilePanel', 'baseRow']) $(id).hidden = !printing();
     for (const key of fields) {
       const input = $(key);
       if (input.type === 'checkbox') input.checked = data.fields[key];
@@ -1056,6 +1061,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     if (category === 'player') data.profileName = extra.name;
     if (seq !== modelIndex) return;
     if (!append) {
+      $('analysis').hidden = true;
       $('overlay').value = 'off';
       $('section').value = 100;
       slicer = null;
@@ -1153,6 +1159,7 @@ function motionMode(on) {
     'projects',
     'cacheSource',
     'topview',
+    'analysis',
   ]) {
     $(id).inert = on;
   }
@@ -1428,10 +1435,10 @@ function inspectionButton() {
   const active = inspectionActive();
   $('inspectPrint').classList.toggle('on', active);
   $('inspectPrint').setAttribute('aria-pressed', String(active));
-  $('inspectPrint').querySelector('span').textContent = active ? 'Done' : 'Inspect';
+  $('inspectPrint').title = active ? 'Close inspection' : 'Inspect print';
 }
 function inspectionActive() {
-  return printing() && ($('overlay').value !== 'off' || $('section').value !== '100');
+  return printing() && !$('analysis').hidden;
 }
 function updateCut() {
   previewFile(false);
@@ -1556,29 +1563,22 @@ function scan(allowPlayback = false) {
 }
 $('section').oninput = updateCut;
 $('overlay').onchange = scan;
-$('inspectPrint').onclick = () => {
-  closePlan();
-  const clear = inspectionActive();
-  pieces.stop();
-  if (!clear) mobile.open('print');
-  $('analysis').open = !clear;
+function toggleInspection() {
+  const opening = $('analysis').hidden;
+  if (opening) {
+    closePlan();
+    closeCompare();
+    pieces.stop();
+    brush.stop();
+    mobile.close();
+  }
+  $('analysis').hidden = !opening;
   $('section').value = 100;
-  $('overlay').value = clear ? 'off' : preset === 'sla' ? 'resin' : 'walls';
+  $('overlay').value = opening ? (preset === 'sla' ? 'resin' : 'walls') : 'off';
   updateCut();
   scan();
-};
-$('analysis').ontoggle = () => {
-  if ($('analysis').open) {
-    closePlan();
-    pieces.stop();
-    $('analysis').scrollIntoView({ block: 'nearest' });
-  } else if (inspectionActive()) {
-    $('section').value = 100;
-    $('overlay').value = 'off';
-    updateCut();
-    scan();
-  }
-};
+}
+$('inspectPrint').onclick = $('closeInspect').onclick = toggleInspection;
 $('advanced').ontoggle = () => {
   if ($('advanced').open) $('advanced').scrollIntoView({ block: 'nearest' });
 };
@@ -1631,7 +1631,7 @@ function processMesh(reset = false, quiet = false) {
   );
   $('terrainTools').hidden = $('terrain').value === 'plain';
   $('terrainColor').hidden = !$('inlay').checked;
-  show('variation', +$('seed').value ? 'Shuffle · ' + $('seed').value : 'Shuffle');
+  $('variation').hidden = $('wrap').parentElement.hidden = $('terrainTools').hidden;
   $('fdmSettings').hidden = preset !== 'solid';
   $('resinSettings').hidden = preset !== 'sla';
   $('drainSettings').hidden = !$('hollow').checked;
@@ -1670,7 +1670,7 @@ function processMesh(reset = false, quiet = false) {
   const baseOn = printing() && $('base').value !== 'off';
   const reveal = baseOn && $('baseSettings').hidden;
   $('baseSettings').hidden = !baseOn;
-  if (reveal) $('baseSettings').scrollIntoView({ block: 'nearest' });
+  if (reveal) requestAnimationFrame(() => $('baseSettings').scrollIntoView({ block: 'nearest' }));
   const number = reading;
   $('embed').max = (number('baseHeight') - 0.1).toFixed(1);
   $('letterRow').hidden = !$('baseName').value.trim();
@@ -1682,7 +1682,7 @@ function processMesh(reset = false, quiet = false) {
         wrap: $('wrap').checked,
         seed: Number($('seed').value),
         detail: $('inlay').checked ? parseInt($('terrainColor').value.slice(1), 16) : null,
-        label: lettering($('baseName').value),
+        label: lettering($('baseName').value, $('letterStyle').value),
         accent: parseInt($('accent').value.slice(1), 16),
         margin: number('rim'),
         height: number('baseHeight'),
@@ -1742,6 +1742,7 @@ function processMesh(reset = false, quiet = false) {
     }
     if (r.comparison) {
       block('');
+      $('compare').title = 'Close comparison';
       $('compare').classList.add('on');
       $('compare').setAttribute('aria-pressed', 'true');
       stopCompare = compareModel({
@@ -1757,7 +1758,6 @@ function processMesh(reset = false, quiet = false) {
     }
     if (r.diagnostic) {
       updateReport(r.diagnostic);
-      $('analysis').scrollIntoView({ block: 'nearest' });
       block('');
       return;
     }
@@ -1813,11 +1813,7 @@ function processMesh(reset = false, quiet = false) {
             r.drains.map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ')).join(' / '),
         );
       }
-      if (r.baseSize)
-        show(
-          'baseSize',
-          'Base ' + r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm · figure size unchanged',
-        );
+      if (r.baseSize) show('baseSize', r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm');
     }
     drawPaint(r.compareSource);
     ready = true;
@@ -1926,30 +1922,46 @@ for (const id of [
   'accent',
   'border',
   'baseName',
+  'letterStyle',
 ])
   $(id).onchange = () => processMesh(id === 'length');
 $('variation').onclick = () => {
   $('seed').value = (Number($('seed').value) + 1) % 10000;
   processMesh();
 };
-$('terrain').onchange = () => {
-  $('seed').value = '0';
-  if (!$('inlay').checked)
-    $('terrainColor').value =
-      { lava: '#ef6024', temple: '#d6af57', grass: '#839844', sand: '#cbad77', timber: '#302015' }[
-        $('terrain').value
-      ] ?? '#29262a';
-  processMesh();
+// The terrain gallery uses these palettes and pattern variants.
+const finishes = {
+  plain: ['#54443b', null, 0],
+  rock: ['#7d818b', null, 2],
+  cobbles: ['#998876', '#514b49', 0],
+  grass: ['#54744d', '#94aa59', 3],
+  sand: ['#c79e65', null, 5],
+  dungeon: ['#74818d', '#343b41', 2],
+  timber: ['#935836', '#452a24', 5],
+  lava: ['#484145', '#e66b24', 1],
+  temple: ['#d1b582', '#715031', 3],
 };
+function restoreColours(changePattern) {
+  const [base, detail, seed] = finishes[$('terrain').value];
+  $('baseColor').value = base;
+  $('inlay').checked = !!detail;
+  $('terrainColor').value = detail ?? '#514b49';
+  if (changePattern) $('seed').value = seed;
+  else $('accent').value = '#ebc47a';
+  processMesh();
+}
+$('terrain').onchange = () => restoreColours(true);
+$('resetColors').onclick = () => restoreColours(false);
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
   preset = e.target.value;
   $('section').value = 100;
   $('overlay').value = 'off';
-  $('advanced').open = $('analysis').open = false;
+  $('advanced').open = false;
+  $('analysis').hidden = true;
   select('presets', e.target);
   $('description').hidden = printing();
-  for (const id of ['advanced', 'profilePanel', 'baseRow', 'analysis']) $(id).hidden = !printing();
+  for (const id of ['advanced', 'profilePanel', 'baseRow']) $(id).hidden = !printing();
   if (printing()) restoreProfile();
   processMesh();
   if (printing()) $('printSetup').scrollIntoView({ block: 'start' });
@@ -2044,6 +2056,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (busy) return;
   if (e.key === 'Escape' && previewingFile) return previewFile(false);
+  if (e.key === 'Escape' && inspectionActive()) return toggleInspection();
   if (e.key === 'Escape' && stopCompare) return closeCompare();
   if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
@@ -2108,6 +2121,7 @@ function switchSource(recent) {
   load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
 }
 async function boot() {
+  await Promise.allSettled([document.fonts.load('72px Jersey'), document.fonts.load('700 54px Inter')]);
   block('Reading cache snapshots…');
   try {
     view = preview($('view'));

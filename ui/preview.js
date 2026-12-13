@@ -139,10 +139,11 @@ export function preview(host) {
     camera.updateProjectionMatrix();
     return distance;
   }
+  const centre = new T.Vector3();
   function frame(next = mode) {
     mode = next;
     const dir = new T.Vector3(...directions[mode]).normalize();
-    controls.target.set(0, 0, size[2] / 2);
+    controls.target.copy(centre);
     extent = measure(camera, dir, topology?.attributes.position, controls.target);
     framedDistance = fit();
     camera.position.copy(dir).multiplyScalar(framedDistance).add(controls.target);
@@ -195,6 +196,50 @@ export function preview(host) {
     };
   }
   let moving;
+  const canvas = renderer.domElement;
+  function focus(x, y) {
+    if (!topology || !controls.enabled || moving || host.classList.contains('painting') || section != null)
+      return;
+    const rect = canvas.getBoundingClientRect();
+    const u = (x - rect.left) / rect.width;
+    raycaster.setFromCamera({ x: 2 * u - 1, y: 1 - (2 * (y - rect.top)) / rect.height }, camera);
+    const side = comparison?.[u < split ? 0 : 1];
+    const visible = side ? new T.Mesh(side.geometry, side.material) : mesh;
+    const hit = raycaster.intersectObject(visible, false)[0];
+    if (!hit) return;
+    camera.position.add(hit.point.clone().sub(controls.target));
+    controls.target.copy(hit.point);
+    controls.update();
+    render();
+    const cue = document.createElement('span');
+    cue.className = 'pivot';
+    host.append(cue);
+    setTimeout(() => cue.remove(), 650);
+  }
+  // Pointer events avoid firing twice on devices synthesising mouse dblclick.
+  let tap, previous;
+  canvas.addEventListener('pointerdown', (e) => {
+    tap = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
+    if (!tap) previous = null;
+  });
+  canvas.addEventListener('pointercancel', () => {
+    tap = previous = null;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 6) tap = previous = null;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (!tap || e.timeStamp - tap.time > 350) return;
+    if (
+      previous &&
+      tap.time - previous.time < 400 &&
+      Math.hypot(tap.x - previous.x, tap.y - previous.y) < 16
+    ) {
+      focus(e.clientX, e.clientY);
+      previous = null;
+    } else previous = tap;
+    tap = null;
+  });
   return {
     compare(a, b, parts, hide) {
       comparison?.forEach((s) => s?.dispose());
@@ -413,6 +458,13 @@ export function preview(host) {
       // Share the printed triangles. Split the render copy for face colours and flat normals.
       display = mesh.geometry = g.toNonIndexed();
       mesh.geometry.computeVertexNormals();
+      // Track the object through reprocessing while retaining a user's pan.
+      display.computeBoundingBox();
+      const nextCentre = display.boundingBox.getCenter(new T.Vector3());
+      const delta = nextCentre.clone().sub(centre);
+      centre.copy(nextCentre);
+      controls.target.add(delta);
+      camera.position.add(delta);
       size = data.size;
       const dim = Math.max(...size);
       grid.scale.setScalar(dim * 1.6);
@@ -428,8 +480,14 @@ export function preview(host) {
         far: dim * 12,
       });
       key.shadow.camera.updateProjectionMatrix();
-      if (reset) frame();
-      else render();
+      if (reset || !framedDistance) frame();
+      else {
+        const dir = camera.position.clone().sub(controls.target).normalize();
+        extent = measure(camera, dir, display.attributes.position, controls.target);
+        framedDistance = fit();
+        controls.update();
+        render();
+      }
     },
     async glb() {
       const copy = mesh.clone();

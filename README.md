@@ -1,12 +1,10 @@
 # Runeform · RuneScape model exporter
 
-Turn your RS3 character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
+Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable miniatures. Browse NPCs, items and scenery, pose a figure and export it directly in your browser on **desktop or mobile**. No installation or game login required.
 
-**Old School RuneScape beta** · Choose the **Old School** icon to pose NPCs like Callisto and Scurrius and export textured models, items and scenery. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
+**[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import an RS3 player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 
-**[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
-
-[![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
+[![OSRS Callisto on a lava base with a raised pixel nameplate, the model browser and colour 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 
 ## Pose your model
 
@@ -16,7 +14,7 @@ Pause an in-game animation on the frame you like. In **Pose studio**, drag a han
 
 ## Build a custom base
 
-Set your figure on cobblestones, temple rings or lava fissures. **Shuffle** the pattern, wrap the relief around the sides and add a raised nameplate.
+Set your figure on cobblestones, temple rings or lava fissures. Patterns wrap around the sides. **Shuffle** the layout, customise the colours and add a raised name in pixel or modern lettering.
 
 ![Eight printable surfaces including broken slate, cobblestone, grass, sand, dungeon tiles, a tavern floor, lava fissures and temple rings](docs/terrain.png)
 

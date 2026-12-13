@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md) · **[Open Runeform](https://ryoshoru.github.io/runeform/)**
 
-- **Get started** · [First print](#try-a-first-print) · [OSRS beta](#old-school-runescape-beta) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
+- **Get started** · [First print](#try-a-first-print) · [Old School RuneScape](#old-school-runescape) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
 - **Build a scene** · [Projects](#projects-and-the-gallery) · [Pose studio](#pose-studio-and-scenes) · [Display bases](#poses-and-display-bases)
 - **Prepare a print** · [Presets](#print-presets) · [Smoothing](#smoothing) · [Loose pieces](#review-and-export-loose-pieces) · [Splitting](#split-a-connected-print) · [Resin](#sla-resin)
 - **Add colour** · [Textures](#view-the-original-textures) · [Filament matching](#matching-your-own-filaments) · [Painting](#paint-the-print-surface) · [Colour export](#colour-workflow)
@@ -70,7 +70,8 @@ In **Colour → Filaments → Filament tools → My filaments**, add named spool
 
 - The **RuneScape** and **Old School** icons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
 - The gear next to Help opens **Settings**. Choose **Runeform**, **Gielinor** or **Moonstone** and adjust interface scale. These choices stay on this device.
-- Drag a dotted handle to move the paint, camera, view, comparison or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
+- The main viewport orbits around the centre of the model’s bounds. Double-click or double-tap a surface to centre it and orbit around that point. Panning moves the pivot with the camera. Press **F** or tap **Frame model** to reset it.
+- Drag a dotted handle to move the paint, camera, view, inspection or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
 - **Print setup → Figure size** sets the longest side before adding a base. Click the viewport dimensions to jump to this field. The dimensions show the current result including any base.
 
 ## Phones and foldables
@@ -95,7 +96,7 @@ npm start
 
 For a locally hosted session with desktop cache access, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:38673). The web server binds only to loopback. The desktop app uses an ephemeral loopback port and a sandboxed renderer. A WebGL 2 capable browser is required.
 
-## Old School RuneScape beta
+## Old School RuneScape
 
 Choose the **Old School** icon beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
 
@@ -133,9 +134,9 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 | Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
 | Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
 
-Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Change presets or smoothing with the divider open. Both halves share the same camera and the result’s scale and position, including adjustments for a base. **Original textures** controls the source view too. **Details** shows dimensions and triangle counts. **Done** closes comparison. Under **Details**, **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
+Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Change presets or smoothing with the divider open. Both halves share the same camera and the result’s scale and position, including adjustments for a base. **Original textures** controls the source view too. Click the comparison icon again to close it. While comparing, **Settings → Comparison** shows dimensions and triangle counts. **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
 
-For non-player models select another cache under **Details** to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
+For non-player models select another cache under **Settings → Comparison** to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
 
 ## Review an export
 
@@ -194,7 +195,7 @@ Open **Advanced settings** to adjust the preset. **Modified** marks changes and 
 
 ## Inspect and improve a print
 
-Choose **FDM solid** or **SLA resin**. Click **Inspect** above the model, or use **Inspect print → Overlay** in the sidebar. Click Inspect again or close Inspect print to clear the overlay and Z section. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
+Choose **FDM solid** or **SLA resin**. Use the **Inspect print** pulse icon above the model to open a movable panel. Choose an overlay or move the Z section slider. Click the icon again or use **×** to clear both. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
 
 | Control | Effect |
 | --- | --- |
@@ -253,13 +254,15 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 ![Eight terrain samples with continuous relief around the walls](terrain.png)
 
-Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. **Shuffle** generates another arrangement and saves the variation in the project. **Wrap sides** rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border intentionally separates the top and side details. **Second colour** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
+Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. **Shuffle** generates another arrangement and saves the variation in the project. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
+
+Under **Size and edges**, **Wrap sides** is on by default. It rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border separates the top and side details. Enter a short name to extend the front of the base with a matching surface and a level area for the letters. Choose **Pixel** (Jersey 10) or **Modern** (Inter Bold). Check small letter strokes in the slicer.
 
 Try a 5–6 mm base with wrapped lava fissures and a dark base colour, or a slim raised border around temple rings. Height is measured before the raised relief, which adds up to about 1.2 mm. Check the figure’s contact with the finished surface. Complex terrain adds triangles and can slow down processing, especially with a second colour. Older projects using the previous terrain generator rebuild with the new relief. Review any face-specific paint and loose-piece choices after loading.
 
 - Runeform loads the list of poses with the body. The selected animation downloads once and plays locally. While moving, the preview shows the source mesh without print processing, bases or filament remapping. Export becomes available when the selected frame finishes processing. In Pose studio, only **Use pose** runs print processing. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
 - Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.
-- **Display base** is available in FDM solid and SLA resin. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
+- **Display base** is available in FDM solid and SLA resin. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. The surface levels out at contact points. **Embed** sets the small overlap needed for fusion, initially 0.12 mm. Saved projects keep their previous depth. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
 - A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
 
 ## Paint the print surface

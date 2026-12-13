@@ -11,6 +11,13 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+      <defs>
+        <filter id="launcherAlpha" color-interpolation-filters="sRGB">
+          <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  2 5 1 0 -1.48" />
+        </filter>
+      </defs>
+    </svg>
     <header>
       <div class="brand">
         <svg
@@ -31,7 +38,7 @@
       <div id="cacheSource">
         <div id="game" role="group" aria-label="Game" hidden>
           <button value="rs3" aria-label="RuneScape 3" title="RuneScape 3" aria-pressed="true"><span class="gameMark rs" aria-hidden="true"></span></button>
-          <button value="osrs" aria-label="Old School RuneScape beta" title="Old School RuneScape · Beta" aria-pressed="false"><span class="gameMark os" aria-hidden="true"></span></button>
+          <button value="osrs" aria-label="Old School RuneScape" title="Old School RuneScape" aria-pressed="false"><span class="gameMark os" aria-hidden="true"></span></button>
         </div>
         <label class="source"><i data-lucide="database"></i>
           <select id="source" aria-label="Cache snapshot">
@@ -240,23 +247,8 @@
               </div>
               <p id="smoothHint" class="helper" hidden></p>
               <div id="baseSettings" hidden>
-                <div class="baseFields">
-                  <label
-                    >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
-                  /></label>
-                  <label
-                    >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
-                  /></label>
-                  <label
-                    >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
-                  /></label>
-                </div>
-                <div class="row">
-                  <label for="baseColor">Base colour</label
-                  ><input id="baseColor" type="color" value="#54443b" />
-                </div>
-                <label class="row"
-                  >Surface<select id="terrain">
+                <div class="baseLine">
+                  <select id="terrain" aria-label="Surface">
                     <option value="plain">Plain</option>
                     <option value="rock">Broken slate</option>
                     <option value="cobbles">Cobblestone</option>
@@ -266,29 +258,39 @@
                     <option value="timber">Tavern floor</option>
                     <option value="lava">Lava fissures</option>
                     <option value="temple">Temple rings</option>
-                  </select></label
-                >
-                <div id="terrainTools" hidden>
-                  <div class="row">
-                    <label class="toggle"><input id="wrap" type="checkbox" />Wrap sides</label>
-                    <button class="tool" id="variation" title="Try another arrangement of the same surface">Shuffle</button>
-                    <input type="hidden" id="seed" value="0" />
+                  </select>
+                  <button class="tool" id="variation" title="Try another arrangement">Shuffle</button>
+                  <input type="hidden" id="seed" value="0" />
+                </div>
+                <div class="baseLine swatches">
+                  <label>Base<input id="baseColor" type="color" value="#54443b" /></label>
+                  <div id="terrainTools" hidden>
+                    <label class="toggle"><input id="inlay" type="checkbox" />Detail</label>
+                    <input id="terrainColor" type="color" value="#df6730" aria-label="Detail colour" hidden />
                   </div>
-                  <div class="row">
-                    <label class="toggle"><input id="inlay" type="checkbox" />Second colour</label>
-                    <input id="terrainColor" type="color" value="#df6730" aria-label="Surface detail colour" hidden/>
+                  <button id="resetColors" title="Restore surface and lettering colours">Reset colours</button>
+                </div>
+                <div class="baseLine">
+                  <input id="baseName" maxlength="24" placeholder="Optional nameplate" aria-label="Nameplate text" />
+                  <div id="letterRow" hidden>
+                    <select id="letterStyle" aria-label="Lettering style">
+                      <option value="pixel">Pixel</option><option value="modern">Modern</option>
+                    </select>
+                    <input type="color" id="accent" value="#ebc47a" aria-label="Letter colour" />
                   </div>
                 </div>
-                <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
-                <input
-                  id="baseName"
-                  maxlength="24"
-                  placeholder="Optional nameplate"
-                  aria-label="Nameplate text"
-                />
-                <label class="row" id="letterRow" hidden
-                  >Letter colour<input type="color" id="accent" value="#ebc47a"
-                /></label>
+                <details>
+                  <summary>Size and edges</summary>
+                  <div class="baseFields">
+                    <label>Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5" /></label>
+                    <label>Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5" /></label>
+                    <label>Embed · mm<input type="number" id="embed" value="0.12" min="0.05" max="29" step="0.01" /></label>
+                  </div>
+                  <div class="baseLine">
+                    <label class="toggle"><input id="wrap" type="checkbox" checked />Wrap sides</label>
+                    <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
+                  </div>
+                </details>
                 <p id="baseSize"></p>
               </div>
 
@@ -360,28 +362,6 @@
                     <p id="cavity" class="helper" hidden></p>
                   </div>
                 </div>
-              </details>
-              <details id="analysis" hidden>
-                <summary>Inspect print</summary>
-                <label class="row"
-                  >Overlay<select id="overlay">
-                    <option value="off">Off</option>
-                    <option value="walls">Wall thickness</option>
-                    <option value="tips">Fine tips</option>
-                    <option value="original">Original preview</option>
-                    <option value="deviation">Change from original</option>
-                    <option value="crossings">Intersections</option>
-                    <option value="resin">Resin risks</option>
-                  </select></label
-                >
-                <p id="report" hidden role="status"></p>
-                <label class="row" id="sectionRow"
-                  >Z section<input type="range" min="1" max="100" step="1" value="100" id="section" /><span
-                    id="cut"
-                    >Off</span
-                  ></label
-                >
-                <p class="helper">Overlays and sections are excluded from exports.</p>
               </details>
               <details id="pieces" hidden>
                 <summary id="pieceTitle">Review loose pieces</summary>
@@ -457,8 +437,8 @@
         <div id="topview">
           <div id="activeGame" class="chip" role="img" aria-label="RuneScape 3"><span class="gameMark rs"></span></div>
           <div class="toolbar">
-            <button id="inspectPrint" title="Toggle print inspection" hidden>
-              <i data-lucide="activity"></i><span>Inspect</span>
+            <button id="inspectPrint" class="icon" title="Inspect print" aria-label="Inspect print" aria-controls="analysis" hidden>
+              <i data-lucide="activity"></i>
             </button>
             <button title="Compare original and result" aria-label="Compare models" id="compare" class="icon" hidden><i data-lucide="columns-2"></i></button>
             <button title="Paint surface (B)" aria-label="Paint surface" id="brush" class="icon" disabled>
@@ -505,7 +485,23 @@
           </div>
           <div id="brushHint"></div>
         </div>
-        <div id="legend" class="chip" hidden></div>
+        <div id="analysis" role="region" aria-label="Print inspection" hidden>
+          <div class="inspectRow">
+            <select id="overlay" aria-label="Inspection overlay">
+              <option value="off">Off</option>
+                    <option value="walls">Wall thickness</option>
+                    <option value="tips">Fine tips</option>
+                    <option value="original">Original preview</option>
+                    <option value="deviation">Change from original</option>
+                    <option value="crossings">Intersections</option>
+                    <option value="resin">Resin risks</option>
+                  </select>
+            <button class="icon" id="closeInspect" title="Close inspection" aria-label="Close inspection">×</button>
+          </div>
+          <label class="row" id="sectionRow">Z section<input type="range" min="1" max="100" step="1" value="100" id="section" /><span id="cut">Off</span></label>
+          <div id="legend" hidden></div>
+          <p id="report" hidden role="status"></p>
+        </div>
         <div id="message" hidden role="status">
           <div class="spinner"></div>
           <button id="cancel" hidden>Cancel to Original</button> <span></span
@@ -532,7 +528,7 @@
     <footer>
       <span class="dot"></span><span id="status">Starting Runeform…</span>
       <div class="spacer"></div>
-      <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom</span>
+      <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to focus</span>
     </footer>
     <dialog id="avatarDialog" aria-labelledby="avatarTitle">
       <form method="dialog">
@@ -606,15 +602,15 @@
       <h2>Runeform 1.3</h2>
 
       <p>
-        Browse RuneScape 3 or Old School by name or ID. OSRS Beta supports NPCs, items, scenery and raw models. Try Callisto for skeletal poses. Some textures and animation formats are unavailable. Player import requires RS3. Use the cache menu to change builds. The first
+        Browse RuneScape 3 or Old School by name or ID. OSRS supports NPCs, items, scenery and raw models. Try Callisto for skeletal poses. Some textures and animation formats are unavailable. Player import requires RS3. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
       </p>
       <p id="touchHelp">
-        Drag to orbit. Pinch to zoom or use two fingers to pan. Tap a tool to open it and tap again to
+        Double-tap the model to set the orbit centre. Drag to orbit. Pinch to zoom or use two fingers to pan. Tap a tool to open it and tap again to
         close. Use the diagonal arrows for an unobstructed view. Close the paintbrush before navigating.
       </p>
       <p id="keyHelp">
-        Press / to search, Enter to open the first result and F to frame the model. Expand a part to edit
+        Press / to search, Enter to open the first result and F to frame the model. Double-click a surface to orbit around it. Expand a part to edit
         its position in cache units, yaw or scale. Visible parts share a single final scale.
       </p>
       <p>
@@ -631,8 +627,8 @@
       </p>
       <p>
         On an NPC or player body, choose a pose, then press Play or drag the slider. Pause or release
-        to prepare the selected frame for export. FDM solid offers a fused display base. Its rim follows the lowest parts of the figure. Check the total dimensions after
-        adding a base. Choose a surface to unlock side wrapping, a second colour and Shuffle.
+        to prepare the selected frame for export. FDM and SLA offer a fused display base. Its rim follows the lowest parts of the figure. Check the total dimensions after
+        adding a base. Surfaces wrap by default. Change this under Size and edges.
       </p>
       <p>
         Use the folder in the top bar to save a .runeform project, reopen your autosave, undo a change or
@@ -649,8 +645,7 @@
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
         FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
-        permanent bridges. In Export, preview a two-part split with a matching pin and socket. Use Inspect
-        print to check thickness, intersections and resin risks.
+        permanent bridges. In Export, preview a two-part split with a matching pin and socket. Use the pulse icon above the model to check thickness, intersections and resin risks.
       </p>
       <p>
         SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print

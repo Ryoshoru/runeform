@@ -1,4 +1,4 @@
-import { terrain, plaque } from './terrain.js';
+import { terrain, nameDeck, raisedName } from './terrain.js';
 import Module from 'manifold-3d';
 import { bounds, inspect } from './geometry.js';
 let wasm;
@@ -34,13 +34,88 @@ export function footprint(verts, shape, margin, embed) {
   return { x, y, a: a + margin, b: b + margin };
 }
 
+const contactHeight = 0.82;
+
+// Stamp contact regions in local millimetres. Under the feet the surface
+// levels out at a known height so neither cracks nor tufts set the overlap.
+// A two-pass distance field blends those patches into the surrounding relief.
+function contactField(mesh, { x, y, a, b }, embed) {
+  const pitch = Math.max(0.35, a / 320, b / 320);
+  const nx = Math.ceil((2 * a) / pitch) + 1,
+    ny = Math.ceil((2 * b) / pitch) + 1;
+  const dist = new Float32Array(nx * ny).fill(Infinity);
+  const { verts, faces } = mesh;
+  const col = (v) => Math.round((v - x + a) / pitch),
+    row = (v) => Math.round((v - y + b) / pitch);
+  const z = embed + 0.65;
+  for (let i = 0; i < faces.length; i += 3) {
+    const ids = [faces[i] * 3, faces[i + 1] * 3, faces[i + 2] * 3];
+    if (ids.every((k) => verts[k + 2] > z)) continue;
+    // Clip low triangles before rasterising so a long sloping tail does
+    // not flatten the whole base.
+    const points = [];
+    for (let n = 0; n < 3; n++) {
+      const k = ids[n],
+        l = ids[(n + 1) % 3],
+        h = verts[k + 2],
+        other = verts[l + 2];
+      if (h <= z) points.push([col(verts[k]), row(verts[k + 1])]);
+      if ((h <= z) !== (other <= z)) {
+        const t = (z - h) / (other - h);
+        points.push([
+          col(verts[k] + t * (verts[l] - verts[k])),
+          row(verts[k + 1] + t * (verts[l + 1] - verts[k + 1])),
+        ]);
+      }
+    }
+    const rows = points.map((p) => p[1]);
+    for (let j = Math.max(0, Math.min(...rows)); j <= Math.min(ny - 1, Math.max(...rows)); j++) {
+      let lo = nx,
+        hi = -1;
+      for (let n = 0; n < points.length; n++) {
+        const [u, v] = points[n],
+          [r, s] = points[(n + 1) % points.length];
+        if (v === j) {
+          lo = Math.min(lo, u);
+          hi = Math.max(hi, u);
+        }
+        if ((v < j) !== (s < j)) {
+          const t = u + ((j - v) * (r - u)) / (s - v);
+          lo = Math.min(lo, t);
+          hi = Math.max(hi, t);
+        }
+      }
+      if (hi >= 0 && lo < nx)
+        dist.fill(0, j * nx + Math.max(0, Math.floor(lo)), j * nx + Math.min(nx, Math.ceil(hi) + 1));
+    }
+  }
+  for (const step of [1, -1]) {
+    for (let k = step === 1 ? 0 : dist.length - 1; k >= 0 && k < dist.length; k += step) {
+      const prev = k - step * nx;
+      if (prev >= 0 && prev < dist.length) dist[k] = Math.min(dist[k], dist[prev] + 1);
+      for (const side of [-1, 1]) {
+        if ((k % nx) + side < 0 || (k % nx) + side >= nx) continue;
+        if (side === -step) dist[k] = Math.min(dist[k], dist[k + side] + 1);
+        if (prev >= 0 && prev < dist.length) dist[k] = Math.min(dist[k], dist[prev + side] + Math.SQRT2);
+      }
+    }
+  }
+  return (px, py, h) => {
+    const i = col(x + px),
+      j = row(y + py);
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return h;
+    const t = Math.min(1, Math.max(0, (dist[j * nx + i] * pitch - 0.65) / 1.2));
+    return contactHeight + (h - contactHeight) * t * t * (3 - 2 * t);
+  };
+}
+
 export async function addBase(
   mesh,
   {
     shape,
     margin,
     height,
-    embed,
+    embed = 0.12,
     color,
     surface,
     border,
@@ -59,7 +134,16 @@ export async function addBase(
   )
     throw Error('Check base dimensions. Embed must be less than base height.');
   if (embed >= bounds(mesh.verts).size[2]) throw Error('The base covers the model. Reduce embed depth.');
-  const { x, y, a, b } = footprint(mesh.verts, shape, margin, embed);
+  const scenic = !!surface && surface !== 'plain';
+  const crown = scenic ? contactHeight : 0;
+  const lift = height + crown - embed;
+  const footprintSize = footprint(mesh.verts, shape, Math.max(margin, scenic || border ? 2.5 : 1), embed);
+  if (label) {
+    footprintSize.a = Math.max(footprintSize.a, 10, Math.min(24, label.width * 0.034));
+    footprintSize.b = Math.max(footprintSize.b, 8);
+    if (shape === 'round') footprintSize.a = footprintSize.b = Math.max(footprintSize.a, footprintSize.b);
+  }
+  const { x, y, a, b } = footprintSize;
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
   const objects = [];
@@ -78,11 +162,13 @@ export async function addBase(
       runOriginalID: new Uint32Array([id]),
     });
     const body = keep(new Manifold(input));
-    const part = keep(body.translate([0, 0, height - embed]));
+    const part = keep(body.translate([0, 0, lift]));
     const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
+    if (scenic) dims.seat = contactField(mesh, dims, embed);
+    if (label) dims.deck = nameDeck(label, dims);
     const paint = detail != null && surface !== 'plain' ? {} : null;
     const base =
-      border || (surface && surface !== 'plain')
+      label || border || scenic
         ? terrain(kernel, keep, dims, paint)
         : shape === 'rectangle'
           ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
@@ -92,12 +178,10 @@ export async function addBase(
       width = a * 2,
       depth = b * 2;
     if (label) {
-      const { ledge, raised, w, h } = plaque(kernel, keep, label, dims);
-      width = Math.max(width, w);
-      depth += h;
-      const text = keep(raised.asOriginal());
+      depth += dims.deck.depth;
+      const text = keep(raisedName(kernel, keep, label, dims).asOriginal());
       lettersId = text.originalID();
-      solids.push(ledge, text);
+      solids.push(text);
     }
     const joined = keep(Manifold.union(solids));
     const out = joined.getMesh();
@@ -129,7 +213,7 @@ export async function addBase(
       throw Error('Base did not fuse cleanly. Change the embed depth.');
     return {
       ...result,
-      translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), height - embed],
+      translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift],
       baseSize: [width, depth, height],
     };
   } finally {

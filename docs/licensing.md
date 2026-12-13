@@ -22,7 +22,7 @@ Runeform uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv/tree/a92b89
 
 For Old School, Runeform uses [Abex’s cache2](https://github.com/abextm/cache2) for binary reads, sprite decoding, NPC, item, scenery and animation definitions. The build includes its [BSD 2-Clause licence](cache2.LICENSE) and the additional notice from its bzip2 source. Runeform handles mesh geometry, texture mapping and frame transforms in [osrsMesh.js](../src/osrsMesh.js), [osrsTexture.js](../src/osrsTexture.js), [osrsMotion.js](../src/osrsMotion.js) and [osrsSkeleton.js](../src/osrsSkeleton.js).
 
-The [build script](../build.mjs) generates `notices.txt` from the modules that contribute to each bundle, plus the Inter font and Manifold WebAssembly. Both builds include `license.txt` and expose both files in **Help → Software licence and notices**. Runeform uses seek-bzip for bzip2 data and its own mesh assembly for posing. The build rejects the legacy viewer, old RT2 and RT5 mesh decoders, Classic map reader, minimap shaders, procedural textures and RSMV’s bundled bzip2 implementations.
+The [build script](../build.mjs) generates `notices.txt` from the modules that contribute to each bundle, plus the Inter and Jersey 10 fonts and Manifold WebAssembly. Both builds include `license.txt` and expose both files in **Help → Software licence and notices**. Runeform uses seek-bzip for bzip2 data and its own mesh assembly for posing. The build rejects the legacy viewer, old RT2 and RT5 mesh decoders, Classic map reader, minimap shaders, procedural textures and RSMV’s bundled bzip2 implementations.
 
 ## Reproducing a build
 

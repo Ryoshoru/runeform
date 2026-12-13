@@ -2,7 +2,6 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { bounds, arrange, inspect, withoutMarkers } from './geometry.js';
 import { create, dialog, action } from './studio.js';
-import { movable } from './movable.js';
 import { printPalette, paintSlots } from './palette.js';
 
 export function measurements({ verts: v, faces: f, open, bad }) {
@@ -237,7 +236,6 @@ export function compareModel({
   const stage = document.getElementById('stage');
 
   const panel = create('div', null, 'wipe');
-  const top = create('div', null, 'wipeControls');
   const handle = create('input', null, 'wipeHandle');
   handle.type = 'range';
   handle.min = 0;
@@ -252,8 +250,7 @@ export function compareModel({
   const notice = create('p');
   const body = create('div');
   body.append(stats, notice);
-  info.append(create('summary', 'Details'), body);
-  const done = action('Done', close);
+  info.append(create('summary', 'Comparison'), body);
   const difference = action('Changes', () => {
     if (scan) return reset();
     notice.textContent = 'Measuring surfaces…';
@@ -295,8 +292,8 @@ export function compareModel({
   cache.title = 'Compare a different cache snapshot';
   if (!cache.hidden) body.prepend(create('span', 'Compare with'), cache);
   body.append(difference);
-  top.append(info, done);
-  panel.append(left, right, handle, line, top, legend);
+  document.getElementById('settingsDialog').append(info);
+  panel.append(left, right, handle, line, legend);
   let token = 0,
     scan;
   function labels(a, b, la, lb) {
@@ -371,27 +368,6 @@ export function compareModel({
     if (e.key === 'Escape') close();
   });
   stage.append(panel);
-  const releaseBar = movable(top, stage, 'Comparison');
-  // Anchor the details popover inside the viewport even after moving
-  // the toolbar into the upper half or against the right edge.
-  function placeInfo() {
-    if (!info.open) return;
-    const rect = top.getBoundingClientRect(),
-      area = stage.getBoundingClientRect();
-    const zoom = rect.width / top.offsetWidth;
-    const above = rect.top - area.top,
-      below = area.bottom - rect.bottom;
-    body.style.bottom = above >= below ? 'calc(100% + 6px)' : 'auto';
-    body.style.top = above >= below ? 'auto' : 'calc(100% + 6px)';
-    body.style.maxHeight = Math.max(50, Math.max(above, below) / zoom - 12) + 'px';
-    body.style.width = Math.min(300, (area.width - 14) / zoom) + 'px';
-    body.style.left = Math.min(0, (area.right - rect.left - 6) / zoom - body.offsetWidth) + 'px';
-  }
-  info.ontoggle = placeInfo;
-  const observer = new ResizeObserver(placeInfo);
-  observer.observe(stage);
-  top.querySelector('.grip').addEventListener('pointerdown', () => (info.open = false));
-  top.querySelector('.grip').addEventListener('keydown', () => (info.open = false));
   stage.classList.add('comparing');
   handle.oninput();
   reset();
@@ -400,8 +376,7 @@ export function compareModel({
     token++;
     scan?.terminate();
     view.compare(null);
-    observer.disconnect();
-    releaseBar();
+    info.remove();
     stage.classList.remove('comparing');
     panel.remove();
   }

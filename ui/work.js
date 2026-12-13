@@ -203,7 +203,7 @@ self.onmessage = async ({ data }) => {
       }
       if (data.base) {
         result = await addBase(result, data.base);
-        original.verts = original.verts.map((x, i) => x + result.translation[i % 3]);
+        followFit((x, i) => x + result.translation[i % 3]);
       }
       if (preset === 'sla' && data.hollow) result = await hollow(result, data.hollow);
       result.crossing = crosses(result);

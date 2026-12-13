@@ -83,7 +83,8 @@ def exercise(page, url):
     find('#presets button[value="raw"]').tap()
     ready()
     panel("print")
-    find(".wipeControls > button:last-child").tap()
+    assert not find(".wipeControls").count()
+    find("#compare").tap()
     assert not find(".wipeLine").count()
     find("#settingsButton").tap()
     find('#themeOptions [value="gielinor"]').check(force=True)
@@ -148,6 +149,20 @@ def exercise(page, url):
     ready()
     find("#printProfile").select_option("detail")
     ready()
+    panel("print")
+    find("#inspectPrint").tap()
+    ready()
+    assert find("#stage #analysis").is_visible()
+    assert not find("#panels").is_visible()
+    assert find("#overlay").input_value() == "walls"
+    assert find("#inspectPrint").inner_text() == ""
+    assert find("#topview .toolbar").bounding_box()["height"] < 60
+    find("#overlay").select_option("off")
+    find("#section").press("ArrowLeft")
+    assert find("#cut").inner_text() != "Off"
+    find("#closeInspect").tap()
+    assert find("#section").input_value() == "100"
+    assert not find("#analysis").is_visible()
     layout(690, 826)
     panel("save")
     assert find("#check").is_visible()

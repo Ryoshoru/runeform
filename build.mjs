@@ -6,7 +6,7 @@ const pages = process.argv.includes('--pages');
 const outdir = pages ? 'site' : 'dist';
 if (pages) await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
-const packages = new Set(['@fontsource-variable/inter', 'manifold-3d']);
+const packages = new Set(['@fontsource-variable/inter', '@fontsource/jersey-10', 'manifold-3d']);
 async function bundle(options) {
   const { metafile } = await build({ ...options, metafile: true });
   for (const output of Object.values(metafile.outputs)) {
@@ -87,6 +87,7 @@ await copyFile(
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   outdir + '/inter.woff2',
 );
+await copyFile('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', outdir + '/jersey.woff2');
 await copyFile('node_modules/manifold-3d/manifold.wasm', outdir + '/manifold.wasm');
 
 const { license, dependencies } = JSON.parse(await readFile('package.json', 'utf8'));
@@ -228,6 +229,7 @@ if (pages) {
     'index.html',
     'style.css',
     'inter.woff2',
+    'jersey.woff2',
     'launcher.webp',
     'notices.txt',
     'license.txt',

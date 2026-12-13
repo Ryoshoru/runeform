@@ -10,6 +10,7 @@ test('Pages output is restricted to public files and works under a repository pa
     'icon-512.png',
     'index.html',
     'inter.woff2',
+    'jersey.woff2',
     'launcher.webp',
     'license.txt',
     'manifest.webmanifest',
@@ -28,6 +29,7 @@ test('Pages output is restricted to public files and works under a repository pa
     const target = new URL(link, base);
     assert.ok(target.href.startsWith(base.href) && names.includes(target.href.slice(base.href.length)), link);
   }
+  assert.ok(css.includes('./jersey.woff2'));
   assert.ok(css.includes('./inter.woff2'));
   assert.ok(css.includes('./launcher.webp'));
   assert.ok(app.includes('./cache.js') && app.includes('./work.js'));

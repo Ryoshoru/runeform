@@ -2,8 +2,17 @@ import { relief } from './relief.js';
 
 // Square-to-disc concentric mapping keeps the rim evenly spaced, including
 // near diagonal corners. Reuse its exact indices down the entire side wall.
-export function terrain(kernel, keep, { shape, x, y, a, b, height, surface, border, wrap, seed }, paint) {
-  const sample = relief(surface, seed);
+export function terrain(
+  kernel,
+  keep,
+  { shape, x, y, a, b, height, surface, border, wrap, seed, deck, seat },
+  paint,
+) {
+  const reliefAt = relief(surface, seed);
+  // One continuous height field and outline for the plinth and inscription.
+  // Widen the shoulders gradually, without stretching the surface pattern.
+  const front = (px, py) => (deck && py < 0 ? py * deck.factor(px) : py);
+  const sample = (px, py) => reliefAt(px, front(px, py));
   const curved = shape !== 'rectangle';
   const radius = wrap ? Math.min(0.62, height * 0.37) : 0;
   const depth = wrap ? Math.min(0.57, height * 0.33) : 0;
@@ -13,19 +22,31 @@ export function terrain(kernel, keep, { shape, x, y, a, b, height, surface, bord
   const pitch = surface === 'grass' ? 0.24 : 0.31;
   // Cap total cost for very large displays, preserving a useful split/repair budget.
   const count = (d) => Math.min(204, Math.max(16, 2 * Math.ceil(d / pitch)));
-  const nx = count(ax),
-    ny = count(by);
+  const nx = Math.max(deck ? 120 : 0, count(ax)),
+    ny = count(by + (deck?.depth ?? 0));
   const v = [],
     f = [],
     inks = [];
   function vertex(px, py, z, ink) {
     inks.push(ink);
-    return v.push(x + px, y + py, z) / 3 - 1;
+    return v.push(x + px, y + front(px, py), z) / 3 - 1;
   }
-  function quad(a, b, c, d) {
+  function orient(a, b, c) {
+    return (
+      (v[3 * b] - v[3 * a]) * (v[3 * c + 1] - v[3 * a + 1]) -
+      (v[3 * b + 1] - v[3 * a + 1]) * (v[3 * c] - v[3 * a])
+    );
+  }
+  function quad(a, b, c, d, top = false) {
     // Cut across the flatter diagonal to reduce spikes at chip edges.
-    if (Math.abs(v[3 * a + 2] - v[3 * c + 2]) <= Math.abs(v[3 * b + 2] - v[3 * d + 2]))
-      f.push(a, b, c, a, c, d);
+    let ac = Math.abs(v[3 * a + 2] - v[3 * c + 2]) <= Math.abs(v[3 * b + 2] - v[3 * d + 2]);
+    // The disc mapping changes direction at its diagonals. A curved
+    // shoulder can turn a cell concave, leaving only one interior diagonal.
+    if (top) {
+      if (orient(a, b, c) <= 0 || orient(a, c, d) <= 0) ac = false;
+      else if (orient(a, b, d) <= 0 || orient(b, c, d) <= 0) ac = true;
+    }
+    if (ac) f.push(a, b, c, a, c, d);
     else f.push(a, b, d, b, c, d);
   }
   const rim = [];
@@ -54,8 +75,11 @@ export function terrain(kernel, keep, { shape, x, y, a, b, height, surface, bord
         const t = distance / borderSize;
         h = h + (0.94 + 0.11 * Math.sin(t * Math.PI) - h) * Math.min(1, (1 - t) * 3.5);
       }
+      const actualY = front(px, py);
+      if (seat) h = seat(px, actualY, h);
+      if (deck) h = deck.crown(px, actualY, h);
       const k = vertex(px, py, height + h, h);
-      if (i && j) quad(k - nx - 2, k - nx - 1, k, k - 1);
+      if (i && j) quad(k - nx - 2, k - nx - 1, k, k - 1, true);
       const slot =
         j === 0 ? i : i === nx ? nx + j : j === ny ? 2 * nx + ny - i : i === 0 ? 2 * nx + 2 * ny - j : -1;
       if (slot >= 0) rim[slot] = { dx, dy, k };
@@ -153,16 +177,16 @@ export function terrain(kernel, keep, { shape, x, y, a, b, height, surface, bord
 
 // Sample the bundled typeface at high resolution, then merge row spans
 // into polygon contours. No external font or lettering service is needed.
-export function lettering(text) {
+export function lettering(text, style = 'pixel') {
   if (!text.trim()) return null;
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d');
-  const font = '700 54px Inter, sans-serif';
+  const font = style === 'modern' ? '700 54px Inter, sans-serif' : '72px Jersey, Inter, sans-serif';
   ctx.font = font;
   const width = (canvas.width = Math.ceil(ctx.measureText(text.trim()).width) + 12);
-  const height = (canvas.height = 78);
+  const height = (canvas.height = 96);
   ctx.font = font;
-  ctx.fillText(text.trim(), 6, 57);
+  ctx.fillText(text.trim(), 6, 71);
   const rgba = ctx.getImageData(0, 0, width, height).data;
   const spans = [];
   for (let y = 0; y < height; y++) {
@@ -182,17 +206,70 @@ export function lettering(text) {
     }
   }
   if (!spans.length) return null;
-  return { spans, width };
+  const top = spans[0][2][1],
+    bottom = spans.at(-1)[0][1];
+  for (const span of spans) for (const point of span) point[1] -= top;
+  return { spans, width, height: top - bottom };
 }
-export function plaque(kernel, keep, label, { x, y, a, b, height }) {
-  const w = Math.min(Math.max(2 * a, 32), Math.max(20, label.width * 0.12));
-  const scale = (w - 2) / label.width;
-  const h = 78 * scale + 1;
-  const ledge = keep(keep(kernel.Manifold.cube([w, h + 1.25, height])).translate([x - w / 2, y - b - h, 0]));
-  const letters = keep(keep(keep(new kernel.CrossSection(label.spans)).simplify(0.8)).extrude(0.8));
+
+// Profile of the front extension in plan view. A cubic joins the front
+// lip with the ellipse tangent on either side. Its two bends form a rounded
+// outer corner and a concave fillet at the root of each shoulder.
+export function nameDeck(label, { a, b, shape, surface, height, wrap }) {
+  const curved = shape !== 'rectangle';
+  const lines = label.height ?? 78;
+  const scale = Math.min(5.2 / lines, (1.24 * a - 2) / label.width);
+  const half = (label.width * scale) / 2;
+  const band = lines * scale;
+  const depth = band + 5.4;
+  const inset = wrap ? Math.min(0.62, height * 0.37) + Math.min(0.57, height * 0.33) : 0;
+  const top = b + depth,
+    flat = Math.min(a * 0.66, half + 1.25);
+  const join = Math.min(0.94 * a, flat + Math.max(3, Math.min(11, depth * 1.05)));
+  // Bow the front slightly on curved bases. Stay clear of the letter strokes.
+  const bow = curved ? Math.min(0.65, flat * 0.05) : 0;
+  const edge = (x) => (curved ? b * Math.sqrt(1 - (x / a) ** 2) : b);
+  const slope = curved ? (-b * b * join) / (a * a * edge(join)) : 0;
+  const level = surface && surface !== 'plain' ? 0.72 : 0;
+  const centre = -b - depth / 2 + inset * 0.35;
+  return {
+    depth,
+    scale,
+    centre,
+    level,
+    band,
+    factor(px) {
+      const x = Math.abs(px);
+      if (x >= join) return 1;
+      if (x <= flat) return (top - bow * (x / flat) ** 2) / edge(x);
+      const u = (x - flat) / (join - flat);
+      const end = edge(join);
+      const radius =
+        top -
+        bow +
+        (end - top + bow) * u * u * (3 - 2 * u) +
+        (join - flat) * (slope * u * u * (u - 1) - ((2 * bow) / flat) * u * (1 - u) ** 2);
+      return radius / edge(x);
+    },
+    // Fade down to a level writing area. The surrounding stone and sides
+    // use exactly the same relief and colours as the rest of the base.
+    crown(px, py, h) {
+      const d = Math.max(Math.abs(px) - half, Math.abs(py - centre) - band / 2);
+      const t = Math.max(0, Math.min(1, (d - 0.5) / 1.1));
+      return level + (h - level) * t * t * (3 - 2 * t);
+    },
+  };
+}
+export function raisedName(kernel, keep, label, { x, y, height, deck }) {
+  const { scale, centre, level, band } = deck;
+  const letters = keep(keep(keep(new kernel.CrossSection(label.spans)).simplify(0.55)).extrude(1.05));
   const raised = keep(
-    keep(letters.scale([scale, scale, 1])).translate([x - w / 2 + 1, y - b - 0.5, height - 0.2]),
+    keep(letters.scale([scale, scale, 1])).translate([
+      x - (label.width * scale) / 2,
+      y + centre + band / 2,
+      height + level - 0.35,
+    ]),
   );
   if (raised.isEmpty()) throw Error('Use a shorter name for this base.');
-  return { ledge, raised, w, h };
+  return raised;
 }

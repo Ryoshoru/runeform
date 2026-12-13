@@ -120,7 +120,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       panel.scrollIntoView({ block: 'nearest' });
     } else {
       view().mark(null);
-      if (!$('analysis').open) view().diagnostic(null);
+      if ($('analysis').hidden) view().diagnostic(null);
       refresh();
     }
   };
