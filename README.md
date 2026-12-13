@@ -6,11 +6,20 @@ A browser and desktop app for finding RuneScape 3 models, assembling their parts
 
 ## Open in the browser
 
-Use the launch link above in a current desktop browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
+Use the launch link above in a current browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
 
 - Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. You still need a connection to load the site and any uncached groups.
 - For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
 - The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
+
+## Phones and foldables
+
+Runeform switches to compact controls when the window is narrower than 1024 CSS pixels or at most 540 pixels tall. The model opens with the panels closed. Tap the diagonal arrows for a canvas-only view, then tap the corner button to restore the controls.
+
+- Drag to orbit, pinch to zoom and slide two fingers to pan. Tap the frame icon to recenter. Finish painting with **×** before moving the camera.
+- Use **Browse** for models, players and cache snapshots, **Parts** for poses and assembly, and **Colour** for textures and filament colours.
+- **Print** includes presets and inspection. Tap a face in the wall overlay to sample its thickness. **Export** repeats the mesh check above the format choices.
+- Tap an active tool again to close it. In portrait, swipe the panel title up or down or use the chevron to change its height. Wider landscape layouts put tools beside the viewport. The camera retains its angle and relative zoom as the viewport changes.
 
 ## Start on Windows
 
@@ -193,6 +202,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
 - `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.
 - `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
+- For the optional touch browser check, install Python Playwright and its Chromium browser, start `npm run web` and run `python tests/mobile.py` in another terminal. You can also pass the hosted app URL as the first argument. This loads NPC 50, checks the compact and desktop layouts and downloads a 3MF into the temporary browser session.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 
 ```powershell

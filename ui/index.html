@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>Runeform · RS3 model exporter</title>
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
@@ -22,6 +25,7 @@
           <path d="M18 2 33 11v17L18 37 3 28V11z M3 11l15 9 15-9 M18 20v17 M11 7l15 9v8l-8 5-8-5v-9" /></svg
         >Runeform
       </div>
+      <div id="mobileTitle"><strong id="mobileName">Runeform</strong></div>
       <span class="subtitle">RS3 model exporter</span>
       <div class="spacer"></div>
       <label class="source"
@@ -30,80 +34,293 @@
           <option>Connecting to OpenRS2…</option>
         </select></label
       >
+      <button id="focusView" class="icon" aria-label="Hide controls">
+        <i data-lucide="maximize-2"></i>
+      </button>
       <button id="help" class="icon" title="About and shortcuts" aria-label="Help">
         <i data-lucide="circle-help"></i>
       </button>
     </header>
     <main>
-      <aside id="left">
-        <div class="row" id="browseTitle">
-          <h2>Model browser</h2>
-          <button id="player"><i data-lucide="user"></i> Player</button>
+      <div id="panels">
+        <div id="sheetBar">
+          <button id="resizeSheet" aria-label="Expand panel"><i data-lucide="chevron-up"></i></button>
+          <strong id="sheetTitle"></strong>
+          <button class="icon" id="closeSheet" aria-label="Close panel"><i data-lucide="x"></i></button>
         </div>
-        <label class="search"
-          ><i data-lucide="search"></i
-          ><input
-            id="query"
-            type="search"
-            placeholder="Search name or ID"
-            aria-label="Search name or ID"
-            maxlength="100"
-          /><kbd>/</kbd></label
-        >
-        <div class="tabs" id="kinds">
-          <button value="npc" class="on">NPCs</button><button value="item">Items</button
-          ><button value="loc">Scenery</button><button value="model">Raw IDs</button>
-        </div>
-        <div class="caption"><span id="resultsLabel">Quick picks</span><span id="count"></span></div>
-        <div id="results"></div>
-        <section id="paint" hidden>
-          <div class="row">
-            <h2>Colour</h2>
-            <span id="coverage"></span>
+        <aside id="left">
+          <div id="browserTools">
+            <div class="row" id="browseTitle">
+              <h2>Model browser</h2>
+              <button id="player"><i data-lucide="user"></i> Player</button>
+            </div>
+            <label class="search"
+              ><i data-lucide="search"></i
+              ><input
+                id="query"
+                enterkeyhint="search"
+                autocapitalize="off"
+                type="search"
+                placeholder="Search name or ID"
+                aria-label="Search name or ID"
+                maxlength="100"
+              /><kbd>/</kbd></label
+            >
+            <div class="tabs" id="kinds">
+              <button value="npc" class="on">NPCs</button><button value="item">Items</button
+              ><button value="loc">Scenery</button><button value="model">Raw IDs</button>
+            </div>
+            <div class="caption"><span id="resultsLabel">Quick picks</span><span id="count"></span></div>
+            <div id="results"></div>
+            <div id="cacheChoice"></div>
           </div>
-          <div class="segment" id="modes">
-            <button value="full">Full colour</button>
-            <button value="filament" class="on">Filaments</button>
-            <button value="mono">Mono</button>
+          <section id="paint" hidden>
+            <div class="row">
+              <h2>Colour</h2>
+              <span id="coverage"></span>
+            </div>
+            <div class="segment" id="modes">
+              <button value="full">Full colour</button>
+              <button value="filament" class="on">Filaments</button>
+              <button value="mono">Mono</button>
+            </div>
+            <div id="textureControls" hidden>
+              <label class="toggle"><input id="textures" type="checkbox" checked />Original textures</label>
+              <p id="textureNote" class="helper">
+                GLB keeps texture cutouts. Turn textures off to see the printable surface.
+              </p>
+            </div>
+            <div id="separation">
+              <label class="row"
+                >Palette limit
+                <select id="limit">
+                  <option value="9">9 · H3C</option>
+                  <option>8</option>
+                  <option>7</option>
+                  <option>6</option>
+                  <option>5</option>
+                  <option>4</option>
+                  <option>3</option>
+                  <option>2</option>
+                </select>
+              </label>
+              <div id="swatches"></div>
+              <label class="row"
+                >Merge patches below
+                <select id="threshold">
+                  <option value="0">Off</option>
+                  <option value="0.25" selected>0.25 mm²</option>
+                  <option value="0.5">0.5 mm²</option>
+                  <option value="1">1 mm²</option>
+                  <option value="2">2 mm²</option>
+                </select>
+              </label>
+            </div>
+            <div class="row"><span id="paintHint"></span><button id="resetPaint" hidden>Reset</button></div>
+            <p id="layerNote" hidden></p>
+            <p id="missing" hidden></p>
+          </section>
+        </aside>
+        <aside id="right">
+          <div id="scroll">
+            <section id="assembly">
+              <div class="caption" id="identity">Selection</div>
+              <h1 id="name">Select a model</h1>
+              <select id="variant" aria-label="Model variant" hidden></select>
+              <div id="posing" hidden>
+                <button id="findPoses">Choose a pose</button>
+                <label id="poseChoice" class="row" hidden>Pose<select id="sequence"></select></label>
+                <label id="poseTime" class="row" hidden
+                  >Position<input type="range" min="0" max="100" step="1" value="35" id="percent" /><output
+                    id="poseLabel"
+                    >35%</output
+                  ></label
+                >
+              </div>
+              <div class="caption">Assembly <span id="partCount"></span></div>
+              <div id="parts"></div>
+              <label id="markers" hidden
+                ><input type="checkbox" checked id="hideMarkers" /> Hide transparent faces
+                <span id="markerCount"></span
+              ></label>
+            </section>
+            <section id="printSetup">
+              <h2>Print setup</h2>
+              <div class="segment" id="presets">
+                <button value="raw" class="on">Original</button><button value="clean">Clean</button
+                ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
+              </div>
+              <p id="description">Keep the original triangles at the selected scale.</p>
+
+              <div id="profilePanel" hidden>
+                <div class="row">
+                  <label for="printProfile">Print preset</label>
+                  <span id="modified" hidden
+                    >Modified
+                    <button type="button" id="resetProfile" title="Restore this preset’s settings">
+                      Reset
+                    </button></span
+                  >
+                </div>
+                <select id="printProfile" aria-describedby="profileSummary"></select>
+                <p id="profileSummary" aria-live="polite"></p>
+              </div>
+              <div id="basicSettings">
+                <label class="row"
+                  >Longest side
+                  <span class="field"
+                    ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
+                  ></label
+                >
+
+                <label id="fdmSettings" hidden
+                  >Nozzle<select id="nozzle">
+                    <option value="0.2">0.2 mm</option>
+                    <option value="0.4" selected>0.4 mm</option>
+                    <option value="0.6">0.6 mm</option>
+                    <option value="0.8">0.8 mm</option>
+                  </select></label
+                >
+                <label
+                  class="row"
+                  title="Subdivide curved surfaces in the exported mesh while preserving creases."
+                >
+                  Mesh smoothing<select id="levels">
+                    <option value="0">Off</option>
+                    <option value="1">Light · 4× faces</option>
+                    <option value="2">Fine · 16× faces</option>
+                  </select>
+                </label>
+                <label id="baseRow" hidden
+                  >Display base<select id="base">
+                    <option value="off">None</option>
+                    <option value="round">Round</option>
+                    <option value="oval">Oval</option>
+                    <option value="rectangle">Rectangle</option>
+                  </select></label
+                >
+              </div>
+              <div id="baseSettings" hidden>
+                <div class="baseFields">
+                  <label
+                    >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
+                  /></label>
+                  <label
+                    >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
+                  /></label>
+                  <label
+                    >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
+                  /></label>
+                </div>
+                <div class="row">
+                  <label for="baseColor">Base colour</label
+                  ><input id="baseColor" type="color" value="#54443b" />
+                </div>
+                <p id="baseSize"></p>
+              </div>
+
+              <details id="advanced" hidden>
+                <summary>Advanced settings</summary>
+                <label class="row"
+                  >Sheet thickness<span class="field"
+                    ><input type="number" id="wall" min="0.1" max="5" step="0.05" value="0.5" />mm</span
+                  ></label
+                >
+                <p id="wallHint">Only open sheets gain thickness. Overlapping sheets can be thicker.</p>
+                <label class="row"
+                  >Wall target<span class="field"
+                    ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
+                  ></label
+                >
+                <p class="helper" id="targetHint"></p>
+                <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
+                <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
+                <p class="helper" id="changes" hidden></p>
+                <div id="resinSettings" hidden>
+                  <label class="toggle"
+                    ><input type="checkbox" id="hollow" />Hollow and drill two holes</label
+                  >
+                  <div id="drainSettings" hidden>
+                    <label class="row"
+                      >Shell wall<span class="field"
+                        ><input
+                          type="number"
+                          id="shellWall"
+                          min="0.6"
+                          max="10"
+                          step="0.1"
+                          value="2"
+                        />mm</span
+                      ></label
+                    >
+                    <label class="row"
+                      >Hole diameter<span class="field"
+                        ><input type="number" id="drain" min="1" max="12" step=".1" value="3" />mm</span
+                      ></label
+                    >
+                    <label class="row"
+                      >Drill from<select id="axis">
+                        <option value="z">Bottom · Z</option>
+                        <option value="y">Front · Y</option>
+                        <option value="x">Left · X</option>
+                      </select></label
+                    >
+                    <label class="row"
+                      >Openings<select id="vent">
+                        <option value="bottom">Same side</option>
+                        <option value="top">Opposite sides</option>
+                      </select></label
+                    >
+                    <p class="helper">
+                      Largest cavity only. Inspect the holes in section and keep them clear of the build
+                      plate.
+                    </p>
+                    <p id="cavity" class="helper" hidden></p>
+                  </div>
+                </div>
+              </details>
+              <details id="analysis" hidden>
+                <summary>Inspect print</summary>
+                <label class="row"
+                  >Overlay<select id="overlay">
+                    <option value="off">Off</option>
+                    <option value="walls">Wall thickness</option>
+                    <option value="crossings">Intersections</option>
+                    <option value="resin">Resin risks</option>
+                  </select></label
+                >
+                <p id="report" hidden role="status"></p>
+                <label class="row" id="sectionRow"
+                  >Z section<input type="range" min="1" max="100" step="1" value="100" id="section" /><span
+                    id="cut"
+                    >Off</span
+                  ></label
+                >
+                <p class="helper">Overlays and sections are excluded from exports.</p>
+              </details>
+              <div id="check" hidden>
+                <i data-lucide="activity"></i>
+                <div><b id="verdict"></b><span id="detail"></span></div>
+              </div>
+            </section>
           </div>
-          <div id="textureControls" hidden>
-            <label class="toggle"><input id="textures" type="checkbox" checked />Original textures</label>
-            <p id="textureNote" class="helper">
-              GLB keeps texture cutouts. Turn textures off to see the printable surface.
-            </p>
+          <div id="save">
+            <div class="row">
+              File format
+              <div class="segment" id="formats">
+                <button value="3mf" class="on">3MF</button><button value="stl">STL</button
+                ><button value="glb">GLB</button>
+              </div>
+            </div>
+            <p id="fileHint" hidden></p>
+            <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
-          <div id="separation">
-            <label class="row"
-              >Palette limit
-              <select id="limit">
-                <option value="9">9 · H3C</option>
-                <option>8</option>
-                <option>7</option>
-                <option>6</option>
-                <option>5</option>
-                <option>4</option>
-                <option>3</option>
-                <option>2</option>
-              </select>
-            </label>
-            <div id="swatches"></div>
-            <label class="row"
-              >Merge patches below
-              <select id="threshold">
-                <option value="0">Off</option>
-                <option value="0.25" selected>0.25 mm²</option>
-                <option value="0.5">0.5 mm²</option>
-                <option value="1">1 mm²</option>
-                <option value="2">2 mm²</option>
-              </select>
-            </label>
-          </div>
-          <div class="row"><span id="paintHint"></span><button id="resetPaint" hidden>Reset</button></div>
-          <p id="layerNote" hidden></p>
-          <p id="missing" hidden></p>
-        </section>
-      </aside>
+        </aside>
+      </div>
       <section id="stage">
+        <button id="restoreView" class="icon" aria-label="Show controls">
+          <i data-lucide="minimize-2"></i>
+        </button>
         <div id="view"></div>
         <div id="cursor" hidden></div>
         <div id="topview">
@@ -171,201 +388,14 @@
           </div>
         </div>
       </section>
-      <aside id="right">
-        <div id="scroll">
-          <section>
-            <div class="caption" id="identity">Selection</div>
-            <h1 id="name">Select a model</h1>
-            <select id="variant" aria-label="Model variant" hidden></select>
-            <div id="posing" hidden>
-              <button id="findPoses">Choose a pose</button>
-              <label id="poseChoice" class="row" hidden>Pose<select id="sequence"></select></label>
-              <label id="poseTime" class="row" hidden
-                >Position<input type="range" min="0" max="100" step="1" value="35" id="percent" /><output
-                  id="poseLabel"
-                  >35%</output
-                ></label
-              >
-            </div>
-            <div class="caption">Assembly <span id="partCount"></span></div>
-            <div id="parts"></div>
-            <label id="markers" hidden
-              ><input type="checkbox" checked id="hideMarkers" /> Hide transparent faces
-              <span id="markerCount"></span
-            ></label>
-          </section>
-          <section id="printSetup">
-            <h2>Print setup</h2>
-            <div class="segment" id="presets">
-              <button value="raw" class="on">Original</button><button value="clean">Clean</button
-              ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
-            </div>
-            <p id="description">Keep the original triangles at the selected scale.</p>
 
-            <div id="profilePanel" hidden>
-              <div class="row">
-                <label for="printProfile">Print preset</label>
-                <span id="modified" hidden
-                  >Modified
-                  <button type="button" id="resetProfile" title="Restore this preset’s settings">
-                    Reset
-                  </button></span
-                >
-              </div>
-              <select id="printProfile" aria-describedby="profileSummary"></select>
-              <p id="profileSummary" aria-live="polite"></p>
-            </div>
-            <div id="basicSettings">
-              <label class="row"
-                >Longest side
-                <span class="field"
-                  ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
-                ></label
-              >
-
-              <label id="fdmSettings" hidden
-                >Nozzle<select id="nozzle">
-                  <option value="0.2">0.2 mm</option>
-                  <option value="0.4" selected>0.4 mm</option>
-                  <option value="0.6">0.6 mm</option>
-                  <option value="0.8">0.8 mm</option>
-                </select></label
-              >
-              <label
-                class="row"
-                title="Subdivide curved surfaces in the exported mesh while preserving creases."
-              >
-                Mesh smoothing<select id="levels">
-                  <option value="0">Off</option>
-                  <option value="1">Light · 4× faces</option>
-                  <option value="2">Fine · 16× faces</option>
-                </select>
-              </label>
-              <label id="baseRow" hidden
-                >Display base<select id="base">
-                  <option value="off">None</option>
-                  <option value="round">Round</option>
-                  <option value="oval">Oval</option>
-                  <option value="rectangle">Rectangle</option>
-                </select></label
-              >
-            </div>
-            <div id="baseSettings" hidden>
-              <div class="baseFields">
-                <label
-                  >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
-                /></label>
-                <label
-                  >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
-                /></label>
-                <label
-                  >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
-                /></label>
-              </div>
-              <div class="row">
-                <label for="baseColor">Base colour</label
-                ><input id="baseColor" type="color" value="#54443b" />
-              </div>
-              <p id="baseSize"></p>
-            </div>
-
-            <details id="advanced" hidden>
-              <summary>Advanced settings</summary>
-              <label class="row"
-                >Sheet thickness<span class="field"
-                  ><input type="number" id="wall" min="0.1" max="5" step="0.05" value="0.5" />mm</span
-                ></label
-              >
-              <p id="wallHint">Only open sheets gain thickness. Overlapping sheets can be thicker.</p>
-              <label class="row"
-                >Wall target<span class="field"
-                  ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
-                ></label
-              >
-              <p class="helper" id="targetHint"></p>
-              <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
-              <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
-              <p class="helper" id="changes" hidden></p>
-              <div id="resinSettings" hidden>
-                <label class="toggle"
-                  ><input type="checkbox" id="hollow" />Hollow and drill two holes</label
-                >
-                <div id="drainSettings" hidden>
-                  <label class="row"
-                    >Shell wall<span class="field"
-                      ><input
-                        type="number"
-                        id="shellWall"
-                        min="0.6"
-                        max="10"
-                        step="0.1"
-                        value="2"
-                      />mm</span
-                    ></label
-                  >
-                  <label class="row"
-                    >Hole diameter<span class="field"
-                      ><input type="number" id="drain" min="1" max="12" step=".1" value="3" />mm</span
-                    ></label
-                  >
-                  <label class="row"
-                    >Drill from<select id="axis">
-                      <option value="z">Bottom · Z</option>
-                      <option value="y">Front · Y</option>
-                      <option value="x">Left · X</option>
-                    </select></label
-                  >
-                  <label class="row"
-                    >Openings<select id="vent">
-                      <option value="bottom">Same side</option>
-                      <option value="top">Opposite sides</option>
-                    </select></label
-                  >
-                  <p class="helper">
-                    Largest cavity only. Inspect the holes in section and keep them clear of the build
-                    plate.
-                  </p>
-                  <p id="cavity" class="helper" hidden></p>
-                </div>
-              </div>
-            </details>
-            <details id="analysis" hidden>
-              <summary>Inspect print</summary>
-              <label class="row"
-                >Overlay<select id="overlay">
-                  <option value="off">Off</option>
-                  <option value="walls">Wall thickness</option>
-                  <option value="crossings">Intersections</option>
-                  <option value="resin">Resin risks</option>
-                </select></label
-              >
-              <p id="report" hidden role="status"></p>
-              <label class="row" id="sectionRow"
-                >Z section<input type="range" min="1" max="100" step="1" value="100" id="section" /><span
-                  id="cut"
-                  >Off</span
-                ></label
-              >
-              <p class="helper">Overlays and sections are excluded from exports.</p>
-            </details>
-            <div id="check" hidden>
-              <i data-lucide="activity"></i>
-              <div><b id="verdict"></b><span id="detail"></span></div>
-            </div>
-          </section>
-        </div>
-        <div id="save">
-          <div class="row">
-            File format
-            <div class="segment" id="formats">
-              <button value="3mf" class="on">3MF</button><button value="stl">STL</button
-              ><button value="glb">GLB</button>
-            </div>
-          </div>
-          <p id="fileHint" hidden></p>
-          <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
-        </div>
-      </aside>
+      <nav id="dock" aria-label="Model tools">
+        <button data-panel="browse"><i data-lucide="search"></i>Browse</button>
+        <button data-panel="parts"><i data-lucide="boxes"></i>Parts</button>
+        <button data-panel="colour"><i data-lucide="palette"></i>Colour</button>
+        <button data-panel="print"><i data-lucide="sliders-horizontal"></i>Print</button>
+        <button data-panel="save"><i data-lucide="download"></i>Export</button>
+      </nav>
     </main>
     <footer>
       <span class="dot"></span><span id="status">Starting Runeform…</span>
@@ -409,12 +439,16 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.6.1</h2>
+      <h2>Runeform 0.7</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
       </p>
-      <p>
+      <p id="touchHelp">
+        Drag to orbit. Pinch to zoom or use two fingers to pan. Tap a tool to open it and tap again to
+        close. Use the diagonal arrows for an unobstructed view. Close the paintbrush before navigating.
+      </p>
+      <p id="keyHelp">
         Press / to search, Enter to open the first result and F to frame the model. Expand a part to edit
         its position in cache units, yaw or scale. Visible parts share a single final scale.
       </p>

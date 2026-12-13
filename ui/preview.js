@@ -75,23 +75,56 @@ export function preview(host) {
   const raycaster = new T.Raycaster();
   let mode = '3D',
     size = [100, 100, 100];
-  function frame(next = mode) {
-    mode = next;
-    const [x, y, z] = size;
-    const dir = { '3D': [0.42, -1, 0.56], Front: [0, -1, 0], Side: [1, 0, 0], Top: [0, -0.00001, 1] }[mode];
-    const radius = Math.hypot(x, y, z) / 2;
-    const distance =
-      (radius * 0.98) / Math.sin(Math.atan(Math.tan(Math.PI / 10) * Math.min(camera.aspect, 1)));
-    controls.target.set(0, 0, z / 2);
-    camera.position
-      .set(...dir)
-      .setLength(distance)
-      .add(controls.target);
+  const directions = { '3D': [0.42, -1, 0.56], Front: [0, -1, 0], Side: [1, 0, 0], Top: [0, -0.00001, 1] };
+  let framedDistance = 0,
+    extent;
+  // Measure the actual projected extents once per frame. A bounding sphere
+  // wastes most of a tall cover screen on narrow, upright player models.
+  function measure(dir) {
+    const right = new T.Vector3().crossVectors(camera.up, dir).normalize();
+    const up = dir.clone().cross(right);
+    const v = new T.Vector3();
+    const positions = topology?.attributes.position;
+    let x = 0,
+      y = 0,
+      depth = 0;
+    for (let i = 0; positions && i < positions.count; i++) {
+      v.fromBufferAttribute(positions, i).sub(controls.target);
+      x = Math.max(x, Math.abs(v.dot(right)));
+      y = Math.max(y, Math.abs(v.dot(up)));
+      depth = Math.max(depth, v.dot(dir));
+    }
+    return { x, y, depth };
+  }
+  function fit() {
+    const radius = Math.hypot(...size) / 2;
+    const tangent = Math.tan((camera.fov * Math.PI) / 360);
+    let distance = (radius * 0.98) / Math.sin(Math.atan(tangent * Math.min(camera.aspect, 1)));
+    if (document.body.classList.contains('compact') && extent?.x && extent?.y) {
+      const h = host.clientHeight,
+        w = host.clientWidth;
+      const focus = document.body.classList.contains('focusView');
+      const sideTools = h < 420 && w >= 540 && h >= 240;
+      const usableWidth = sideTools && !focus ? w - 130 : w;
+      const usableHeight = focus || sideTools || h < 200 ? h : h - (h >= 465 ? 190 : 120);
+      distance =
+        extent.depth +
+        Math.max((extent.x * h) / usableWidth, (extent.y * h) / usableHeight) / (tangent * 0.93);
+    }
     controls.minDistance = radius * 0.025;
     controls.maxDistance = distance * 5;
     camera.near = radius * 0.001;
     camera.far = distance * 10;
     camera.updateProjectionMatrix();
+    return distance;
+  }
+  function frame(next = mode) {
+    mode = next;
+    const dir = new T.Vector3(...directions[mode]).normalize();
+    controls.target.set(0, 0, size[2] / 2);
+    extent = measure(dir);
+    framedDistance = fit();
+    camera.position.copy(dir).multiplyScalar(framedDistance).add(controls.target);
     controls.update();
     render();
   }
@@ -100,7 +133,16 @@ export function preview(host) {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    frame();
+    if (!framedDistance) return frame();
+    // Keep pan, orbit and the user's zoom relative to the fitted model.
+    const distance = fit();
+    camera.position
+      .sub(controls.target)
+      .multiplyScalar(distance / framedDistance)
+      .add(controls.target);
+    framedDistance = distance;
+    controls.update();
+    render();
   }).observe(host);
   return {
     frame,

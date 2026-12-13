@@ -1169,3 +1169,637 @@ input[type='color']::-moz-color-swatch {
     gap: 0;
   }
 }
+
+/* Share the workspace between the desktop columns and the compact tool panel. */
+#panels,
+#browserTools {
+  display: contents;
+}
+#right {
+  order: 1;
+}
+#mobileTitle,
+#focusView,
+#restoreView,
+#dock,
+#sheetBar,
+#touchHelp,
+#cacheChoice {
+  display: none;
+}
+
+body.compact {
+  --rail: 60px;
+  height: var(--visible-height, 100dvh);
+  --sheet: 48%;
+  grid-template-rows: 52px minmax(0, 1fr);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  overscroll-behavior: none;
+  & header {
+    padding: 0 6px 0 12px;
+    gap: 3px;
+    min-width: 0;
+  }
+  & .brand {
+    font-size: 0;
+    gap: 0;
+    margin-right: 6px;
+  }
+  & .brand svg {
+    width: 26px;
+    height: 30px;
+  }
+  & :is(.subtitle, footer, header .spacer, kbd, #keyHelp) {
+    display: none;
+  }
+  & #mobileTitle {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+  }
+  & :is(#mobileName, #mode) {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & #mobileName {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.25px;
+  }
+  & #mobileTitle .chip {
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    gap: 6px;
+    min-width: 0;
+    font-size: 10px;
+  }
+  & .dot {
+    width: 5px;
+    height: 5px;
+    flex: none;
+  }
+  & #focusView {
+    display: flex;
+  }
+  & #touchHelp {
+    display: block;
+  }
+  & .icon,
+  & #inspectPrint {
+    width: 42px;
+    height: 42px;
+    justify-content: center;
+  }
+  & .lucide {
+    width: 19px;
+    height: 19px;
+  }
+  & main {
+    grid-template-areas: 'stage' 'sheet' 'dock';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 0 var(--rail);
+    min-width: 0;
+  }
+  &[data-panel] main {
+    grid-template-rows: minmax(0, 1fr) min(var(--sheet), calc(100% - var(--rail))) var(--rail);
+  }
+  &[data-panel='browse'] {
+    --sheet: 60%;
+  }
+  &[data-panel='save'] {
+    --sheet: min(56%, 305px);
+  }
+  &.expanded {
+    --sheet: calc(100% - var(--rail) - clamp(48px, 40dvh - 154px, 180px));
+  }
+  & #dock {
+    grid-area: dock;
+    display: flex;
+    background: #11171e;
+    border-top: 1px solid var(--border);
+    padding: 3px;
+    gap: 2px;
+  }
+  & #dock button {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    font-size: 11px;
+    gap: 4px;
+    padding: 0;
+    letter-spacing: -0.1px;
+  }
+  & #dock button.on {
+    background: var(--active);
+    color: var(--accent);
+  }
+  & #dock button[data-panel='save']:not(.on) {
+    color: var(--accent);
+  }
+  & #player {
+    white-space: nowrap;
+  }
+  & #stage {
+    grid-area: stage;
+    min-height: 0;
+    min-width: 0;
+    container-type: size;
+  }
+  & #topview,
+  & #bottomview {
+    justify-content: center;
+    left: 4px;
+    right: 4px;
+    gap: 8px;
+  }
+  & #topview {
+    top: 8px;
+  }
+  & #bottomview {
+    bottom: 10px;
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 12px 24px;
+  }
+  & #angles {
+    margin: auto;
+    grid-column: span 2;
+    grid-row: 1;
+  }
+  & #angles button {
+    min-width: 48px;
+    min-height: 38px;
+    font-size: 12px;
+  }
+  & .readout {
+    text-align: center;
+    text-shadow: 0 1px 5px #000;
+  }
+  & .readout label {
+    font-size: 9px;
+  }
+  & .readout strong {
+    font-size: 12px;
+    margin: 2px 0 0;
+  }
+  & #message {
+    z-index: 2;
+    max-width: 96%;
+    padding: 10px;
+    gap: 8px;
+    font-size: 12px;
+    top: 50%;
+    max-height: 98%;
+    overflow: auto;
+  }
+  & #cancel {
+    min-width: 74px;
+  }
+  & #legend {
+    left: 6px;
+    top: 62px;
+    max-width: calc(100% - 12px);
+    gap: 4px 10px;
+    padding: 6px;
+    font-size: 10px;
+  }
+  &[data-panel='colour'] #left:has(#paint[hidden])::before {
+    content: 'Load a model to edit its colours.';
+    color: var(--muted);
+    padding: 16px;
+  }
+  & #panels {
+    display: none;
+    grid-area: sheet;
+    min-height: 0;
+    min-width: 0;
+    border-top: 1px solid #3a4651;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  &[data-panel] #panels {
+    display: flex;
+    flex-direction: column;
+  }
+  & #sheetBar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #1a222b;
+    border-bottom: 1px solid var(--border);
+    touch-action: none;
+    user-select: none;
+    gap: 8px;
+    padding: 0 5px;
+  }
+  & #sheetTitle {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+    text-align: center;
+    padding: 11px 0;
+  }
+  & #resizeSheet {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+  }
+  &.expanded #resizeSheet svg {
+    transform: rotate(180deg);
+  }
+  & #left,
+  & #right {
+    border: none;
+    padding: 0;
+    min-height: 0;
+    flex: 1;
+  }
+  & #scroll {
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+  & #scroll section,
+  & #save,
+  & #paint {
+    border: none;
+    margin: 0;
+    padding: 14px 15px 20px;
+  }
+  & #scroll section + section {
+    border: none;
+  }
+  & :is(#printSetup > h2, #paint h2, #browseTitle h2) {
+    display: none;
+  }
+  & #paint .row:first-child {
+    justify-content: end;
+  }
+  & #paint .segment {
+    margin: 8px 0 14px;
+  }
+  & #save {
+    min-height: min-content;
+  }
+  & #paint {
+    overflow: auto;
+    min-height: 0;
+  }
+  & #paint .row:first-child::before {
+    content: 'Current model';
+    margin-right: auto;
+    font-weight: 600;
+  }
+  & #save #check {
+    margin: 0 0 14px;
+  }
+  & #save .segment {
+    margin: 0;
+  }
+  & #save {
+    padding-bottom: 12px;
+  }
+  &[data-panel='save'] #right {
+    overflow: auto;
+  }
+  & #presets {
+    margin: 0;
+  }
+  & #parts {
+    max-height: none;
+    overflow: visible;
+  }
+  & #scroll .part {
+    min-height: 44px;
+  }
+  & .part span {
+    overflow-wrap: anywhere;
+  }
+  & .part button {
+    width: 36px;
+    height: 40px;
+  }
+  & #scroll .part input,
+  & #markers input,
+  & .toggle input {
+    width: 19px;
+    height: 19px;
+    flex: none;
+  }
+  & :is(#markers, .toggle) {
+    min-height: 36px;
+    margin-block: 6px;
+  }
+  & .segment button {
+    min-height: 38px;
+  }
+  &
+    :is(
+      #basicSettings select,
+      #basicSettings .field,
+      .field,
+      select,
+      .search,
+      #findPoses,
+      #player,
+      input[type='color']
+    ) {
+    min-height: 40px;
+  }
+  & #printSetup summary {
+    min-height: 44px;
+  }
+  & #resetProfile,
+  & #resetPaint {
+    min-height: 32px;
+  }
+  & #swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+    gap: 7px;
+  }
+  & #swatches input {
+    min-width: 0;
+  }
+  & :is(input[type='search'], input[type='number'], #avatarForm input, #appearance) {
+    font-size: 16px;
+  }
+  & dialog {
+    max-height: 92dvh;
+    max-width: min(94vw, 480px);
+    padding: 16px;
+    overflow: auto;
+  }
+  & #browserTools {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+    padding: 10px 14px 0;
+  }
+  & #query::placeholder {
+    font-size: 13px;
+  }
+  & #browseTitle {
+    position: absolute;
+    right: 12px;
+    margin: 0;
+  }
+  & .search {
+    margin-right: 88px;
+    flex: none;
+  }
+  & #kinds {
+    margin: 3px 0 10px;
+  }
+  & #kinds button {
+    min-height: 40px;
+  }
+  & #results {
+    flex: 1;
+    min-height: 64px;
+  }
+  & #browserTools {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  & #cacheChoice {
+    display: flex;
+    padding: 7px 0;
+    border-top: 1px solid var(--border);
+  }
+  & .source,
+  & #source {
+    width: 100%;
+    max-width: none;
+    display: flex;
+    align-items: center;
+  }
+  & #source {
+    min-height: 36px;
+  }
+  &:not([data-panel='browse'], [data-panel='colour']) #left,
+  &:not([data-panel='parts'], [data-panel='print'], [data-panel='save']) #right,
+  &:not([data-panel='browse']) #browserTools,
+  &:not([data-panel='colour']) #paint,
+  &:not([data-panel='save']) #save,
+  &[data-panel='save'] #scroll,
+  &:not([data-panel='parts']) #assembly,
+  &:not([data-panel='print']) #printSetup {
+    display: none;
+  }
+  & #paintTools {
+    left: 5px;
+    right: 5px;
+    transform: none;
+    width: auto;
+    max-width: unset;
+    top: auto;
+    bottom: 6px;
+    padding: 6px;
+  }
+  & #paintTools .icon {
+    width: 36px;
+    height: 38px;
+  }
+  & #paintTools .controls {
+    gap: 3px;
+  }
+  & #paintTools #closeBrush {
+    color: var(--accent);
+    background: var(--active);
+  }
+  & #inks {
+    order: 1;
+    flex: 1 0 100%;
+    margin: 2px 0;
+    gap: 5px;
+  }
+  & #inks button {
+    flex: 1;
+    max-width: 46px;
+    height: 34px;
+  }
+  & #brushHint {
+    display: none;
+  }
+  & #brushSize {
+    margin: 0;
+    padding-inline: 5px;
+    width: 74px;
+  }
+  & #tool {
+    padding-inline: 4px;
+    width: 76px;
+  }
+  & #stage:has(.painting) :is(#topview, #bottomview) {
+    display: none;
+  }
+  &.focusView {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  &.focusView :is(header, #dock, #topview, #bottomview, #legend) {
+    display: none;
+  }
+  &.focusView main {
+    grid-template-areas: 'stage';
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  &.focusView #restoreView {
+    display: flex;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    background: #101820aa;
+    border-radius: 50%;
+  }
+}
+@media (min-width: 620px) and (min-aspect-ratio: 1/1), (min-width: 850px) {
+  body.compact:not(.focusView) {
+    grid-template-rows: 46px minmax(0, 1fr);
+    & main {
+      grid-template-areas: 'dock sheet stage';
+      grid-template-rows: minmax(0, 1fr);
+      grid-template-columns: var(--rail) 0 minmax(0, 1fr);
+    }
+    &[data-panel] main {
+      grid-template-columns: var(--rail) clamp(294px, 39%, 365px) minmax(0, 1fr);
+    }
+    & #dock {
+      flex-direction: column;
+      border-top: none;
+      border-right: 1px solid var(--border);
+    }
+    & #panels {
+      border-top: none;
+      border-right: 1px solid var(--border);
+    }
+    & #resizeSheet {
+      display: none;
+    }
+    & #sheetTitle {
+      text-align: left;
+      padding-left: 9px;
+    }
+  }
+}
+@media (max-height: 380px) {
+  body.compact {
+    & #dock button {
+      font-size: 10px;
+      gap: 2px;
+    }
+    & #cacheChoice {
+      padding: 2px 0;
+    }
+    & #browserTools .caption {
+      display: none;
+    }
+    & #kinds {
+      margin: 0;
+    }
+    & #results {
+      margin-top: 4px;
+    }
+  }
+}
+@container (height < 465px) {
+  body.compact .readout {
+    display: none;
+  }
+}
+@container (height < 310px) {
+  body.compact #bottomview {
+    display: none;
+  }
+}
+@container (height < 200px) {
+  body.compact #topview,
+  body.compact #legend {
+    display: none;
+  }
+}
+@container (width < 300px) {
+  body.compact .toolbar .icon,
+  body.compact #inspectPrint {
+    width: 34px;
+    height: 36px;
+  }
+}
+
+@container (height < 420px) and (height >= 240px) and (width >= 540px) {
+  body.compact:not(.focusView) #stage:not(:has(.painting)) :is(#bottomview, #topview) {
+    display: flex;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    width: max-content;
+  }
+  body.compact #topview {
+    left: 8px;
+    right: auto;
+  }
+  body.compact #bottomview {
+    right: 8px;
+    left: auto;
+  }
+  body.compact #stage .toolbar {
+    flex-direction: column;
+  }
+  body.compact #stage .toolbar button {
+    height: 36px;
+    width: 40px;
+    min-width: 40px;
+    min-height: 36px;
+  }
+  body.compact #stage #legend {
+    left: 65px;
+    top: 5px;
+    max-width: calc(100% - 130px);
+  }
+}
+@media (max-width: 360px) {
+  body.compact {
+    & #paintTools .icon {
+      width: 32px;
+    }
+    & #brushSize {
+      width: 66px;
+      padding-inline: 3px;
+      gap: 2px;
+    }
+    & #paintTools:has(#ink:not([hidden])) #ink {
+      order: 1;
+      flex: 0 0 100%;
+      height: 34px;
+    }
+  }
+}
+@media (max-width: 340px) {
+  body.compact #presets button {
+    font-size: 11px;
+  }
+  body.compact .search {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  body.compact .search svg {
+    display: none;
+  }
+}

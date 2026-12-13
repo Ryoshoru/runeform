@@ -1,0 +1,90 @@
+"""Optional touch browser smoke test against a running Runeform instance."""
+
+import os
+import sys
+from playwright.sync_api import sync_playwright
+
+
+def exercise(page, url):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    find = page.locator
+    canvas = find("#view canvas")
+
+    def ready():
+        # The actual export button is hidden when its drawer is closed.
+        find("#export:enabled, #message.error:not([hidden])").first.wait_for(
+            state="attached", timeout=150000
+        )
+        assert not find("#message.error").is_visible(), find("#message").inner_text()
+        assert not errors, errors
+
+    def layout(width, height):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function(
+            """() => document.documentElement.scrollWidth === innerWidth &&
+                document.documentElement.scrollHeight === innerHeight &&
+                [...document.querySelectorAll('#panels, #scroll, #dock, aside')]
+                  .every(el => el.scrollWidth <= el.clientWidth + 1)"""
+        )
+
+    def panel(name):
+        find(f'#dock button[data-panel="{name}"]').tap()
+
+    ready()
+    assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
+    find("#focusView").tap()
+    assert not find("#dock").is_visible()
+    layout(818, 344)
+    assert not find("#topview").is_visible()
+    assert canvas.bounding_box()["height"] == 344
+    find("#restoreView").tap()
+    panel("browse")
+    assert find("#player").bounding_box()["x"] < canvas.bounding_box()["x"]
+    find("#player").tap()
+    find("#avatarDialog .icon").tap()
+    layout(320, 744)
+    find("#query").tap()
+    find("#query").fill("50")
+    layout(320, 415)  # approximate a resized viewport with a software keyboard
+    find('#results [data-id="50"] .pick').tap()
+    ready()
+    assert not find("#panels").is_visible()
+    layout(344, 818)
+    panel("parts")
+    find("#resizeSheet").tap()
+    assert find("#parts").is_visible()
+    panel("colour")
+    assert find("#modes").is_visible()
+    panel("print")
+    find('#presets button[value="solid"]').tap()
+    ready()
+    find("#printProfile").select_option("detail")
+    ready()
+    layout(690, 826)
+    panel("save")
+    assert find("#check").is_visible()
+    with page.expect_download(timeout=60000) as download:
+        find("#export").tap()
+    assert download.value.suggested_filename.lower().endswith(".3mf")
+    assert download.value.failure() is None
+    ready()
+    layout(1366, 768)
+    find("#dock").wait_for(state="hidden")
+    assert find("#query").is_visible() and find("#printProfile").is_visible()
+    assert find("#printProfile").input_value() == "detail"
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        try:
+            page = browser.new_page(
+                viewport={"width": 344, "height": 818}, has_touch=True, is_mobile=True
+            )
+            exercise(page, sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:38673/")
+            print("Mobile browser checks passed")
+        finally:
+            browser.close()

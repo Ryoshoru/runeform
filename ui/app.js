@@ -1,7 +1,12 @@
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
 import { request as browserRequest } from '../browser/client.js';
+import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
+  Maximize2,
+  Minimize2,
+  Palette,
+  SlidersHorizontal,
   Paintbrush,
   Undo2,
   Redo2,
@@ -57,6 +62,12 @@ function button(symbol, label, callback) {
 createIcons({
   icons: {
     User,
+    Boxes,
+    Maximize2,
+    Minimize2,
+    Palette,
+    SlidersHorizontal,
+    ChevronUp,
     Paintbrush,
     Undo2,
     Redo2,
@@ -92,6 +103,7 @@ let mode = 'filament',
   swatches = [],
   slots,
   edits = new Map();
+const mobile = mobileLayout($, () => brush?.stop());
 const limit = () => (mode === 'filament' ? Number($('limit').value) : 0);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const palette = () => swatches.map((c) => edits.get(c) ?? c);
@@ -434,6 +446,8 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     );
     show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
     show('name', model.name);
+    show('mobileName', model.name);
+    if (!append) mobile.closeBrowser();
     $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
     $('variant').value = model.variant;
     $('variant').hidden =
@@ -652,16 +666,20 @@ function updateCut() {
 }
 let measured;
 const probe = el('strong');
-$('view').addEventListener('pointermove', (e) => {
+$('view').addEventListener('pointermove', probeWall);
+$('view').addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') probeWall(e);
+});
+function probeWall(e) {
   if (!measured || busy || !ready || e.buttons || $('section').value !== '100') return;
   const hit = view.pick(e.clientX, e.clientY);
   if (!hit) {
-    probe.textContent = 'Hover a face';
+    probe.textContent = mobile.active ? 'Tap a face' : 'Hover a face';
     return;
   }
   const value = measured[hit.faceIndex];
   probe.textContent = value < 0 ? 'Uncertain' : '≈ ' + value.toFixed(2) + ' mm';
-});
+}
 function updateReport(r) {
   measured = r?.values;
   view.diagnostic(r?.colors);
@@ -679,7 +697,7 @@ function updateReport(r) {
     label('amber', (r.target * 0.7).toFixed(2) + '–' + r.target + ' mm');
     label('green', 'At target or above');
     label('grey', 'Uncertain');
-    probe.textContent = 'Hover a face';
+    probe.textContent = mobile.active ? 'Tap a face' : 'Hover a face';
     probe.hidden = $('section').value !== '100';
     legend.append(probe);
     show(
@@ -735,6 +753,7 @@ $('section').oninput = updateCut;
 $('overlay').onchange = scan;
 $('inspectPrint').onclick = () => {
   const clear = inspectionActive();
+  if (!clear) mobile.open('print');
   $('analysis').open = !clear;
   $('section').value = 100;
   $('overlay').value = clear ? 'off' : preset === 'sla' ? 'resin' : 'walls';
@@ -849,6 +868,7 @@ function processMesh(reset = false) {
       $('view').hidden = true;
       $('paint').hidden = true;
       if (preset === 'sla' && $('hollow').checked) {
+        mobile.open('print');
         $('advanced').open = true;
         $('drainSettings').scrollIntoView({ block: 'nearest' });
       }
@@ -1053,6 +1073,7 @@ document.addEventListener('keydown', (e) => {
   if (busy) return;
   if (e.key === '/') {
     e.preventDefault();
+    mobile.open('browse');
     $('query').focus();
   }
   if (e.key.toLowerCase() === 'f') view?.frame();
@@ -1079,6 +1100,7 @@ function switchSource() {
   const previous = model;
   model = null;
   show('name', 'Select a model');
+  show('mobileName', 'Runeform');
   show('identity', 'Selection');
   search();
   load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
@@ -1088,6 +1110,7 @@ async function boot() {
   try {
     view = preview($('view'));
     brush = painter(view, applyColors, () => {
+      mobile.close();
       if (usingTextures) {
         $('textures').checked = false;
         applyColors();
