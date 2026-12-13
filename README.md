@@ -1,310 +1,33 @@
-# Runeform · RS3 printable model exporter
+# Runeform · RuneScape 3 model exporter
 
-**[Launch Runeform in your browser](https://ryoshoru.github.io/rs3-printable-model-exporter/)**
+Turn your RuneScape character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
 
-[![Runeform showing Amaskitty on a custom display base, with the model browser, nine filament colours, FDM settings and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/rs3-printable-model-exporter/)
+**[Open Runeform](https://ryoshoru.github.io/rs3-printable-model-exporter/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 
-Find a RuneScape 3 model or import your player, choose a pose and add a display base. Match the colours to your filaments and export a colour 3MF or an STL for your slicer.
+[![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/rs3-printable-model-exporter/)
 
-Runeform runs in the browser or on desktop using [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
+## Pose your character
 
-## Open in the browser
+Pause an in-game animation on the frame you like. In **Pose studio**, drag a hand, pin the feet or rotate a joint in 3D. Try **Mirror** on Amaskitty (NPC `32217`) to pose both arms together.
 
-Use the launch link above in a current browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
+![Pose studio with Amascut’s right knee selected, rotation rings and an animation timeline](docs/pose-studio.png)
 
-- Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
-- For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
-- The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
+## Build a custom base
 
-## Projects and the gallery
+Set your figure on cobblestones, temple rings or lava fissures. **Shuffle** the pattern, wrap the relief around the sides and add a raised nameplate.
 
-Open the folder icon to revisit the last eight non-player models in their original cache snapshots. This list remembers model IDs and variants. Save a project to keep edits.
+![Eight printable surfaces including broken slate, cobblestone, grass, sand, dungeon tiles, a tavern floor, lava fissures and temple rings](docs/terrain.png)
 
-Use **Gallery** above the search results to preview six models at a time. Each preview uses the currently selected cache. Choose a variant in the tile before opening it. To keep a particular setup, use the **folder icon → Save favourite**. Enter a collection name to group related models.
+## Prepare your print
 
-- **Save file** writes a local `.runeform` recipe. **Open file** rebuilds the scene from that exact cache snapshot. The file records model IDs, the pose, transforms, print setup, colour overrides, the active paint layer and loose-piece choices. The app checks mesh identity before replaying face-specific edits. Slicer templates and temporary split previews are separate. A project does not embed game assets.
-- **Undo** and **Redo** revisit recent project states. The brush still has separate stroke history. Local autosave keeps the latest successful setup. To return to it after a reload, open the folder and choose **Autosave** before making new edits. Download a file to keep a durable copy. Clearing site storage removes local saves, favourites, saved poses and spools.
-- **Copy link** encodes an archive project in the link fragment. Anyone with the link can see the settings and labels. Large projects, installed-cache projects and player projects should be shared by file. Files and local saves can contain the player name and public appearance code. Only share those with people you trust.
+- Choose **FDM** or **SLA** and inspect thin walls and loose pieces.
+- Match colours to your filaments or paint details by hand.
+- Export **colour 3MF** or **STL** and check the sliced layers before printing. For a textured 3D model, choose **GLB**.
 
-## Pose studio and scenes
+---
 
-Open an NPC or player body. The **Pose** menu loads automatically. Pick an animation and press **Play**, or drag the slider to find a frame. Pause or release the slider to prepare that frame for export.
-
-On desktop, **Pose studio** expands the viewport and puts animation and joint controls in the right sidebar. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
-
-![Pose studio showing Amascut’s right knee, the floating rotation tool and the animation timeline in the sidebar](docs/pose-studio.png)
-
-- Drag empty space to orbit, right-drag to pan and scroll to zoom. The floating toolbar switches between **Drag** (G), **Axes** (T) and **Rotate** (R). Drag moves in the screen plane. Orbit to change depth or use an axis arrow. Rotate gives you coloured rings and free rotation on the centre dot. **F** reframes the body.
-- **Pin joint** and **Pin feet** hold the current position and orientation while you adjust the body. Drag **Hips** on mapped humanoids to lower the body. **Plant feet** appears for supported raised feet and tries to bring their lowest vertices to the floor. Blue squares mark pins. An unreachable pin can slip.
-- **Mirror** copies changes to a matched joint. **Bend direction** swivels a two-bone chain. **Bend limits** use the starting pose to guide recognised elbows and knees. Turn on **All joints** for detail work or use the joint list to select overlapping handles.
-- **Check overlaps** highlights faces involved in new triangle crossings in red after you release a control. It compares with the starting frame, including equipped items, up to 80,000 triangles. It can miss contact and coplanar surfaces. Review the final mesh and slicer preview.
-- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Cancel** discards unapplied changes. Escape also works on desktop.
-
-The status line reports the active joints and roots in the selected animation. The default view draws links through hidden helper joints. **All joints** exposes their handles. In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
-
-The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
-
-For player bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
-
-Open **Arrange scene** to drag whole groups in a top view. **Line up** moves their bounds apart and grounds them. **Ground all** keeps the horizontal layout. The optional shared base defaults to oval if no other shape is selected. In a print preset, choose **Display base** for rock, cobblestone, grass, sand or dungeon relief, a raised border and a nameplate in a separate colour. The base height specifies the underlying slab. Raised terrain and lettering add material above it. Short labels work best on small bases.
-
-Under **Inspect print**, **Original preview** temporarily shows the unprocessed assembly and disables export. Choose **Off** to return to the print surface. **Change from original** samples each processed triangle centre against the nearest source triangle, including added geometry. This one-way distance cannot detect every missing detail. **Fine tips** estimates the width of pointed features at one wall-target depth. Use it alongside the wall scan and check the sliced layers.
-
-## Matching your own filaments
-
-**Compare colours** shows the sampled face colours beside a candidate filament palette. Try different limits before applying. Tap a face to reserve its exact colour and protect that shade from small-patch merging, for example on eyes or jewellery. Tap its chip to release it. Protection follows the RGB value across the model and uses one slot per present shade. The comparison shows automatic assignments before manual paint and spool matching. A multi-part equipment slot also offers **Match** under the part colour.
-
-The estimate counts distinct surface colours minus one in each horizontal 0.2 mm layer. It ignores tool order, transitions between layers, infill, supports and slicer simplification. Use it to compare palettes on the same upright model.
-
-In **Colour → Filaments → My filaments**, add named spools with optional manufacturer and material fields, or save the current swatches. Matching uses colour only. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
-
-**Use a slicer project** loads a small trusted Bambu Studio or OrcaSlicer 3MF as a settings template. Choose a project saved with the intended machine, process and filament slots. It matches to the first nine solid colours and enables **Painted slicer project** for a single 3MF. The file keeps project settings, including any custom machine code. It replaces the scene with your model and painted triangle assignments. Extra plates, embedded presets, thumbnails, supports and sliced toolpaths are not copied. Check printer, nozzle, material and slot choices after opening. Only use templates you trust. Clear the checkbox for standard 3MF. Separate ZIP exports always use standard files.
-
-## Phones and foldables
-
-Runeform switches to compact controls when the window is narrower than 1024 CSS pixels or at most 540 pixels tall. The model opens with the panels closed. **Parts → Pose studio** opens the same 3D rig, timeline, pins and joint tools as desktop. Switch between **Motion** and **Joints**. In portrait, tap the chevron to collapse the controls. Pinch to zoom before dragging a small handle, or select its name from the list. Tap the diagonal arrows for a canvas-only view, then tap the corner button to restore the controls.
-
-- Drag to orbit, pinch to zoom and slide two fingers to pan. Tap the frame icon to recenter. Finish painting with **×** before moving the camera.
-- Use **Browse** for models, players and cache snapshots, **Parts** for poses and assembly, and **Colour** for textures and filament colours.
-- **Print** includes presets and inspection. Tap a face in the wall overlay to sample its thickness. **Export** repeats the mesh check above the format choices.
-- Tap an active tool again to close it. In portrait, swipe the panel title up or down or use the chevron to change its height. Wider landscape layouts put tools beside the viewport. The camera retains its angle and relative zoom as the viewport changes.
-
-## Start on Windows
-
-Install [Node.js 24 LTS](https://nodejs.org/) or newer. Clone this private repository or extract its ZIP, then double-click **Runeform.cmd**. The first launch installs dependencies and downloads Electron. Keep the console window open while you work.
-
-For a terminal launch on Windows, Linux or macOS, run these commands from the project directory.
-
-```sh
-npm ci
-npm start
-```
-
-For a locally hosted session with desktop cache access, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:38673). The web server binds only to loopback. The desktop app uses an ephemeral loopback port and a sandboxed renderer. A WebGL 2 capable browser is required.
-
-## Try a first print
-
-1. Open **NPCs → King Black Dragon**, or type **50** and press Enter. This is the default selection. Initial loading can take a little while as the indexes are downloaded and decoded.
-2. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
-3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
-4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **FDM solid → Balanced**, a **120 mm** longest side and **Mesh smoothing → Off**. Select the nozzle you plan to use. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
-5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
-
-## Import a player
-
-Choose **Player** above the search box. You only need the public RuneScape appearance. Never paste passwords or login codes.
-
-- **GitHub Pages** — Enter the RS3 display name, choose **Open appearance.dat** and copy the full line from RuneScape into **Appearance code**. If the browser downloads a file instead, choose that file. Click **Load player**. The official appearance endpoint restricts cross-origin browser reads, so this version uses a manual import and no third-party proxy.
-- **Desktop and local server** — Enter the name and click **Load player** for a direct lookup. Pasting a code or selecting a file also works. A supplied code takes precedence over the name.
-- Select **Body** or **Head** where available. Hover over the slot labels for item names. Hide or transform individual parts, choose a body pose, then use the same print and colour settings as an NPC. Loading a new player replaces the assembly and paint layers.
-- The appearance reflects public portrait data. It can be out of date, unavailable or incomplete. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
-
-## Smoothing
-
-The viewport and GLB show flat faces so you can judge the triangles that go to the slicer.
-
-Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affects the actual mesh before print processing. All three methods protect boundaries and sharp creases. The longest dimension is restored after smoothing.
-
-| Method | Best for | Geometry |
-| --- | --- | --- |
-| Preserve points | Keeping the original silhouette and armour edges | Curves the new midpoints using surface normals. Light creates 4× the faces, Fine 16×. |
-| Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
-| Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
-
-**Compare models** opens two linked 3D views with orbit and zoom. Use **Show slider** to sweep across the same view. **Show changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
-
-For non-player models select another cache in the comparison to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
-
-## View the original textures
-
-Select **Original → Full colour** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
-
-- A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
-- **3MF** uses sampled face colours. **STL** contains the triangles only. In Original and Clean, transparent pixels leave the underlying triangles intact.
-- Filaments, Clean, FDM solid and SLA resin show the printable triangles. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
-
-## Physical texture cutouts (beta)
-
-For the King Black Dragon, select **FDM solid → Advanced settings → Physical texture cutouts** and look at the wings from **Top**. This option is also available for SLA. It appears on models with suitable material types. It starts off and resets when you choose a new preset or replace the assembly.
-
-Runeform samples the source UVs and texture alpha, removes small details and cuts a shallow opening through the sealed surface before local reinforcement, base fusion and hollowing. The extra edges inherit the originating face colour. You can export the result as STL, 3MF or GLB. The mesh remains independent of the selected colour mode.
-
-This is an approximation. The filter suppresses small holes, thick areas can end up with recesses, and a nearby surface can be cut. Smoothing changes the surface relative to the original UVs. Check both sides, look for loose fragments and inspect the sliced layers. At 120 mm with 0.5 mm sheets and no smoothing, NPC 50 on snapshot 2798 went from 12,198 to 17,142 faces. The Fine detail mesh stayed in one shell with zero open edges and edge conflicts. It still had intersections.
-
-## Review and export loose pieces
-
-After setting the pose, assembly and print settings, open **Print setup → Review loose pieces**. It appears on meshes with multiple vertex-connected shells. On mobile you can also open it from the mesh report in Export.
-
-1. Choose an entry or tap the model. The teal box locates small and hidden details. **Main** is the group with the most surface area. Orange identifies other groups. FDM and SLA keep Main by default. Original and Clean keep all pieces. Teal ghosts of excluded pieces are visible only during review.
-2. **Exclude** removes the selection from the preview and all exports. **Include** brings it back. **Keep only** isolates one group and **Restore all** resets the selection. Close the panel for normal colours. Original coordinates, scale, texture alignment and paint remain intact. Removing a part can leave another above Z = 0.
-3. For two or more measured groups, select **3MF** or **STL** and enable **Separate files** in Export for a ZIP. Every included group keeps its assembly coordinates. 3MF preserves the assigned face colours. Existing holes in Original or Clean are not sealed by this operation.
-
-The scan groups touching or intersecting surfaces. It reports approximate distances to the nearest other surface in the full model. A gap can also belong to a nested shell or an intentional accessory. Contact alone does not establish a strong joint. Above 128 shells or 300,000 triangles, review uses vertex connectivity only and separate-file export is disabled. Geometry rebuilds clear exclusions so a changed model cannot inherit another part's selection. Recheck the pieces after changing print settings.
-
-Use **Attach to body** to restore a detail with a permanent bridge to the nearest point of the main body. **Attach all** tries all exterior pieces together. Enclosed fragments stay excluded unless restored explicitly. Check the bridge thickness and path, especially on thin details. **Remove bridge** keeps the loose piece. Excluding either end drops its bridge. Geometry changes reapply the preset defaults. Large models with an incomplete contact scan keep all pieces.
-
-## Split a connected print
-
-Choose FDM or SLA, keep one connected group and select **Preview automatic split** in Export. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
-
-The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut. See [research on cuts and connectors](docs/printability.md#automatic-cuts-and-connectors).
-
-## Print presets
-
-Choose **FDM solid** or **SLA resin** in Print setup. The preset summary tells you which changes will be applied to the preview and export. These are starting points. Check fine details and supports in the slicer.
-
-| Mode | Preset | When to use it |
-| --- | --- | --- |
-| FDM | **Balanced** (recommended) | For most figures. Tries local intersection repair and thin-area reinforcement. A 0.4 mm nozzle starts with 0.5 mm sheets and a 0.45 mm wall target. |
-| FDM | Fine detail | For delicate features such as wing edges. Seals and joins the mesh without local repair or reinforcement. |
-| FDM | Sturdy | For figures handled often. Uses thicker sheets and a higher reinforcement target, both 0.8 mm with a 0.4 mm nozzle. |
-| SLA | **Solid** (recommended) | A sealed figure with 0.5 mm sheets. Leaves the interior solid. |
-| SLA | Reinforced | For fragile surfaces. Uses 0.7 mm sheets, local repair and a 0.7 mm reinforcement target. |
-| SLA | Hollow | For larger figures. Cuts a cavity with a 2 mm shell target and two 3 mm openings. Check the exits before slicing. |
-
-Open **Advanced settings** to adjust the preset. **Modified** marks changes and **Reset** restores the selected preset for the current nozzle. Choosing another preset replaces those edits. Switching between FDM and SLA preserves each mode’s last settings until you reload. Size, smoothing and display base are shared and stay independent of preset changes.
-
-## Inspect and improve a print
-
-Choose **FDM solid** or **SLA resin**. Click **Inspect** above the model, or use **Inspect print → Overlay** in the sidebar. Click Inspect again or close Inspect print to clear the overlay and Z section. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
-
-| Control | Effect |
-| --- | --- |
-| Sheet thickness | Sets how much material to add to each open sheet during sealing. The default is 0.5 mm. |
-| Nozzle and wall target | Changing the FDM nozzle updates sheet thickness and wall target wherever they still match the preset. Set the target to match your actual profile. SLA has a separate target in mm. Changing a target alone only changes analysis unless reinforcement is enabled. |
-| Wall thickness | Hover a face for its thinnest accepted sample. Red is below 70% of target, amber below target, teal at or above target and grey uncertain. The flagged area counts entire triangles. |
-| Intersections | Highlights pairs of crossing faces. Coplanar overlaps and very small intersections can be missed. |
-| Repair local intersections | Attempts small local corrections and keeps changes only when the detected crossing count falls without introducing new detected pairs. Residual crossings are still reported. |
-| Reinforce thin areas | Moves vertices on the two sides of thin regions, capped at 0.5 mm per vertex. Rechecks thickness and intersections. Some details cannot be reinforced within the limit. |
-| Z section | Hides the geometry above the slider height to inspect the interior. Set to 100% to show everything. |
-
-Both geometry edits are optional. Switch them off to recalculate from the original parts. They run before base fusion and hollowing, so run Inspect on the final result. Geometry changes can switch paint layers. Finish preparation before custom painting.
-
-## SLA resin
-
-Start with a solid model. Select **Resin risks** to highlight raised local minima in red and steep downward faces in amber. The report estimates cup area during a bottom-up build and trapped space after removal from the plate. It assumes the displayed Z orientation and no supports. A camera rotation does not rotate the print. Recheck after orienting and adding supports in a resin slicer.
-
-Choose **Hollow** or enable **Hollow and drill two holes** in Advanced settings. This uses a 2 mm shell target and 3 mm openings by default. It subtracts the largest connected inner cavity, leaving smaller regions solid. Choose Bottom, Front or Left for the first opening and the same or opposite side for the second. Positions are automatic. The drilled holes are part of the exported mesh. The panel reports displaced volume and the two exit coordinates in mm.
-
-Use **Z section** and orbit underneath to check the result. A base, another body part or a narrow cavity can obstruct a drill path. Change the axis, diameter or pose if generation fails. Keep the openings clear during printing and check internal drainage and supports at the actual slice resolution. The app cannot verify that resin will flow through every branch.
-
-## Detail check · King Black Dragon
-
-On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. FDM solid → Fine detail with 0.5 mm sheets and smoothing off produced 12,198 faces, one shell, no open edges and unchanged bounding dimensions. The median sampled wing thickness was 0.548 mm. The mesh still has intersecting faces. Bambu Studio sliced the STL with a warning about floating regions. Check supports and thin features in the layer preview. No physical print was tested.
-
-See [wing measurements and other approaches to FDM and resin print preparation](docs/printability.md).
-
-## Example · posed King Black Dragon
-
-This setup was tested on OpenRS2 snapshot **2798** with all four body parts visible and transparent faces hidden.
-
-1. Open **NPC 50 → Body → Pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
-2. Set **120 mm → FDM solid → Fine detail** with **0.5 mm** sheets. Leave **Mesh smoothing** off.
-3. Choose a **Round** display base with a 5 mm rim, 3 mm height and 1 mm embed. Check the combined dimensions and the number of shells.
-4. Choose **Filaments → 9 · H3C**. Review the swatches and paint any local corrections. Export 3MF and inspect the colour count before accepting any simplification.
-
-The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base. Independent mesh inspection reported one watertight shell with consistent winding. Bambu Studio 2.9.2.65 on Linux imported all nine colours. This verifies import and geometry only. Inspect the layer preview, supports, small gaps and filament choices before printing.
-
-## Poses and display bases
-
-![Eight terrain samples with continuous relief around the walls](docs/terrain.png)
-
-Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. **Shuffle** generates another arrangement and saves the variation in the project. **Wrap sides** rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border intentionally separates the top and side details. **Second colour** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
-
-Try a 5–6 mm base with wrapped lava fissures and a dark base colour, or a slim raised border around temple rings. Height is measured before the raised relief, which adds up to about 1.2 mm. Check the figure’s contact with the finished surface. Complex terrain adds triangles and can slow down processing, especially with a second colour. Older projects using the previous terrain generator rebuild with the new relief. Review any face-specific paint and loose-piece choices after loading.
-
-- Runeform loads the list of poses with the body. The selected animation downloads once and plays locally. While moving, the preview shows the source mesh without print processing, bases or filament remapping. Export becomes available when the selected frame finishes processing. In Pose studio, only **Use pose** runs print processing. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
-- Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.
-- **Display base** is available in FDM solid and SLA resin. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
-- A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
-
-## Paint the print surface
-
-Set pose, geometry, base and palette first. Click the **paintbrush** above the viewport or press **B** in Filaments or Full colour. In Filaments, pick a swatch in the brush toolbar to paint with that filament. Editing the corresponding swatch on the left also changes faces painted with it. In Full colour, pick a custom RGB colour.
-
-| Control | Effect |
-| --- | --- |
-| Brush | Click or drag over connected triangles. Diameter is in mm. Each dab always paints the hit triangle. The cursor ring estimates the brush footprint at the orbit centre. |
-| Fill region | Recolour the connected region matching the clicked face's current colour. |
-| Erase | Return faces to their automatic colours. |
-| Ctrl + Z or Ctrl + Y | Undo or redo a stroke. Clearing all strokes on a layer is undoable too. |
-| Alt + drag, right-drag, wheel | Orbit, pan and zoom while painting. |
-| Esc | Finish painting and return to normal navigation. |
-
-Strokes apply after automatic colour reduction. They remain in memory on up to six recently used combinations of mesh geometry and palette size, with a separate layer for Full colour. Up to 32 strokes per layer can be undone. Changes to geometry or pose can hide an existing layer. Returning to the exact same mesh and palette size can restore it. Replacing the model or closing the app clears the layers. Export the current result before doing either. 3MF and GLB include the active layer. STL and Mono omit paint.
-
-## Colour workflow
-
-| Mode | When to use it |
-| --- | --- |
-| Filaments | Start with **9 · H3C** or choose a limit of 2–9. Click a swatch to change every region assigned to it. Identical swatches export as one colour. |
-| Full colour | Send all sampled face colours to Studio and decide how to simplify or mix them there. This can produce thousands of colours. |
-| Mono | Export the geometry without any colour properties. STL always works this way. |
-
-**For the H3C**, the nine-colour preset is a cap for discrete colour regions. [Bambu’s CMYKW workflow](https://blog.bambulab.com/what-h3c-brings-to-makers/) uses layer mixing. Choose **Full colour** to retain the most source information, then configure filament matching and any mixed colours in Studio. Runeform does not generate mixing ratios, select physical tool slots or embed machine settings.
-
-- Set the geometry and dimensions first. **Merge patches below** lets a small colour patch take the colour of a larger neighbour along the longest shared boundary. The threshold is surface area in mm². Start at 0.25 mm², or turn it off to retain tiny accents. Isolated parts stay separate. This filter applies only in Filaments mode.
-- Expand a model ID to set a solid **Part colour** before palette reduction. **Restore** removes the override. Swatch edits apply to matching source swatches. Opening another model or changing the palette limit clears those edits. Geometry changes can recalculate the palette.
-- **Hide transparent faces** skips triangles with zero alpha on all three vertices. Some are brightly coloured markers that can consume a filament slot. Uncheck it to keep every decoded face with **Original**.
-- RSMV supplies the vertex tints, material definitions and diffuse textures. Runeform applies entity-specific recolours, samples four points per triangle and averages in linear light. FDM solid carries original face colours through the boolean operations. Light, effects, transparency within textures and detail smaller than those samples will differ from the game. A warning indicates missing material data. Try another snapshot if the local cache is incomplete.
-- For a quick check, try **Items → Red partyhat** and **Blue partyhat**. Both use model 2635 in snapshot 2798. Their definitions change its colour.
-- Full colour can trigger aggressive simplification in Bambu Studio. Review both previews and adjust the target colour count before clicking **Next**.
-
-## Data sources and search
-
-- The default source is the newest listed English live RS3 snapshot. The selector includes recent historical builds from 910 onward. Cache compatibility varies. If an update breaks decoding, try **#2798**, build 952.1 from 11 December 2026.
-- Search uses internal cache names and a short list of friendly aliases. Words may be entered in any order. Results are limited to 60. Some assets have cryptic names or no name. Enter a numeric ID in the correct category to bypass name lookup. NPC, item, scenery and raw model IDs are separate namespaces.
-- The app downloads indexes, name tables and required JS5 groups on demand. It checks group CRCs. The desktop app and local server reuse downloaded data in `~/.rs3-printable`. The snapshot list refreshes on launch after an hour. Close the app and delete this directory to clear downloaded data. Set `RS3_DATA` to change the directory.
-- If the folder containing `js5-47.jcache` is found under `%ProgramData%\Jagex\RuneScape`, a **Local NXT cache** option appears. Override the directory with `RS3_CACHE` and the local build number with `RS3_BUILD` (defaults to 952). SQLite files are opened read-only. Missing groups are common in partial caches. Switch to OpenRS2 if needed. The app still attempts to refresh the snapshot list on startup.
-- No models ship with the project. OpenRS2 receives requests for the snapshot list and selected remote data. Search text is processed on your machine.
-
-## Geometry and limitations
-
-| Mode | Operation |
-| --- | --- |
-| Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
-| Clean | Remove duplicate faces and degenerate triangles. This can remove intentional two-sided faces. |
-| FDM solid | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Preserve matched face colours. |
-| SLA resin | Use the same sealing and local edits, with optional hollowing and two drilled openings. |
-
-**FDM solid** and **SLA resin** estimate whether each open patch is a sheet by comparing the area needed to close its boundary with the existing surface area. Sheet thickness sets the total target thickness before final scaling. It does not impose a minimum thickness on existing solid parts. Small holes are capped and enclosed inward-facing shells removed. Disconnected accessories can remain separate. This method can leave self-intersections, especially where the original model folds into itself. The crossing check flags some intersections and can miss coplanar overlaps or very small features. If a layer is missing, inspect the affected part in isolation, check the pose and adjust the sheet thickness.
-
-The checks count edges with one incident face, edges with excess faces or conflicting winding, and vertex-connected shells. They do not prove printability or detect all self-intersections. The app preserves disconnected parts so you can decide which ones to remove.
-
-STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with separate corners for flat normals and per-face colours. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and live in-game effects are outside this version. Some configurations reference no standalone model. Automatic supports and slicer simulation are outside this version.
-
-## GitHub Pages
-
-In [Settings → Pages](https://github.com/Ryoshoru/rs3-printable-model-exporter/settings/pages), set the publishing source to **GitHub Actions**. Run [Publish Runeform](https://github.com/Ryoshoru/rs3-printable-model-exporter/actions/workflows/pages.yml) on `main` for the first deployment. Pushes to `main` automatically build, test and deploy the site. Only `site/` goes into the Pages artifact. It contains the bundled web app, workers, WebAssembly, font, stylesheet and notices. No game cache, exported models, source maps or desktop server are included.
-
-To preview the standalone build locally, run `npm ci`, `npm run build:pages` and `python -m http.server 8080 --bind 127.0.0.1 --directory site`. Open [localhost:8080](http://127.0.0.1:8080/). Opening the HTML file directly from disk will prevent the workers from loading.
-
-## Development
-
-- `src/api.js` and `src/archive.js` share lookup and decoding between the desktop server and the Pages worker. `browser/cache.js` handles IndexedDB. `src/cache.js` provides disk caching and local NXT SQLite access. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
-- `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
-- `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
-- `src/player.js` decodes public avatar data using RSMV definitions and colour mappings from [Skillbert’s avatar implementation](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/3d/scene/avatar.ts). To test a real avatar, supply `RS3_APPEARANCE` together with `RS3_LIVE`. No personal appearance data is bundled.
-- `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
-- `src/poses.js` uses RSMV and Three.js to decode animations. `src/motion.js` samples the indexed mesh locally for playback and export. `ui/base.js` uses Manifold WebAssembly for the base union.
-- `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
-- `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
-- `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.
-- `ui/pieces.js` groups surfaces and writes per-piece files. `ui/pieceControls.js` manages review and reversible exclusion. `ui/cutouts.js` builds cutters from texture masks.
-- `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
-- For the optional touch browser check, install Python Playwright and its Chromium browser, start `npm run web` and run `python tests/mobile.py` in another terminal. You can also pass the hosted app URL as the first argument. This loads NPC 50, checks the compact and desktop layouts and downloads a 3MF into the temporary browser session.
-- `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
-
-```powershell
-$env:RS3_LIVE = "2798"
-npm test
-Remove-Item Env:RS3_LIVE
-```
-
-Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers repeatable poses for NPCs 50 and 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
-
-## Attribution and use
-
-Personal project. RSMV declares `GPL-4` in its package metadata. Confirm the intended licence before redistributing builds or derivative code. Keep game assets and exports out of Git. Review the [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) before sharing any work.
+Built with [Skillbert’s RSMV](https://github.com/skillbert/rsmv), [OpenRS2](https://archive.openrs2.org/) and [Three.js](https://threejs.org/). [Attribution and use](docs/guide.md#attribution-and-use)
 
 Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
+
+*Runeform was built with AI to explore OpenAI’s GPT-6.3 Astra model.*
