@@ -55,6 +55,7 @@ function button(symbol, label, callback) {
 }
 createIcons({
   icons: {
+    User,
     Paintbrush,
     Undo2,
     Redo2,
@@ -173,7 +174,7 @@ $('modes').onclick = (e) => {
   select('modes', e.target);
   recolor();
 };
-const names = { npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
+const names = { player: 'Player', npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
 const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid' };
 function message(text, error = false) {
   $('message').hidden = !text;
@@ -295,15 +296,82 @@ $('kinds').onclick = (e) => {
   search();
 };
 
-async function load(id, append = false, variant = 0, category = kind) {
+function updateProfile() {
+  const name = $('playerName').value.trim();
+  const valid = /^[a-zA-Z0-9 _-]{1,12}$/.test(name);
+  $('openProfile').hidden = !valid || !__PAGES__;
+  $('openProfile').removeAttribute('href');
+  if (valid)
+    $('openProfile').href =
+      'https://secure.runescape.com/m=avatar-rs/' + encodeURIComponent(name) + '/appearance.dat';
+  $('avatarError').hidden = true;
+}
+if (__PAGES__) {
+  show(
+    'playerIntro',
+    'Enter a display name to open the public appearance on RuneScape, or use a saved code below. No sign-in is needed.',
+  );
+  show(
+    'pasteHint',
+    'Copy the entire line from the new tab and paste it here. If your browser downloads the file, choose it below.',
+  );
+}
+$('playerName').oninput = updateProfile;
+$('player').onclick = () => {
+  updateProfile();
+  $('avatarDialog').showModal();
+  $('playerName').focus();
+};
+$('avatarFile').onchange = async () => {
+  const file = $('avatarFile').files[0];
+  if (!file) return;
+  $('avatarFile').value = '';
+  if (file.size > 4096) return avatarError('Choose a small appearance.dat or text file.');
+  try {
+    $('appearance').value = (await file.text()).trim();
+  } catch {
+    avatarError('Cannot read that file.');
+  }
+};
+function avatarError(msg) {
+  show('avatarError', msg);
+  $('avatarError').hidden = false;
+}
+$('avatarForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('playerName').value.trim(),
+    appearance = $('appearance').value.trim();
+  if (name && !/^[a-zA-Z0-9 _-]{1,12}$/.test(name)) return avatarError('Check the display name.');
+  if (!appearance && (__PAGES__ || !name))
+    return avatarError(
+      __PAGES__
+        ? 'Paste a code or choose an appearance file.'
+        : 'Enter a display name or an appearance code.',
+    );
+  $('avatarDialog').close();
+  await load('avatar', false, 0, 'player', { name, appearance });
+};
+function profile(m) {
+  return m?.kind === 'player' ? { name: m.profileName, appearance: m.appearance } : {};
+}
+async function load(id, append = false, variant = 0, category = kind, extra = {}) {
   if (busy && ready) return;
   const seq = ++modelIndex;
   if (!parts.length) append = false;
-  block('Loading ' + names[category] + ' #' + id + '…');
+  block(
+    category === 'player'
+      ? 'Loading player and equipment…'
+      : 'Loading ' + names[category] + ' #' + id + '…',
+  );
   try {
-    const data = await api('model', { id, variant, kind: category });
+    const data = await api('model', { id, variant, kind: category, ...extra });
+    if (category === 'player') data.profileName = extra.name;
     if (seq !== modelIndex) return;
     if (!append) {
+      if (category === 'player') {
+        $('avatarForm').reset();
+        updateProfile();
+      }
       parts = [];
       model = data;
       brush.clear();
@@ -324,9 +392,11 @@ async function load(id, append = false, variant = 0, category = kind) {
         angle: 0,
         factor: 1,
         owner: data.name,
+        slot: p.slot,
+        itemName: p.title,
       })),
     );
-    show('identity', names[model.kind] + ' · ' + model.id);
+    show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
     show('name', model.name);
     $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
     $('variant').value = model.variant;
@@ -344,20 +414,20 @@ async function load(id, append = false, variant = 0, category = kind) {
     }
   }
 }
-$('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind);
+$('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind, profile(model));
 let poseState;
 function setupPose() {
   poseState = { sequence: '', percent: 35 };
-  $('posing').hidden = model.kind !== 'npc' || model.choices[model.variant] !== 'Body';
+  $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
   $('findPoses').hidden = false;
   $('findPoses').textContent = 'Choose a pose';
   $('poseChoice').hidden = $('poseTime').hidden = true;
   $('percent').value = 35;
 }
 $('findPoses').onclick = async () => {
-  block('Reading NPC pose list…');
+  block('Reading pose list…');
   try {
-    const list = await api('poses', { kind: 'npc', id: model.id });
+    const list = await api('poses', { kind: model.kind, id: model.id });
     if (list.length) {
       $('sequence').replaceChildren(
         new Option('Original', ''),
@@ -383,7 +453,9 @@ async function applyPose() {
     percent = Number($('percent').value);
   block('Preparing static pose…');
   try {
-    const posed = sequence ? await api('pose', { kind: 'npc', id: model.id, sequence, percent }) : model;
+    const posed = sequence
+      ? await api('pose', { kind: model.kind, id: model.id, sequence, percent })
+      : model;
     const body = parts.filter((p) => p.primary != null);
     if (
       body.some(
@@ -465,8 +537,8 @@ function drawParts() {
       };
       edit.append(restore);
     }
-    const label = el('span', '', 'Model ' + p.id);
-    label.title = p.owner;
+    const label = el('span', '', (p.slot || 'Model') + ' ' + p.id);
+    label.title = p.itemName || p.owner;
     row.append(
       check,
       label,
@@ -491,6 +563,7 @@ function drawParts() {
   }
 }
 
+$('shade').onchange = () => view.shade($('shade').checked);
 function processMesh(reset = false) {
   worker?.terminate();
   ready = false;
@@ -498,7 +571,29 @@ function processMesh(reset = false) {
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
   const precise = $('surface').value === 'precise';
+  const direct = $('surface').value === 'direct';
+  const voxel = preset === 'solid' && !direct;
+  $('wall').closest('label').hidden = !direct;
+  $('resolution').closest('label').hidden = direct;
+  $('thickness').closest('label').hidden = direct;
+  $('smoothRow').hidden = $('shadeRow').hidden = voxel;
   $('accentRow').hidden = !precise;
+  const levels = voxel ? 0 : Number($('levels').value);
+  if (preset === 'solid')
+    show(
+      'description',
+      direct
+        ? 'Seal holes and join overlapping parts. Only open sheets receive added thickness.'
+        : 'Rebuild on a grid. Small gaps can close and sharp details may soften.',
+    );
+  else if (preset === 'raw')
+    show(
+      'description',
+      levels
+        ? 'Subdivide the source mesh without sealing holes.'
+        : 'Keep the original triangles at the selected scale.',
+    );
+  else show('description', 'Weld coincident vertices and remove duplicate and zero-area triangles.');
   const baseOn = preset === 'solid' && $('base').value !== 'off';
   const reveal = baseOn && $('baseSettings').hidden;
   $('baseSettings').hidden = !baseOn;
@@ -523,11 +618,13 @@ function processMesh(reset = false) {
   const pitch = length / resolution;
   show(
     'pitch',
-    pitch.toFixed(2) +
-      ' mm per voxel · ' +
-      (precise
-        ? '~' + (pitch * (1.52 + radius)).toFixed(2) + ' mm shell on thin sheets'
-        : radius + ' extra layers'),
+    direct
+      ? 'Check thin tips and disconnected parts in your slicer.'
+      : pitch.toFixed(2) +
+          ' mm per voxel · ' +
+          (precise
+            ? '~' + (pitch * (1.52 + radius)).toFixed(2) + ' mm shell on thin sheets'
+            : radius + ' extra layers'),
   );
   if (!parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))) {
     $('view').hidden = true;
@@ -575,10 +672,16 @@ function processMesh(reset = false) {
       );
     drawPaint();
     ready = true;
-    show('mode', presets[preset]);
+    show('mode', presets[preset] + (r.crossing ? ' · Check intersections' : ''));
+    $('mode').classList.toggle('caution', !!r.crossing);
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
-    const warn = r.open || r.bad || r.shells > 1;
+    const warn = r.open || r.bad || r.shells > 1 || r.crossing;
+    if (direct && preset === 'solid' && r.crossing)
+      show(
+        'pitch',
+        'Intersecting faces detected. Check the sliced layers. Try Voxel · fine if parts disappear.',
+      );
     $('check').hidden = false;
     $('check').classList.toggle('warn', !!warn);
     show(
@@ -587,7 +690,9 @@ function processMesh(reset = false) {
         ? 'Check mesh before slicing'
         : r.shells > 1
           ? 'Disconnected shells'
-          : 'Edge checks passed',
+          : r.crossing
+            ? 'Check intersecting faces'
+            : 'Edge checks passed',
     );
     show(
       'detail',
@@ -595,7 +700,8 @@ function processMesh(reset = false) {
         r.open + ' open edges',
         r.bad + ' edge conflicts',
         r.shells + ' shell' + (r.shells === 1 ? '' : 's'),
-        r.removed ? fmt(r.removed) + ' faces removed' : '',
+        r.crossing ? 'intersections detected' : r.crossing === null ? 'intersection check incomplete' : '',
+        r.removed ? fmt(r.removed) + (r.removed === 1 ? ' face removed' : ' faces removed') : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -610,6 +716,9 @@ function processMesh(reset = false) {
     resolution,
     radius,
     precise,
+    direct,
+    wall: number('wall'),
+    levels,
     base,
     protect: $('protect').checked,
     limit: limit(),
@@ -619,6 +728,8 @@ function processMesh(reset = false) {
 for (const id of [
   'length',
   'resolution',
+  'wall',
+  'levels',
   'thickness',
   'protect',
   'surface',
@@ -628,23 +739,14 @@ for (const id of [
   'baseColor',
   'base',
 ])
-  $(id).onchange = () => processMesh(true);
+  $(id).onchange = () => processMesh(id === 'length');
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
   preset = e.target.value;
   select('presets', e.target);
   $('advanced').hidden = preset !== 'solid';
   if (preset === 'solid') $('advanced').scrollIntoView({ block: 'nearest' });
-  show(
-    'description',
-    {
-      raw: 'Keep the original triangles at the selected scale.',
-      clean: 'Weld coincident vertices and remove duplicate and zero-area triangles.',
-      solid:
-        'Fill enclosed cavities and thicken thin surfaces. Nearby parts may fuse and fine details may soften.',
-    }[preset],
-  );
-  processMesh(true);
+  processMesh();
 };
 $('formats').onclick = (e) => {
   if (!e.target.value) return;
@@ -662,6 +764,7 @@ function download(bytes) {
       model.id,
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
+      ...(!$('smoothRow').hidden && Number($('levels').value) ? ['smooth' + $('levels').value] : []),
       ...(preset === 'solid' && $('base').value !== 'off' ? [$('base').value] : []),
       format === 'stl'
         ? 'mono'
@@ -704,7 +807,8 @@ document.addEventListener('keydown', (e) => {
     e.ctrlKey ||
     e.altKey ||
     e.metaKey ||
-    ['INPUT', 'SELECT'].includes(e.target.tagName) ||
+    ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) ||
+    $('avatarDialog').open ||
     $('about').open
   )
     return;
@@ -738,7 +842,7 @@ function switchSource() {
   show('name', 'Select a model');
   show('identity', 'Selection');
   search();
-  load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc');
+  load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
 }
 async function boot() {
   block('Reading cache snapshots…');

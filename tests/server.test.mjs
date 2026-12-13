@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from '../dist/server.cjs';
-import { inspect, arrange } from '../ui/geometry.js';
+import { repair } from '../ui/repair.js';
+import { inspect, arrange, withoutMarkers, bounds } from '../ui/geometry.js';
 
 test('local app serves UI, rejects off-origin requests and unknown files', async (t) => {
   const { server, url } = await start();
@@ -57,7 +58,37 @@ test(
         ),
       );
       assert.ok(m.faces.length > 0);
-      if (id === 50 && source === '2798') assert.equal(m.faces.length / 3, 9087);
+      if (id === 50 && source === '2798') {
+        assert.equal(m.faces.length / 3, 9087);
+        const parts = model.parts.map((p) =>
+          withoutMarkers({
+            ...p,
+            visible: true,
+            offset: [0, 0, 0],
+            factor: 1,
+            angle: 0,
+            xyz: new Float32Array(p.xyz),
+            colors: new Uint32Array(p.colors),
+            samples: new Uint32Array(p.samples),
+          }),
+        );
+        const sourceMesh = inspect(
+          arrange(parts, 120),
+          true,
+          parts.flatMap((p) => [...p.colors]),
+        );
+        const fixed = await repair(sourceMesh, 120, 0.8);
+        assert.equal(fixed.open + fixed.bad, 0);
+        assert.equal(fixed.shells, 1);
+        assert.deepEqual(bounds(fixed.verts).size, bounds(sourceMesh.verts).size);
+        const src = new Set();
+        for (let i = 0; i < sourceMesh.verts.length; i += 3)
+          src.add(sourceMesh.verts.slice(i, i + 3).join(','));
+        const count = src.size;
+        for (let i = 0; i < fixed.verts.length; i += 3) src.delete(fixed.verts.slice(i, i + 3).join(','));
+        assert.ok(src.size < count * 0.1, 'preserve at least 90% of original vertices');
+        assert.ok(new Set(fixed.colors).size > 2300);
+      }
     }
     if (source === '2798') {
       for (const [id, sequence, rig] of [
@@ -98,5 +129,38 @@ test(
       assert.ok(red.colors[0] >>> 16 > (red.colors[0] & 255));
       assert.ok(blue.colors[0] >>> 16 < (blue.colors[0] & 255));
     }
+  },
+);
+
+test(
+  'current player slots, body, head and pose using a caller-supplied appearance',
+  { skip: !process.env.RS3_APPEARANCE || !process.env.RS3_LIVE },
+  async (t) => {
+    const { server, url } = await start();
+    t.after(() => server.close());
+    await fetch(url + '/api/sources');
+    async function get(endpoint, params = {}) {
+      const res = await fetch(
+        url +
+          '/api/' +
+          endpoint +
+          '?' +
+          new URLSearchParams({ source: process.env.RS3_LIVE, kind: 'player', id: 'avatar', ...params }),
+      );
+      const data = await res.json();
+      assert.ok(res.ok, data.error);
+      return data;
+    }
+    const appearance = process.env.RS3_APPEARANCE;
+    const body = await get('model', { appearance });
+    assert.ok(body.parts.length > 1);
+    assert.ok(body.parts.every((p) => p.slot && p.colors.length === p.xyz.length / 9));
+    const poses = await get('poses');
+    const pose = await get('pose', { sequence: poses[0].id, percent: 35 });
+    assert.deepEqual(
+      pose.parts.map((p) => p.id),
+      body.parts.map((p) => p.id),
+    );
+    assert.ok((await get('model', { appearance, variant: 1 })).parts.length);
   },
 );

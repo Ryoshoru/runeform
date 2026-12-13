@@ -30,15 +30,34 @@ For a locally hosted session with desktop cache access, run `npm run web` and op
 1. Open **NPCs → King Black Dragon**, or type **50** and press Enter. This is the default selection. Initial loading can take a little while as the indexes are downloaded and decoded.
 2. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
 3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
-4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **120 mm**, **FDM solid**, **Fine**, **Light**. Compare the horns and wings against **Original**. To retain detail, try **High** with no extra thickening.
+4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **120 mm → FDM solid → Preserve detail**, **0.8 mm** sheets and **Mesh smoothing → Off**. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
 5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
+
+## Import a player
+
+Choose **Player** above the search box. You only need the public RuneScape appearance. Never paste passwords or login codes.
+
+- **GitHub Pages** — Enter the RS3 display name, choose **Open appearance.dat** and copy the full line from RuneScape into **Appearance code**. If the browser downloads a file instead, choose that file. Click **Load player**. The official appearance endpoint restricts cross-origin browser reads, so this version uses a manual import and no third-party proxy.
+- **Desktop and local server** — Enter the name and click **Load player** for a direct lookup. Pasting a code or selecting a file also works. A supplied code takes precedence over the name.
+- Select **Body** or **Head** where available. Hover over the slot labels for item names. Hide or transform individual parts, choose a body pose, then use the same print and colour settings as an NPC. Loading a new player replaces the assembly and paint layers.
+- The appearance reflects public portrait data. It can be out of date, unavailable or incomplete. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
+
+## Smoothing
+
+- **Smooth shading** uses angle-weighted normals to soften lighting in the viewport and GLB. The STL and 3MF triangles stay unchanged. Sharp edges above 55° keep separate normals.
+- **Mesh smoothing** changes the physical surface in every export. Light subdivides each triangle into four, Fine into sixteen, before FDM repair. Curved edges follow the adjacent normals. Boundaries and sharp creases keep straight midpoints. The new faces inherit the original colours. Recheck clearance and print dimensions afterwards.
+- Start with **Light** on curved faces and limbs. Leave it off for hard-edged props. Both controls are optional and default to off. Voxel modes have their own surface reconstruction and smoothing. Finish geometry edits before painting.
+
+## Detail check · King Black Dragon
+
+On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. Preserve detail produced 12,222 faces, one shell, no open edges and unchanged bounding dimensions. The mesh still has intersecting faces. Bambu Studio 2.9.2.65 sliced the STL with a warning about floating regions and imported the oval-base 3MF with nine colours. Check supports, thin features and the sliced layers. No physical print was tested.
 
 ## Example · posed King Black Dragon
 
 This setup was tested on OpenRS2 snapshot **2798** with all four body parts visible and transparent faces hidden.
 
 1. Open **NPC 50 → Body → Choose a pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
-2. Set **120 mm → FDM solid → Fine detail → High · 212 → None**. Keep **Protect vivid accents** checked for the red eyes. Scroll down in Print setup if necessary.
+2. Set **120 mm → FDM solid → Voxel · fine → High · 212 → None**. Keep **Protect vivid accents** checked for the red eyes. Scroll down in Print setup if necessary.
 3. Choose a **Round** display base with a 5 mm rim, 3 mm height and 1 mm embed. Check the combined dimensions and the number of shells.
 4. Choose **Filaments → 9 · H3C**. Review the swatches and paint any local corrections. Export 3MF and inspect the colour count before accepting any simplification.
 
@@ -46,8 +65,8 @@ The resulting 3MF measured 83.6 × 120.0 × 95.0 mm with a 68.8 mm diameter base
 
 ## Poses and display bases
 
-- **Choose a pose** reads the primary NPC body's movement and idle sequences on demand. **Position** samples a single instant on release. The pose applies to all of the original NPC's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
-- Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, equipment, scenery and additional NPCs stay in their imported pose.
+- **Choose a pose** reads the primary NPC or player body's movement and idle sequences on demand. **Position** samples a single instant on release. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
+- Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.
 - **Display base** is available in FDM solid. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
 - A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
 
@@ -79,7 +98,7 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 - Set the geometry and dimensions first. **Merge patches below** lets a small colour patch take the colour of a larger neighbour along the longest shared boundary. The threshold is surface area in mm². Start at 0.25 mm², or turn it off to retain tiny accents. Isolated parts stay separate. This filter applies only in Filaments mode.
 - Expand a model ID to set a solid **Part colour** before palette reduction. **Restore** removes the override. Swatch edits apply to matching source swatches. Opening another model or changing the palette limit clears those edits. Geometry changes can recalculate the palette.
 - **Hide transparent faces** skips triangles with zero alpha on all three vertices. Some are brightly coloured markers that can consume a filament slot. Uncheck it to keep every decoded face with **Original**.
-- RSMV supplies the vertex tints, material definitions and diffuse textures. Runeform applies entity-specific recolours, samples four points per triangle and averages in linear light. FDM reconstruction carries those samples onto the new surface. Light, effects, transparency within textures and detail smaller than those samples will differ from the game. A warning indicates missing material data. Try another snapshot if the local cache is incomplete.
+- RSMV supplies the vertex tints, material definitions and diffuse textures. Runeform applies entity-specific recolours, samples four points per triangle and averages in linear light. Preserve detail carries original face colours through the boolean operations. Voxel reconstruction uses the four samples to paint its new surface. Light, effects, transparency within textures and detail smaller than those samples will differ from the game. A warning indicates missing material data. Try another snapshot if the local cache is incomplete.
 - For a quick check, try **Items → Red partyhat** and **Blue partyhat**. Both use model 2635 in snapshot 2798. Their definitions change its colour.
 - Full colour can trigger aggressive simplification in Bambu Studio. Review both previews and adjust the target colour count before clicking **Next**.
 
@@ -97,15 +116,18 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 | --- | --- |
 | Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
 | Clean | Remove duplicate faces and degenerate triangles. This can remove intentional two-sided faces. |
-| FDM solid | Rebuild on a voxel grid, fill enclosed voids, extract an oriented surface with marching tetrahedra, smooth and refit the requested length, then optionally fuse a base. |
+| FDM solid · Preserve detail | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Keep the faceted surface and matched face colours. |
+| FDM solid · Voxel | Rebuild on a voxel grid, fill enclosed voids, extract an oriented surface with marching tetrahedra, smooth and refit the requested length, then optionally fuse a base. |
 
-**Fine detail** uses distances to the closest triangles to interpolate the surface between grid points. **None** still gives open sheets some thickness, approximately 1.52 times the grid pitch before smoothing. Each additional thickening level adds roughly one pitch of total thickness. This is an estimate for isolated sheets. It does not measure minimum wall thickness. **Protect vivid accents** allows saturated colours from within one additional voxel to reach the surface. Disable this option if markings spread too far. **Classic** retains the original occupancy grid and whole-voxel dilation.
+**Preserve detail** estimates whether each open patch is a sheet by comparing the area needed to close its boundary with the existing surface area. Sheet thickness sets the total target thickness before final scaling. It does not impose a minimum thickness on existing solid parts. Small holes are capped and enclosed inward-facing shells removed. Disconnected accessories can remain separate. This method can leave self-intersections, especially where the original model folds into itself. The crossing check flags some intersections and can miss coplanar overlaps or very small features. Try **Voxel · fine** if layers are missing in the slicer.
+
+**Voxel · fine** uses distances to the closest triangles to interpolate the surface between grid points. **None** still gives open sheets some thickness, approximately 1.52 times the grid pitch before smoothing. Each additional thickening level adds roughly one pitch of total thickness. This is an estimate for isolated sheets. It does not measure minimum wall thickness. **Protect vivid accents** allows saturated colours from within one additional voxel to reach the surface. Disable this option if markings spread too far. **Voxel · classic** retains the original occupancy grid and whole-voxel dilation.
 
 Voxel detail controls samples across the longest dimension. Ultra (300) is intended for slender shapes with small features. Grid volume is capped at 24 million cells. The grid pitch is approximate after smoothing and rescaling. Thickening affects all surfaces and can close gaps, soften edges and fuse nearby parts. Enclosed cavities are intentionally filled. Large jobs are limited to one million reconstructed faces. Try a coarser setting if that limit is reached.
 
 The checks count edges with one incident face, edges with excess faces or conflicting winding, and vertex-connected shells. They do not prove printability or detect all self-intersections. The app preserves disconnected parts so you can decide which ones to remove.
 
-STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. Automatic supports and nozzle-specific wall checks are not included.
+STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and live in-game effects are outside this version. Some configurations reference no standalone model. Automatic supports and nozzle-specific wall checks are not included.
 
 ## GitHub Pages
 
@@ -118,6 +140,8 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `src/api.js` and `src/archive.js` share lookup and decoding between the desktop server and the Pages worker. `browser/cache.js` handles IndexedDB. `src/cache.js` provides disk caching and local NXT SQLite access. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
+- `src/player.js` decodes public avatar data using RSMV definitions and colour mappings from [Skillbert’s avatar implementation](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/3d/scene/avatar.ts). To test a real avatar, supply `RS3_APPEARANCE` together with `RS3_LIVE`. No personal appearance data is bundled.
+- `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
 - `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/distance.js` calculates distances and `ui/base.js` uses Manifold WebAssembly for the base union.
 - `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, reconstruction and STL/3MF encoding away from the viewport.

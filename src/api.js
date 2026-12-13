@@ -1,7 +1,8 @@
+import { player } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
 
-export function createApi(open, snapshots, local = null) {
+export function createApi(open, snapshots, local = null, lookup = null) {
   let active, loading, list;
   async function request(endpoint, params = {}) {
     if (endpoint === 'sources') {
@@ -19,33 +20,48 @@ export function createApi(open, snapshots, local = null) {
       q = (p.get('q') || '').trim(),
       key = p.get('source');
     const snapshot = key === 'local' ? local : list?.find((s) => String(s.id) === key);
-    if (!snapshot || !types.includes(kind) || q.length > 100)
+    if (!snapshot || (!types.includes(kind) && kind !== 'player') || q.length > 100)
       throw Error('Select a cache and a valid category.');
     if (active?.snapshot.id !== snapshot.id) {
       active?.close?.();
       active = open(snapshot);
     }
     const source = active;
-    if (endpoint === 'search') {
+    if (kind === 'player' && endpoint === 'model') {
+      const name = (p.get('name') || '').trim();
+      const v = p.get('variant') || '0';
+      if (!/^[a-zA-Z0-9 _-]{0,12}$/.test(name) || !/^[01]$/.test(v))
+        throw Error('Check the display name and variant.');
+      let code = p.get('appearance')?.trim();
+      if (!code && name && lookup) code = await lookup(name);
+      if (!code) throw Error('Paste a player appearance or choose an appearance.dat file.');
+      const result = await player(source, code, Number(v), name);
+      source.avatar = { models: result.parts.map((p) => p.id), animation_group: 2699 };
+      source.lastRig = null;
+      return { ...result, appearance: code };
+    }
+    if (endpoint === 'search' && kind !== 'player') {
       if (/^\d{1,7}$/.test(q)) return [{ id: +q, name: kind.toUpperCase() + ' #' + q }];
       return search(q ? await source.catalog(kind) : null, kind, q);
     }
     const v = p.get('variant') || '0';
-    if (!/^\d{1,7}$/.test(id) || !/^\d{1,3}$/.test(v)) throw Error('Invalid ID or variant.');
+    const avatar = kind === 'player' && id === 'avatar' && source.avatar;
+    if ((!avatar && !/^\d{1,7}$/.test(id)) || !/^\d{1,3}$/.test(v)) throw Error('Invalid ID or variant.');
     if (endpoint === 'poses' || endpoint === 'pose') {
-      if (kind !== 'npc') throw Error('Pose selection is available for NPC bodies.');
-      if (endpoint === 'poses') return await listPoses(source, +id);
+      if (kind !== 'npc' && !avatar) throw Error('Pose selection is available for NPC bodies.');
+      if (endpoint === 'poses') return await listPoses(source, avatar || +id);
       const seq = p.get('sequence'),
         percent = p.get('percent');
       if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}$/.test(percent) || Number(percent) > 100)
         throw Error('Invalid pose selection.');
       try {
-        return await pose(source, +id, +seq, +percent);
+        return await pose(source, avatar || +id, +seq, +percent);
       } catch (e) {
         console.warn(e.message);
         throw Error('Could not apply this pose. Try another sequence or cache snapshot.');
       }
     }
+    if (kind === 'player') throw Error('Load a player first.');
     return await resolve(source, kind, +id, +v);
   }
   return { request, close: () => active?.close?.() };

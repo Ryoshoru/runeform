@@ -1,6 +1,9 @@
 import Module from 'manifold-3d';
 import { bounds, inspect } from './geometry.js';
 let wasm;
+export function getKernel() {
+  return (wasm ??= library());
+}
 async function library() {
   const m = await Module();
   m.setup();
@@ -31,7 +34,8 @@ export function footprint(verts, shape, margin, embed) {
 }
 
 export async function addBase(mesh, { shape, margin, height, embed, color }) {
-  if (mesh.open || mesh.bad) throw Error('Base requires a closed surface. Try another resolution.');
+  if (mesh.open || mesh.bad)
+    throw Error('Base requires a closed surface. Try a voxel surface or adjust its resolution.');
   if (
     !['round', 'oval', 'rectangle'].includes(shape) ||
     !(margin >= 1 && margin <= 100 && height >= 1 && height <= 30 && embed > 0 && embed < height)
@@ -39,7 +43,7 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     throw Error('Check base dimensions. Embed must be less than base height.');
   if (embed >= bounds(mesh.verts).size[2]) throw Error('The base covers the model. Reduce embed depth.');
   const { x, y, a, b } = footprint(mesh.verts, shape, margin, embed);
-  const { Manifold, Mesh } = await (wasm ??= library());
+  const { Manifold, Mesh } = await getKernel();
   const objects = [];
   function keep(obj) {
     objects.push(obj);

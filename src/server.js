@@ -21,6 +21,16 @@ const mime = {
 };
 const local =
   process.env.RS3_CACHE || join(process.env.ProgramData || 'C:/ProgramData', 'Jagex', 'RuneScape');
+async function lookup(name) {
+  const res = await fetch(
+    'https://secure.runescape.com/m=avatar-rs/' + encodeURIComponent(name) + '/appearance.dat',
+    { signal: AbortSignal.timeout(20000), redirect: 'error' },
+  );
+  if (!res.ok) throw Error('Player appearance unavailable. Check the name or paste a code.');
+  const text = (await res.text()).trim();
+  if (text.includes('<') || text.length > 2048) throw Error('No public appearance for this name.');
+  return text;
+}
 export async function start(port = 0) {
   const api = createApi(
     (s) => new Source(s),
@@ -28,6 +38,7 @@ export async function start(port = 0) {
     existsSync(join(local, 'js5-47.jcache'))
       ? { id: 'local', dir: local, build: Number(process.env.RS3_BUILD) || 952 }
       : null,
+    lookup,
   );
   const server = createServer(async (req, res) => {
     const host = '127.0.0.1:' + server.address().port;

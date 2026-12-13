@@ -36,7 +36,10 @@
     </header>
     <main>
       <aside id="left">
-        <h2>Model browser</h2>
+        <div class="row" id="browseTitle">
+          <h2>Model browser</h2>
+          <button id="player"><i data-lucide="user"></i> Player</button>
+        </div>
         <label class="search"
           ><i data-lucide="search"></i
           ><input
@@ -189,6 +192,22 @@
                 ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
               ></label
             >
+            <label
+              class="row"
+              id="smoothRow"
+              title="Subdivide curved surfaces in the exported mesh while preserving creases."
+            >
+              Mesh smoothing<select id="levels">
+                <option value="0">Off</option>
+                <option value="1">Light · 4× faces</option>
+                <option value="2">Fine · 16× faces</option>
+              </select>
+            </label>
+            <label
+              id="shadeRow"
+              title="Smooth lighting for preview and GLB only. No change to printed geometry."
+              ><input type="checkbox" id="shade" />Smooth shading · preview &amp; GLB</label
+            >
             <div class="caption">Processing</div>
             <div class="segment" id="presets">
               <button value="raw" class="on">Original</button><button value="clean">Clean</button
@@ -198,22 +217,28 @@
             <div hidden id="advanced">
               <label class="row"
                 >Surface<select id="surface">
-                  <option value="precise">Fine detail</option>
-                  <option value="classic">Classic</option>
+                  <option value="direct">Preserve detail</option>
+                  <option value="precise">Voxel · fine</option>
+                  <option value="classic">Voxel · classic</option>
                 </select></label
+              >
+              <label class="row"
+                >Sheet thickness<span class="field"
+                  ><input type="number" id="wall" min="0.1" max="5" step="0.1" value="0.8" />mm</span
+                ></label
               >
               <label class="row"
                 >Voxel detail<select id="resolution">
                   <option value="96">Draft · 96</option>
-                  <option value="152" selected>Fine · 152</option>
-                  <option value="212">High · 212</option>
+                  <option value="152">Fine · 152</option>
+                  <option value="212" selected>High · 212</option>
                   <option value="300">Ultra · 300</option>
                 </select></label
               >
               <label class="row"
                 >Thickening<select id="thickness">
                   <option value="0">None</option>
-                  <option value="1" selected>Light</option>
+                  <option value="1">Light</option>
                   <option value="2">Medium</option>
                   <option value="3">Heavy</option>
                 </select></label
@@ -222,7 +247,7 @@
               <label
                 id="accentRow"
                 title="Expand highly saturated accents by up to one voxel. Turn off if colour spreads too far."
-                ><input id="protect" type="checkbox" checked />Protect vivid accents</label
+                ><input id="protect" type="checkbox" />Protect vivid accents</label
               >
               <label class="row"
                 >Display base<select id="base">
@@ -275,11 +300,44 @@
       <div class="spacer"></div>
       <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom</span>
     </footer>
+    <dialog id="avatarDialog" aria-labelledby="avatarTitle">
+      <form method="dialog">
+        <button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2 id="avatarTitle">Import player</h2>
+      <p id="playerIntro">
+        Enter an RS3 display name to look up its public appearance on RuneScape. No sign-in is needed.
+      </p>
+      <form id="avatarForm">
+        <label
+          >Display name<input
+            id="playerName"
+            maxlength="12"
+            placeholder="RuneScape name"
+            autocomplete="off"
+        /></label>
+        <a id="openProfile" hidden target="_blank" rel="noopener noreferrer">Open appearance.dat ↗</a>
+        <p id="pasteHint">Or import a saved appearance file or code.</p>
+        <label
+          >Appearance code<textarea
+            id="appearance"
+            rows="3"
+            maxlength="2048"
+            placeholder="Paste the full line of text"
+            spellcheck="false"
+          ></textarea>
+        </label>
+        <input type="file" id="avatarFile" aria-label="Choose appearance file" accept=".dat,.txt" />
+        <p id="avatarError" role="alert" hidden></p>
+        <button type="submit" id="importPlayer">Load player</button>
+      </form>
+      <p>Loading replaces your current assembly. Save any edits first.</p>
+    </dialog>
     <dialog id="about">
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.4</h2>
+      <h2>Runeform 0.5</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -290,8 +348,8 @@
       </p>
       <p>
         Exports contain static geometry. Original preserves triangles. Clean removes duplicate and
-        degenerate faces. FDM solid rebuilds the surface, fills enclosed spaces and can fuse or soften
-        details. Inspect detached shells, thin areas and supports in your slicer.
+        degenerate faces. FDM solid can join overlapping parts and close holes. Inspect detached shells,
+        thin areas and supports in your slicer.
       </p>
       <p>
         Full colour samples the surface per face. Filaments groups similar colours by area. Click a swatch
@@ -318,6 +376,15 @@
         <p id="cacheStatus" role="status"></p>
         <p><a href="./notices.txt" target="_blank" rel="noopener">Third-party notices</a></p>
       </section>
+      <p>
+        Mesh smoothing subdivides curved surfaces in the actual export. Smooth shading changes lighting in
+        the preview and GLB only. Preserve detail closes gaps and thickens open sheets. If the slicer shows
+        missing walls or intersections, try Voxel · fine.
+      </p>
+      <p>
+        Player imports use public RuneScape appearances. Equipment appears in the assembly by slot. A saved
+        appearance may differ from the current outfit.
+      </p>
       <p>Powered by Skillbert’s RSMV and OpenRS2. For personal projects only. No affiliation with Jagex.</p>
       <p>
         Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan

@@ -65,5 +65,13 @@ test('bundled worker filters snapshots and searches without local storage or a s
   assert.deepEqual(await request('search', { ...args, q: '5917' }), [{ id: 5917, name: 'NPC #5917' }]);
   assert.match(await request('search', { ...args, source: 'local' }), /Select a cache/);
   assert.match(await request('pose', { ...args, id: 50, sequence: 17778, percent: 101 }), /Invalid pose/);
+  const avatar = { kind: 'player', id: 'avatar', source: '2798' };
+  assert.match(await request('model', { ...avatar, name: 'Demo' }), /Paste a player appearance/);
+  assert.match(await request('model', { ...avatar, appearance: '<html>missing</html>' }), /plain text/);
+  assert.match(await request('model', { ...avatar, appearance: 'AAFSjg' }), /complete player/);
+  assert.match(
+    await request('model', { ...avatar, appearance: Buffer.alloc(64, 255).toString('base64') }),
+    /Invalid appearance/,
+  );
   assert.equal(fetch.mock.callCount(), 1);
 });

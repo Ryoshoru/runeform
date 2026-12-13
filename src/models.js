@@ -85,8 +85,13 @@ export async function resolve(source, kind, id, variant = 0) {
       : kind === 'loc'
         ? [def.scaleX, def.scaleY, def.scaleZ]
         : [def.scale_0, def.scale_1, def.scale_2];
+  const parts = await decodeParts(source, choices[variant].ids, def, scale);
+  if (!parts.length) throw Error('No visible triangles in this model.');
+  return { kind, id, name: def.name || 'Model ' + id, variant, choices: choices.map((o) => o.name), parts };
+}
+export async function decodeParts(source, ids, def, scale) {
   const parts = [];
-  for (const modelId of choices[variant].ids) {
+  for (const modelId of ids) {
     const data = await source.mesh(modelId);
     const xyz = [];
     // Use only referenced vertices of the highest-detail index buffer. Several
@@ -108,6 +113,5 @@ export async function resolve(source, kind, id, variant = 0) {
     if (!xyz.every(Number.isFinite)) throw Error('Invalid vertices in model ' + modelId);
     if (xyz.length) parts.push({ id: modelId, xyz, ...(await source.surface?.(data.meshes, def)) });
   }
-  if (!parts.length) throw Error('No visible triangles in this model.');
-  return { kind, id, name: def.name || 'Model ' + id, variant, choices: choices.map((o) => o.name), parts };
+  return parts;
 }

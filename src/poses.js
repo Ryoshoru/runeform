@@ -4,7 +4,7 @@ import { mountBakedSkeleton, parseAnimationSequence4 } from 'alt1cache/src/3d/an
 import { mountSkeletalSkeleton, parseSkeletalAnimation } from 'alt1cache/src/3d/anims/animationskeletal';
 
 export async function listPoses(source, npc) {
-  const def = await source.definition('npc', npc);
+  const def = typeof npc === 'object' ? npc : await source.definition('npc', npc);
   if (!def.animation_group || !def.models?.length) return [];
   const group = await source.getObject('animgroupconfigs', def.animation_group);
   const choices = [];
@@ -34,8 +34,8 @@ export async function listPoses(source, npc) {
 // on all meshes in the body, even if some parts are hidden for printing.
 async function rig(source, npc, seqId) {
   if (!(await listPoses(source, npc)).some((p) => p.id === seqId))
-    throw Error('Unknown pose for this NPC.');
-  const def = await source.definition('npc', npc);
+    throw Error('Unknown pose for this body.');
+  const def = typeof npc === 'object' ? npc : await source.definition('npc', npc);
   const seq = await source.getObject('sequences', seqId);
   const modern = seq.skeletal_animation != null;
   const ids = def.models.filter((x) => x >= 0);
@@ -108,7 +108,7 @@ async function rig(source, npc, seqId) {
   };
 }
 export async function pose(source, npc, seqId, percent) {
-  const key = npc + '/' + seqId;
+  const key = (typeof npc === 'object' ? npc.models.join(',') : npc) + '/' + seqId;
   if (source.lastRig?.key !== key) source.lastRig = { key, build: rig(source, npc, seqId) };
   const current = source.lastRig;
   try {

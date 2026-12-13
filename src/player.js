@@ -1,0 +1,164 @@
+import { cacheConfigPages, cacheMajors } from 'alt1cache/src/constants';
+import { parse } from 'alt1cache/src/parser/jsondecoders';
+import { HSL2packHSL, RGB2HSL } from 'alt1cache/src/utils';
+import { decodeParts } from './models.js';
+
+// Slot definitions and colour mappings follow Skillbert's RSMV, src/3d/scene/avatar.ts.
+// Current appearance.dat encodes the sixteen slots as unsigned little-endian varints.
+const slots = [
+  'Helm',
+  'Cape',
+  'Neck',
+  'Main hand',
+  'Body',
+  'Off hand',
+  'Arms',
+  'Legs',
+  'Face',
+  'Hands',
+  'Feet',
+  'Beard',
+  'Ring',
+  'Ammo',
+  'Aura',
+  'Extra',
+];
+
+export function decodeAppearance(text) {
+  text = text.trim();
+  if (text.length > 2048 || !/^[A-Za-z0-9*+/-]+={0,2}$/.test(text))
+    throw Error('Paste the plain text from appearance.dat.');
+  const bytes = Buffer.from(text.replaceAll('*', '+').replaceAll('-', '/'), 'base64');
+  if (
+    bytes.toString('base64').replace(/=+$/, '') !==
+    text.replaceAll('*', '+').replaceAll('-', '/').replace(/=+$/, '')
+  )
+    throw Error('Incomplete appearance code.');
+  if (bytes.length < 41)
+    throw Error('No complete player appearance. Try updating the player portrait or another name.');
+  const ids = [];
+  let at = 1;
+  for (let i = 0; i < 16; i++) {
+    let id = 0;
+    for (let shift = 0; ; shift += 7) {
+      if (shift > 14 || at >= bytes.length - 24) throw Error('Invalid appearance slots.');
+      const b = bytes[at++];
+      id |= (b & 127) << shift;
+      if (!(b & 128)) break;
+    }
+    if (id !== 0 && (id < 256 || id > 0x1ffff)) throw Error('Unsupported player appearance version.');
+    ids.push(id);
+  }
+  return { female: !!(bytes[0] & 1), ids, overrides: bytes.subarray(at) };
+}
+
+async function palette(source, colors, order) {
+  const read = async (id) => (await source.getObject('enums', id)).intArrayValue2.values;
+  const values = new Map(await read(colors));
+  return new Map(
+    (await read(order)).map(([key, index]) => {
+      const col = values.get(key);
+      return [index, HSL2packHSL(...RGB2HSL((col >> 16) & 255, (col >> 8) & 255, col & 255))];
+    }),
+  );
+}
+async function loadKits(source) {
+  const files = await source.getArchiveById(cacheMajors.config, cacheConfigPages.identityKit);
+  const kits = new Map(files.map((f) => [256 + f.fileid, parse.identitykit.read(f.buffer, source)]));
+  const [hair, skin, body, feet] = await Promise.all(
+    [
+      [2343, 2345],
+      [746, 748],
+      [2347, 3282],
+      [753, 3297],
+    ].map((args) => palette(source, ...args)),
+  );
+  return { kits, hair, skin, body, feet };
+}
+
+export async function player(source, text, variant, name) {
+  const { female, ids, overrides } = decodeAppearance(text);
+  source.avatarKits ??= loadKits(source).catch((err) => {
+    source.avatarKits = null;
+    throw err;
+  });
+  const { kits, hair, skin, body, feet } = await source.avatarKits;
+  const equipped = [];
+  for (const [index, id] of ids.entries()) {
+    if (!id) {
+      equipped.push(null);
+      continue;
+    }
+    const kit = id < 16384 ? kits.get(id) : null;
+    if (id < 16384 && !kit) throw Error('Missing player kit. Try a newer cache snapshot.');
+    const item = kit ? null : await source.getObject('items', id - 16384);
+    const models = kit
+      ? (kit.models?.flatMap((m) => [m, m]) ?? [])
+      : [
+          item.maleModels_0?.id,
+          item.femaleModels_0?.id,
+          item.maleModels_1,
+          item.femaleModels_1,
+          item.maleModels_2,
+          item.femaleModels_2,
+        ];
+    while (models.length && !models.at(-1) && !models.at(-2)) models.length -= 2;
+    const heads = kit
+      ? [kit.headmodel, kit.headbasemodel]
+      : female
+        ? [item.femaleHeads_0, item.femaleHeads_1]
+        : [item.maleHeads_0, item.maleHeads_1];
+    equipped.push({
+      models,
+      heads,
+      replaceColors: kit?.recolor ?? item?.color_replacements ?? [],
+      replaceMaterials: item?.material_replacements ?? [],
+      label: slots[item?.equipSlotId] ?? slots[index],
+      title: item?.name,
+    });
+  }
+  let custom;
+  try {
+    custom = parse.avatarOverrides.read(overrides, source, { slots: equipped });
+  } catch {
+    throw Error('Cannot read appearance overrides. Check the code and cache snapshot.');
+  }
+  const common = [];
+  function map(to, ...from) {
+    if (to != null) for (const id of from) common.push([id, to]);
+  }
+  map(hair.get(custom.haircol0), 6798, 55232);
+  map(skin.get(custom.skincol0), 4533, 4540, 4550, 4554);
+  map(body.get(custom.bodycol), 8741, 9104);
+  map(body.get(custom.legscol), 25485, 25238);
+  map(feet.get(custom.bootscol), 4620, 4626);
+  const pieces = [];
+  for (const { slot, cust } of custom.slots) {
+    if (!slot) continue;
+    const colors = slot.replaceColors.map(([a, b], i) => [a, cust?.color?.col2?.[i] ?? b]);
+    const materials = slot.replaceMaterials.map(([a, b], i) => [a, cust?.material?.materials?.[i] ?? b]);
+    const def = {
+      color_replacements: [...colors, ...(cust?.color?.col4 ?? []), ...common],
+      material_replacements: materials,
+    };
+    const worn = (cust?.model ?? slot.models).filter((_, i) => i % 2 === Number(female));
+    for (const id of variant ? slot.heads : worn) {
+      if (Number.isInteger(id) && id > 0 && id !== 65535)
+        pieces.push({ id, def, slot: slot.label, title: slot.title });
+    }
+  }
+  const parts = [];
+  for (const { id, def, slot, title } of pieces) {
+    const decoded = await decodeParts(source, [id], def, []);
+    for (const part of decoded) parts.push({ ...part, slot, title });
+  }
+  if (!parts.length) throw Error('No visible player parts for this variant.');
+  return {
+    kind: 'player',
+    name: name || 'Player',
+    id: 'avatar',
+    variant,
+    choices: ['Body', 'Head'],
+    parts,
+  };
+}
