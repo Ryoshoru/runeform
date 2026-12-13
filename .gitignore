@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+*.jcache*
+*.stl
+*.3mf
+*.glb
+.DS_Store
