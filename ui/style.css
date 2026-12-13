@@ -963,3 +963,121 @@ input[type='color']::-moz-color-swatch {
 #mode.caution {
   color: #f2bd78;
 }
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.toggle input {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.toggle input,
+#section {
+  accent-color: var(--accent);
+  margin: 0;
+}
+#presets button {
+  padding-inline: 3px;
+}
+#fdmSettings,
+#drainSettings,
+#analysis {
+  margin: 12px 0;
+}
+#fdmSettings {
+  margin-bottom: 7px;
+}
+.helper,
+#report {
+  font-size: 11px;
+  line-height: 1.55;
+  margin: 6px 0;
+}
+#changes,
+#cavity,
+#report,
+#cancel {
+  color: var(--accent);
+}
+#analysis {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+#section {
+  flex: 1;
+  min-width: 40px;
+}
+#sectionRow {
+  margin: 12px 0 0;
+}
+#cut {
+  min-width: 52px;
+  text-align: right;
+  font-size: 11px;
+}
+#legend {
+  position: absolute;
+  top: 66px;
+  left: 20px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 40px);
+  pointer-events: none;
+}
+#legend span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+#legend .red {
+  background: #f24752;
+}
+#legend .amber {
+  background: #ffac41;
+}
+#legend .green {
+  background: #47c5ad;
+}
+#legend .grey {
+  background: #858698;
+}
+#report {
+  font-variant-numeric: tabular-nums;
+}
+#cancel {
+  padding: 4px;
+}
+#legend strong {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+#inspectPrint {
+  font-size: 11px;
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+}
+#inspectPrint svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 1250px) {
+  #inspectPrint {
+    font-size: 0;
+    gap: 0;
+  }
+}

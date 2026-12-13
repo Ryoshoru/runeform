@@ -1,6 +1,6 @@
 import { PaintLayer, paintSurface, meshKey } from './strokes.js';
 
-export function painter(view, refresh) {
+export function painter(view, refresh, beforePaint) {
   const $ = (id) => document.getElementById(id);
   const canvas = $('view').querySelector('canvas');
   let surface,
@@ -28,6 +28,7 @@ export function painter(view, refresh) {
   }
   function toggle(on) {
     if (on && ($('brush').disabled || !layer)) return;
+    if (on) beforePaint();
     if (drawing) finish();
     active = on;
     $('cursor').hidden = true;

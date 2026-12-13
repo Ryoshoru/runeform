@@ -210,7 +210,7 @@ export async function repair(mesh, length, thickness) {
   }
 }
 
-function exteriorFaces({ triVerts: f, vertProperties: v }) {
+export function exteriorFaces({ triVerts: f, vertProperties: v }) {
   const roots = Int32Array.from({ length: v.length / 3 }, (_, i) => i);
   function root(i) {
     while (roots[i] !== i) {
@@ -244,7 +244,7 @@ function exteriorFaces({ triVerts: f, vertProperties: v }) {
 // A boolean can leave separate vertex fans touching in a line. STL and
 // coordinate-based welders otherwise join them into a four-face edge.
 // Move only coincident fans towards their own one-ring by at most 5 microns.
-function separateContacts({ vertProperties: v, triVerts: f }, length) {
+export function separateContacts({ vertProperties: v, triVerts: f }, length) {
   const points = new Map(),
     fans = new Map(),
     ranks = new Map();

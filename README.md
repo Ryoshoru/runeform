@@ -49,6 +49,38 @@ The viewport and GLB show flat faces so you can judge the triangles that go to t
 - **Mesh smoothing** changes the physical surface in every export. Light subdivides each triangle into four, Fine into sixteen, before FDM repair. Curved edges follow the adjacent normals. Boundaries and sharp creases keep straight midpoints. The new faces inherit the original colours. Recheck clearance and print dimensions afterwards.
 - Start with **Light** on curved faces and limbs. Leave it off for hard-edged props. Smoothing defaults to off. Finish geometry edits before painting.
 
+## View the original textures
+
+Select **Original → Full colour** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
+
+- A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
+- **3MF** uses sampled face colours. **STL** contains the triangles only. Transparent pixels do not cut physical holes in either print file.
+- Filaments, Clean, FDM solid and SLA resin show the printable triangles. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
+
+## Inspect and improve a print
+
+Choose **FDM solid** or **SLA resin**. Click **Inspect** above the model, or use **Inspect print → Overlay** in the sidebar. Click Inspect again to return to the ordinary view. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
+
+| Control | Effect |
+| --- | --- |
+| Sheet thickness | Sets how much material to add to each open sheet during sealing. The default is 0.5 mm. |
+| Nozzle and wall target | The FDM nozzle selection suggests an editable line width. Set the target to match your actual profile. SLA has a separate target in mm. Changing a target alone only changes analysis unless reinforcement is enabled. |
+| Wall thickness | Hover a face for its thinnest accepted sample. Red is below 70% of target, amber below target, teal at or above target and grey uncertain. The flagged area counts entire triangles. |
+| Intersections | Highlights pairs of crossing faces. Coplanar overlaps and very small intersections can be missed. |
+| Repair local intersections | Attempts small local corrections and keeps changes only when the detected crossing count falls without introducing new detected pairs. Residual crossings are still reported. |
+| Reinforce thin areas | Moves vertices on the two sides of thin regions, capped at 0.5 mm per vertex. Rechecks thickness and intersections. Some details cannot be reinforced within the limit. |
+| Z section | Hides the geometry above the slider height to inspect the interior. Set to 100% to show everything. |
+
+Both geometry edits are optional. Switch them off to recalculate from the original parts. They run before base fusion and hollowing, so run Inspect on the final result. Geometry changes can switch paint layers. Finish preparation before custom painting.
+
+## SLA resin
+
+Start with a solid model. Select **Resin risks** to highlight raised local minima in red and steep downward faces in amber. The report estimates cup area during a bottom-up build and trapped space after removal from the plate. It assumes the displayed Z orientation and no supports. A camera rotation does not rotate the print. Recheck after orienting and adding supports in a resin slicer.
+
+**Hollow and drill two holes** uses a 2 mm shell target and 3 mm openings by default. It subtracts the largest connected inner cavity, leaving smaller regions solid. Choose Bottom, Front or Left for the first opening and the same or opposite side for the second. Positions are automatic. The drilled holes are part of the exported mesh. The panel reports displaced volume and the two exit coordinates in mm.
+
+Use **Z section** and orbit underneath to check the result. A base, another body part or a narrow cavity can obstruct a drill path. Change the axis, diameter or pose if generation fails. Keep the openings clear during printing and check internal drainage and supports at the actual slice resolution. The app cannot verify that resin will flow through every branch.
+
 ## Detail check · King Black Dragon
 
 On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. FDM solid with 0.5 mm sheets and smoothing off produced 12,198 faces, one shell, no open edges and unchanged bounding dimensions. The median sampled wing thickness was 0.548 mm. The mesh still has intersecting faces. Bambu Studio sliced the STL with a warning about floating regions. Check supports and thin features in the layer preview. No physical print was tested.
@@ -70,7 +102,7 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 - **Choose a pose** reads the primary NPC or player body's movement and idle sequences on demand. **Position** samples a single instant on release. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
 - Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.
-- **Display base** is available in FDM solid. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
+- **Display base** is available in FDM solid and SLA resin. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
 - A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
 
 ## Paint the print surface
@@ -119,13 +151,14 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 | --- | --- |
 | Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
 | Clean | Remove duplicate faces and degenerate triangles. This can remove intentional two-sided faces. |
-| FDM solid | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Keep the faceted surface and matched face colours. |
+| FDM solid | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Preserve matched face colours. |
+| SLA resin | Use the same sealing and local edits, with optional hollowing and two drilled openings. |
 
-**FDM solid** estimates whether each open patch is a sheet by comparing the area needed to close its boundary with the existing surface area. Sheet thickness sets the total target thickness before final scaling. It does not impose a minimum thickness on existing solid parts. Small holes are capped and enclosed inward-facing shells removed. Disconnected accessories can remain separate. This method can leave self-intersections, especially where the original model folds into itself. The crossing check flags some intersections and can miss coplanar overlaps or very small features. If a layer is missing, inspect the affected part in isolation, check the pose and adjust the sheet thickness.
+**FDM solid** and **SLA resin** estimate whether each open patch is a sheet by comparing the area needed to close its boundary with the existing surface area. Sheet thickness sets the total target thickness before final scaling. It does not impose a minimum thickness on existing solid parts. Small holes are capped and enclosed inward-facing shells removed. Disconnected accessories can remain separate. This method can leave self-intersections, especially where the original model folds into itself. The crossing check flags some intersections and can miss coplanar overlaps or very small features. If a layer is missing, inspect the affected part in isolation, check the pose and adjust the sheet thickness.
 
 The checks count edges with one incident face, edges with excess faces or conflicting winding, and vertex-connected shells. They do not prove printability or detect all self-intersections. The app preserves disconnected parts so you can decide which ones to remove.
 
-STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with separate corners for flat normals and per-face colours. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and live in-game effects are outside this version. Some configurations reference no standalone model. Automatic supports and nozzle-specific wall checks are not included.
+STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with separate corners for flat normals and per-face colours. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and live in-game effects are outside this version. Some configurations reference no standalone model. Automatic supports and slicer simulation are outside this version.
 
 ## GitHub Pages
 
@@ -142,7 +175,8 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
 - `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/base.js` uses Manifold WebAssembly for the base union.
 - `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
-- `ui/preview.js` renders the scene. The worker runs mesh analysis, reconstruction and STL/3MF encoding away from the viewport.
+- `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
+- `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 
 ```powershell

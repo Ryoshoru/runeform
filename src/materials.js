@@ -1,3 +1,4 @@
+import { deflateSync } from 'fflate';
 import { PNG } from 'pngjs';
 import { convertMaterial } from 'alt1cache/src/3d/materials/jmat';
 import { loadDds } from 'alt1cache/src/3d/materials/ddsimage';
@@ -20,7 +21,7 @@ async function texture(source, id) {
       if (!width || !height || width * height > 4096 ** 2 || bytes.length !== file.readUInt32BE(1))
         continue;
       if (dds && (width <= 64 || height <= 64 || bytes.toString('ascii', 0, 4) !== 'DDS ')) continue;
-      return dds ? loadDds(bytes, 32, true) : PNG.sync.read(bytes);
+      return dds ? loadDds(bytes, 32, false) : PNG.sync.read(bytes);
     } catch {
       /* Partial local caches often have just one texture archive. */
     }
@@ -66,6 +67,8 @@ export async function surface(source, meshes, def) {
   }
   const colors = [],
     markers = [];
+  const maps = {},
+    layers = [];
   let fallback = 0;
   for (const mesh of meshes) {
     const id = materialId(mesh),
@@ -74,7 +77,26 @@ export async function surface(source, meshes, def) {
     const image = mesh.attributes.texuvs && images.get(tex);
     if ((ids.has(id) && !mat) || (tex != null && !image)) fallback += mesh.indices.count / 3;
     // A diffuse-only material without its image would otherwise turn white.
-    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, markers);
+    let corners;
+    if (image) {
+      // The desktop API also carries these through JSON. Share one lossless
+      // image per diffuse ID across all material runs in a part.
+      maps[tex] ??= {
+        width: image.width,
+        height: image.height,
+        pixels: Buffer.from(deflateSync(image.data, { level: 1 })).toString('base64'),
+      };
+      corners = [];
+      layers.push({
+        first: colors.length,
+        id: tex,
+        wrap: [mat.texmodes, mat.texmodet],
+        alpha: mat.stripDiffuseAlpha ? 'opaque' : mat.alphamode,
+        cutoff: mat.alphacutoff,
+        corners,
+      });
+    }
+    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, markers, corners);
   }
-  return { colors, fallback, markers };
+  return { colors, fallback, markers, maps, layers };
 }

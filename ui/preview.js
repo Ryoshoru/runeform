@@ -1,3 +1,4 @@
+import { textureGeometry } from './textures.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -47,7 +48,30 @@ export function preview(host) {
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
-  let topology, tree;
+  let topology,
+    tree,
+    textured,
+    display = mesh.geometry,
+    diagnostics,
+    section = null;
+  const overlay = new T.MeshStandardMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    flatShading: true,
+    roughness: 0.8,
+  });
+  const clip = new T.Plane(new T.Vector3(0, 0, -1), 0);
+  renderer.localClippingEnabled = true;
+  function updateSurface() {
+    mesh.geometry = diagnostics ?? textured?.geometry ?? display;
+    mesh.material = diagnostics ? overlay : (textured?.materials ?? mat);
+    for (const m of [mat, overlay, ...(textured?.materials ?? [])]) {
+      m.clippingPlanes = section == null ? null : [clip];
+      m.clipShadows = true;
+      m.wireframe = mat.wireframe;
+    }
+    render();
+  }
   const raycaster = new T.Raycaster();
   let mode = '3D',
     size = [100, 100, 100];
@@ -87,7 +111,34 @@ export function preview(host) {
     },
     wire(flag) {
       mat.wireframe = flag;
-      render();
+      updateSurface();
+    },
+    textures(parts, hideMarkers, levels) {
+      textured?.dispose();
+      textured = parts ? textureGeometry(display, parts, hideMarkers, levels) : null;
+      updateSurface();
+    },
+    diagnostic(colors) {
+      diagnostics?.dispose();
+      diagnostics = null;
+      if (colors) {
+        diagnostics = new T.BufferGeometry();
+        diagnostics.setAttribute('position', display.attributes.position);
+        diagnostics.setAttribute('normal', display.attributes.normal);
+        const rgb = new Float32Array(colors.length * 9),
+          c = new T.Color();
+        colors.forEach((value, i) => {
+          c.setHex(value);
+          for (let j = 0; j < 3; j++) c.toArray(rgb, 9 * i + 3 * j);
+        });
+        diagnostics.setAttribute('color', new T.BufferAttribute(rgb, 3));
+      }
+      updateSurface();
+    },
+    section(fraction) {
+      section = fraction;
+      clip.constant = size[2] * fraction;
+      updateSurface();
     },
     pick(x, y) {
       const rect = renderer.domElement.getBoundingClientRect();
@@ -105,7 +156,7 @@ export function preview(host) {
       );
     },
     retouch(indices, colors) {
-      const attr = mesh.geometry.getAttribute('color'),
+      const attr = display.getAttribute('color'),
         c = new T.Color();
       for (const i of indices) {
         c.setHex(colors[i]);
@@ -115,7 +166,7 @@ export function preview(host) {
       render();
     },
     color(colors) {
-      const g = mesh.geometry;
+      const g = display;
       if (colors) {
         const rgb = new Float32Array(colors.length * 9);
         const cache = new Map();
@@ -137,7 +188,12 @@ export function preview(host) {
       render();
     },
     show(data, reset) {
-      mesh.geometry.dispose();
+      display.dispose();
+      textured?.dispose();
+      diagnostics?.dispose();
+      diagnostics = textured = section = null;
+      mesh.material = mat;
+      mat.clippingPlanes = null;
       tree = null;
       topology?.dispose();
       const g = new T.BufferGeometry();
@@ -145,7 +201,7 @@ export function preview(host) {
       g.setAttribute('position', new T.BufferAttribute(data.verts, 3));
       g.setIndex(new T.BufferAttribute(data.faces, 1));
       // Share the printed triangles. Split the render copy for face colours and flat normals.
-      mesh.geometry = g.toNonIndexed();
+      display = mesh.geometry = g.toNonIndexed();
       mesh.geometry.computeVertexNormals();
       size = data.size;
       const dim = Math.max(...size);
@@ -167,13 +223,15 @@ export function preview(host) {
     },
     async glb() {
       const copy = mesh.clone();
-      copy.material = new T.MeshStandardMaterial({
-        color: mat.vertexColors ? 0xffffff : 0xdddddd,
-        vertexColors: mat.vertexColors,
-        side: T.DoubleSide,
-      });
+      copy.material = textured
+        ? textured.materials.map((m) => m.clone())
+        : new T.MeshStandardMaterial({
+            color: mat.vertexColors ? 0xffffff : 0xdddddd,
+            vertexColors: mat.vertexColors,
+            side: T.DoubleSide,
+          });
       // Keep exactly the same per-face normals and colours as the preview.
-      copy.geometry = mesh.geometry.clone();
+      copy.geometry = (textured?.geometry ?? display).clone();
       if (!mat.vertexColors) copy.geometry.deleteAttribute('color');
       // glTF uses metres and Y-up. STL and 3MF remain Z-up in millimetres.
       copy.rotation.x = -Math.PI / 2;
@@ -182,7 +240,7 @@ export function preview(host) {
       try {
         return await new GLTFExporter().parseAsync(copy, { binary: true });
       } finally {
-        copy.material.dispose();
+        for (const material of [copy.material].flat()) material.dispose();
         copy.geometry.dispose();
       }
     },

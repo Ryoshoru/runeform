@@ -66,6 +66,12 @@
             <button value="filament" class="on">Filaments</button>
             <button value="mono">Mono</button>
           </div>
+          <div id="textureControls" hidden>
+            <label class="toggle"><input id="textures" type="checkbox" checked />Original textures</label>
+            <p id="textureNote" class="helper">
+              GLB keeps texture cutouts. Turn textures off to see the printable surface.
+            </p>
+          </div>
           <div id="separation">
             <label class="row"
               >Palette limit
@@ -103,6 +109,9 @@
         <div id="topview">
           <div class="chip"><span class="dot"></span><span id="mode">Source mesh</span></div>
           <div class="toolbar">
+            <button id="inspectPrint" title="Toggle print inspection" hidden>
+              <i data-lucide="activity"></i> Inspect
+            </button>
             <button title="Paint surface (B)" aria-label="Paint surface" id="brush" class="icon" disabled>
               <i data-lucide="paintbrush"></i>
             </button>
@@ -147,9 +156,10 @@
           </div>
           <div id="brushHint"></div>
         </div>
+        <div id="legend" class="chip" hidden></div>
         <div id="message" hidden role="status">
           <div class="spinner"></div>
-          <span></span
+          <button id="cancel" hidden>Cancel to Original</button> <span></span
           ><button hidden id="dismiss" class="icon" title="Dismiss"><i data-lucide="x"></i></button>
         </div>
         <div id="bottomview">
@@ -205,7 +215,7 @@
             <div class="caption">Processing</div>
             <div class="segment" id="presets">
               <button value="raw" class="on">Original</button><button value="clean">Clean</button
-              ><button value="solid">FDM solid</button>
+              ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
             </div>
             <p id="description">Keep the original triangles at the selected scale.</p>
             <div hidden id="advanced">
@@ -217,6 +227,67 @@
               <p id="wallHint">
                 Try 0.5 mm for fine sheets or 0.8 mm for extra strength. Overlapping sheets can be thicker.
               </p>
+              <div id="fdmSettings">
+                <label class="row"
+                  >Nozzle<select id="nozzle">
+                    <option value="0.22">0.2 mm</option>
+                    <option value="0.45" selected>0.4 mm</option>
+                    <option value="0.65">0.6 mm</option>
+                    <option value="0.85">0.8 mm</option>
+                  </select></label
+                >
+              </div>
+              <label class="row"
+                >Wall target<span class="field"
+                  ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
+                ></label
+              >
+              <p class="helper" id="targetHint"></p>
+              <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
+              <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
+              <p class="helper" id="changes" hidden></p>
+              <div id="resinSettings" hidden>
+                <label class="toggle"
+                  ><input type="checkbox" id="hollow" />Hollow and drill two holes</label
+                >
+                <div id="drainSettings" hidden>
+                  <label class="row"
+                    >Shell wall<span class="field"
+                      ><input
+                        type="number"
+                        id="shellWall"
+                        min="0.6"
+                        max="10"
+                        step="0.1"
+                        value="2"
+                      />mm</span
+                    ></label
+                  >
+                  <label class="row"
+                    >Hole diameter<span class="field"
+                      ><input type="number" id="drain" min="1" max="12" step=".1" value="3" />mm</span
+                    ></label
+                  >
+                  <label class="row"
+                    >Drill from<select id="axis">
+                      <option value="z">Bottom · Z</option>
+                      <option value="y">Front · Y</option>
+                      <option value="x">Left · X</option>
+                    </select></label
+                  >
+                  <label class="row"
+                    >Openings<select id="vent">
+                      <option value="bottom">Same side</option>
+                      <option value="top">Opposite sides</option>
+                    </select></label
+                  >
+                  <p class="helper">
+                    Largest cavity only. Inspect the holes in section and keep them clear of the build
+                    plate.
+                  </p>
+                  <p id="cavity" class="helper" hidden></p>
+                </div>
+              </div>
               <label class="row"
                 >Display base<select id="base">
                   <option value="off">None</option>
@@ -243,6 +314,25 @@
                 </div>
                 <p id="baseSize"></p>
               </div>
+            </div>
+            <div id="analysis" hidden>
+              <div class="caption">Inspect print</div>
+              <label class="row"
+                >Overlay<select id="overlay">
+                  <option value="off">Off</option>
+                  <option value="walls">Wall thickness</option>
+                  <option value="crossings">Intersections</option>
+                  <option value="resin">Resin risks</option>
+                </select></label
+              >
+              <p id="report" hidden role="status"></p>
+              <label class="row" id="sectionRow"
+                >Z section<input type="range" min="1" max="100" step="1" value="100" id="section" /><span
+                  id="cut"
+                  >Off</span
+                ></label
+              >
+              <p class="helper">Overlays and sections are excluded from exports.</p>
             </div>
             <div id="check" hidden>
               <i data-lucide="activity"></i>
@@ -305,7 +395,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.5.1</h2>
+      <h2>Runeform 0.6</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -320,15 +410,25 @@
         thin areas and supports in your slicer.
       </p>
       <p>
-        Full colour samples the surface per face. Filaments groups similar colours by area. Click a swatch
-        to change a group, or expand a part to override its colour. Changing the model or palette limit
-        resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL loses
-        colour.
+        Original + Full colour shows diffuse textures and transparency. GLB keeps the maps. STL and 3MF use
+        the physical triangles, so texture cutouts stay filled. Switch off Original textures for the
+        printable view. Filaments groups similar colours by area. Click a swatch to change a group, or
+        expand a part to override its colour. Changing the model or palette limit resets swatch edits. Use
+        3MF for Bambu Studio and match the colours to your spools there. STL loses colour.
       </p>
       <p>
         On an NPC body, choose a pose and drag Position to select a still frame. FDM solid offers a fused
         display base. Its rim follows the lowest parts of the figure. Check the total dimensions after
         adding a base.
+      </p>
+      <p>
+        In FDM solid or SLA resin, use Inspect print to check thickness, intersections and resin risks. The
+        nozzle suggests an editable wall target. Sheet thickness applies only to open surfaces. Local repair
+        and reinforcement change the exported triangles. Switch either off to undo it.
+      </p>
+      <p>
+        SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print
+        orientation, support coverage and drainage in your slicer. Estimates can miss small features.
       </p>
       <p>
         Press B to paint the current surface. Alt + drag orbits, Ctrl + Z undoes, and Esc closes the brush.

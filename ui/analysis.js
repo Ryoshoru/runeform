@@ -1,0 +1,267 @@
+import { Ray, Vector3, DoubleSide } from 'three';
+import { bounds } from './geometry.js';
+import { crossings, spatial } from './intersections.js';
+
+export function triangles({ verts, faces }) {
+  const normals = [],
+    areas = [],
+    a = new Vector3(),
+    b = new Vector3();
+  for (let i = 0; i < faces.length; i += 3) {
+    a.fromArray(verts, 3 * faces[i]);
+    b.fromArray(verts, 3 * faces[i + 1]).sub(a);
+    const n = new Vector3()
+      .fromArray(verts, 3 * faces[i + 2])
+      .sub(a)
+      .cross(b)
+      .negate();
+    areas.push(n.length() / 2);
+    normals.push(n.normalize());
+  }
+  return { normals, areas };
+}
+
+const points = [
+  [1 / 3, 1 / 3, 1 / 3],
+  [0.6, 0.2, 0.2],
+  [0.2, 0.6, 0.2],
+  [0.2, 0.2, 0.6],
+];
+// Sample from the exterior into the part. Ignore grazing hits, nearby
+// folds facing the wrong way and adjacent triangles at a sharp corner.
+export function walls(mesh, target, tree = spatial(mesh)) {
+  const { verts, faces } = mesh;
+  if (!(target >= 0.1 && target <= 5)) throw Error('Wall target must be 0.1–5 mm.');
+  const { normals, areas } = triangles(mesh);
+  const a = new Vector3(),
+    b = a.clone(),
+    c = a.clone(),
+    ray = new Ray();
+  const values = new Float32Array(normals.length).fill(-1),
+    opposite = new Int32Array(normals.length).fill(-1);
+  const epsilon = Math.max(...bounds(verts).size) * 1e-6;
+  let thin = 0,
+    unknown = 0,
+    thinArea = 0;
+  for (let i = 0; i < normals.length; i++) {
+    a.fromArray(verts, 3 * faces[3 * i]);
+    b.fromArray(verts, 3 * faces[3 * i + 1]);
+    c.fromArray(verts, 3 * faces[3 * i + 2]);
+    ray.direction.copy(normals[i]).negate();
+    for (const [x, y, z] of points) {
+      ray.origin.copy(a).multiplyScalar(x).addScaledVector(b, y).addScaledVector(c, z);
+      const hit = tree.raycastFirst(ray, DoubleSide, epsilon);
+      if (!hit || hit.faceIndex === i || normals[hit.faceIndex].dot(ray.direction) < 0.35) continue;
+      let adjacent = false;
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k < 3; k++) if (faces[3 * i + j] === faces[3 * hit.faceIndex + k]) adjacent = true;
+      if (adjacent) continue;
+      if (values[i] < 0 || hit.distance < values[i]) {
+        values[i] = hit.distance;
+        opposite[i] = hit.faceIndex;
+      }
+    }
+    if (values[i] < 0) unknown++;
+    else if (values[i] + 0.0001 < target) {
+      thin++;
+      thinArea += areas[i];
+    }
+  }
+  return { values, opposite, thin, unknown, thinArea, target };
+}
+
+// Compare the proposal against the previous mesh. Roll back vertices of
+// collapsed/flipped faces and new crossing pairs until the edit is local.
+function guarded(mesh, verts, initial) {
+  const { faces, verts: src } = mesh,
+    old = triangles(mesh);
+  const known = new Set(initial.pairs.map(([a, b]) => a + ':' + b));
+  const candidate = { ...mesh, verts };
+  function undo(i) {
+    for (let j = 0; j < 3; j++) {
+      const v = 3 * faces[3 * i + j];
+      for (let k = v; k < v + 3; k++) verts[k] = src[k];
+    }
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    let invalid = false;
+    const next = triangles(candidate);
+    for (let i = 0; i < next.normals.length; i++)
+      if (
+        old.areas[i] > 0 &&
+        (next.areas[i] < old.areas[i] * 0.15 || next.normals[i].dot(old.normals[i]) < 0.35)
+      ) {
+        invalid = true;
+        undo(i);
+      }
+    const check = crossings(candidate, false, { verts: src, pairs: initial.pairs });
+    if (!check.complete) break;
+    for (const [a, b] of check.pairs)
+      if (!known.has(a + ':' + b)) {
+        invalid = true;
+        undo(a);
+        undo(b);
+      }
+    if (!invalid) return { mesh: candidate, check };
+  }
+  return { mesh, check: initial };
+}
+
+function move(mesh, deltas, limit, expand = false) {
+  const { verts } = mesh,
+    output = verts.slice();
+  const { min, max, size } = bounds(verts);
+  const longest = Math.max(...size);
+  for (const [id, d] of deltas) {
+    d.clampLength(0, limit);
+    for (let j = 0; j < 3; j++) {
+      const i = 3 * id + j;
+      // Hold the longest dimension. Allow a thin slab to expand on shorter axes.
+      if (expand && size[j] + 2 * limit < longest) {
+        output[i] += d.getComponent(j);
+      } else if (verts[i] !== min[j] && verts[i] !== max[j])
+        output[i] = Math.max(min[j], Math.min(max[j], verts[i] + d.getComponent(j)));
+    }
+  }
+  return output;
+}
+
+export function fixCrossings(mesh, check = crossings(mesh)) {
+  const before = check.pairs.length;
+  if (!check.complete) return { mesh, check, before };
+  const { faces } = mesh;
+  const limit = Math.min(0.3, Math.max(...bounds(mesh.verts).size) * 0.003);
+  // Resolve shallow piercings with the shortest translation of the
+  // penetrating corners across the other face's plane. A shared vertex
+  // must stay on the plane. Reject flips or newly created intersections.
+  for (let pass = 0; pass < 3 && check.pairs.length; pass++) {
+    const { normals } = triangles(mesh),
+      deltas = new Map(),
+      tmp = new Vector3(),
+      center = new Vector3();
+    const { verts } = mesh;
+    for (const [a, b] of check.pairs) {
+      let best,
+        score = Infinity;
+      for (const [i, j] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const normal = normals[j];
+        center.fromArray(verts, 3 * faces[3 * j]);
+        const side = [];
+        for (let k = 0; k < 3; k++) {
+          const v = faces[3 * i + k];
+          if (faces[3 * j] === v || faces[3 * j + 1] === v || faces[3 * j + 2] === v) continue;
+          side.push([
+            v,
+            tmp
+              .fromArray(verts, 3 * v)
+              .sub(center)
+              .dot(normal),
+          ]);
+        }
+        for (const sign of [-1, 1]) {
+          const epsilon = limit * 0.008,
+            shifts = [];
+          let cost = 0;
+          for (const [id, d] of side)
+            if (sign * d < epsilon) {
+              const distance = sign * epsilon - d;
+              shifts.push([id, normal.clone().multiplyScalar(distance)]);
+              cost += distance * distance;
+            }
+          if (cost > 0 && cost < score && cost <= limit * limit) {
+            best = shifts;
+            score = cost;
+          }
+        }
+      }
+      if (best)
+        for (const [v, d] of best) {
+          if (!deltas.has(v) || deltas.get(v).lengthSq() < d.lengthSq()) deltas.set(v, d);
+        }
+    }
+    const result = guarded(mesh, move(mesh, deltas, limit), check);
+    if (result.check.pairs.length >= check.pairs.length) break;
+    ({ mesh, check } = result);
+  }
+  // Relax only the smaller of the two pierced triangles first. The second
+  // pass includes both sides of any residual intersection.
+  for (const both of [false, true, true]) {
+    if (!check.pairs.length) break;
+    const { areas } = triangles(mesh),
+      deltas = new Map(),
+      { verts } = mesh;
+    for (const [a, b] of check.pairs)
+      for (const f of both ? [a, b] : [areas[a] < areas[b] ? a : b]) {
+        for (let j = 0; j < 3; j++) deltas.set(faces[3 * f + j], new Vector3());
+      }
+    const weights = new Map(),
+      tmp = new Vector3();
+    for (let i = 0; i < faces.length; i++) {
+      const id = faces[i],
+        d = deltas.get(id);
+      if (!d) continue;
+      const next = faces[i % 3 === 2 ? i - 2 : i + 1];
+      d.add(tmp.fromArray(verts, 3 * next));
+      weights.set(id, (weights.get(id) || 0) + 1);
+    }
+    for (const [id, d] of deltas)
+      d.divideScalar(weights.get(id))
+        .sub(tmp.fromArray(verts, 3 * id))
+        .multiplyScalar(0.45);
+    const result = guarded(mesh, move(mesh, deltas, limit), check);
+    if (result.check.pairs.length < check.pairs.length) ({ mesh, check } = result);
+  }
+  return { mesh, check, before };
+}
+
+export function reinforce(mesh, target, check = crossings(mesh)) {
+  if (!check.complete)
+    throw Error('Too many potential intersections for reinforcement. Reduce mesh smoothing.');
+  const { faces } = mesh,
+    { normals, areas } = triangles(mesh);
+  const report = walls(mesh, target);
+  const deltas = new Map(),
+    weight = new Map(),
+    deficit = new Float32Array(normals.length);
+  for (let i = 0; i < normals.length; i++) {
+    const j = report.opposite[i],
+      gap = target - report.values[i];
+    if (j < 0 || gap <= 0.0001) continue;
+    deficit[i] = Math.max(deficit[i], gap);
+    deficit[j] = Math.max(deficit[j], gap);
+  }
+  for (let i = 0; i < normals.length; i++)
+    if (deficit[i]) {
+      for (let j = 0; j < 3; j++) {
+        const id = faces[3 * i + j];
+        if (!deltas.has(id)) deltas.set(id, new Vector3());
+        deltas.get(id).addScaledVector(normals[i], areas[i] * deficit[i] * 0.5);
+        weight.set(id, (weight.get(id) || 0) + areas[i]);
+      }
+    }
+  for (const [id, d] of deltas) d.divideScalar(weight.get(id));
+  if (!deltas.size) return { mesh, check, moved: 0, report };
+  const result = guarded(mesh, move(mesh, deltas, Math.min(0.5, target / 2), true), check);
+  const after = walls(result.mesh, target);
+  if (after.thinArea >= report.thinArea || after.unknown > report.unknown + Math.ceil(report.thin * 0.1))
+    return { mesh, check, moved: 0, report };
+  let moved = 0;
+  for (const id of deltas.keys())
+    if ([0, 1, 2].some((j) => result.mesh.verts[3 * id + j] !== mesh.verts[3 * id + j])) moved++;
+  if (moved) {
+    const { min } = bounds(result.mesh.verts);
+    if (min[2] !== 0) {
+      for (let k = 2; k < result.mesh.verts.length; k += 3) result.mesh.verts[k] -= min[2];
+      // Recheck after rounding to float32 at the new bed height.
+      const translated = crossings(result.mesh);
+      const known = new Set(check.pairs.map((pair) => pair.join('/')));
+      if (!translated.complete || translated.pairs.some((pair) => !known.has(pair.join('/'))))
+        return { mesh, check, moved: 0, report };
+      result.check = translated;
+    }
+  }
+  return { ...result, moved, report: after };
+}

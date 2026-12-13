@@ -32,11 +32,25 @@ The 0.45 mm result illustrates that small changes in the boolean union can affec
 | [MeshLib repair script](https://github.com/MeshInspector/MeshLib/blob/master/python_scripts/mesh_repair.py) and [local repair notes](https://meshlib.io/blog/mesh-repair-for-boolean-operations/) | Detect and repair intersecting regions. Local repair can fail on difficult inputs. | Benchmark on the dragon's remaining intersections. Compare silhouette, face colours and disconnected pieces before accepting edits. |
 | [CGAL polygon mesh repair](https://doc.cgal.org/6.2/PMP_Mesh_repair/index.html) | Subdivide triangles at intersections and optionally use iterative snap rounding. | Evaluate as a reference for precise cuts. A separate step still needs to classify and remove internal faces and transfer paint. |
 | [PrusaSlicer Arachne](https://help.prusa3d.com/article/arachne-perimeter-generator_352769) and [wall design guide](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135) | Vary extrusion width within profile limits. A common 0.4 mm nozzle example uses a 0.45 mm perimeter. | Ask for the actual profile's minimum feature size and line width. Treat thin features as candidates for review. A sloping membrane also depends on layer height. |
-| [PreForm validation](https://developer.formlabs.com/core-concepts/validate/) and [PrusaSlicer hollowing](https://help.prusa3d.com/article/hollowing_117285) | Assess suction cups, unsupported minima and support coverage. Add drainage paths to hollow objects. | Keep resin checks separate. Orientation, cavity connectivity and support placement change the result. Leave hollowing and drain placement to the slicer until the app can preview internal cavities. |
+| [PreForm validation](https://developer.formlabs.com/core-concepts/validate/) and [PrusaSlicer hollowing](https://help.prusa3d.com/article/hollowing_117285) | Assess suction cups, unsupported minima and support coverage. Add drainage paths to hollow objects. | Keep resin checks separate. Orientation, cavity connectivity and support placement change the result. Verify the exported cavity and holes against the final slicer orientation. |
 | [UVtools](https://github.com/sn4k3/UVtools) | Analyse sliced MSLA/DLP layers for issues including isolated islands and trapped resin. | Use downstream to validate actual layers on supported printers. A triangle mesh alone lacks the exposure and support data. |
 
-## Recommended next experiment
+## Runeform 0.6 checks and limitations
 
-Measure local thickness on the final mesh using multiple inward rays per face. Reject grazing hits and flag ambiguous or intersecting areas separately. Show a removable diagnostic overlay and keep it out of exported colours. Let the user select problem patches, preview a local reinforcement and undo it. Recheck shell count, intersections, colour boundaries and the distance moved at each edited vertex. Compare sliced layers and physical test pieces at several orientations before automating edits.
+For the 120 mm dragon above with a 0.45 mm target, the following results came from the geometry worker. The area metric sums whole flagged faces. It is sensitive to tessellation and cannot measure strength.
 
-The linked projects are references. Runeform does not include their code or perform stress simulation or resin validation.
+| Optional edits | Crossing pairs detected | Faces below target | Flagged area | Uncertain faces |
+| --- | ---: | ---: | ---: | ---: |
+| Neither | 240 | 888 | 193.14 mm² | 1,709 |
+| Intersection repair | 210 | 903 | 197.33 mm² | 1,705 |
+| Reinforcement | 240 | 627 | 102.43 mm² | 1,557 |
+| Both | 210 | 628 | 103.88 mm² | 1,559 |
+
+All four results had one shell and no edge conflicts. Bambu Studio sliced the combined STL with a floating-region warning. Supports and layer review are still needed. Geometry edits preserve triangle colour assignments. Changing surface area can change the automatic filament palette.
+
+- **Wall estimates** use a triangle BVH and four inward normal rays per face. Grazing hits, adjacent faces, same-facing surfaces and misses are excluded. Folds, narrow features between samples, internal overlaps and open meshes can produce misleading distances. Grey means there was no usable sample.
+- **Local edits** use small plane projections, local relaxation and opposing wall offsets. A candidate is rejected or rolled back locally when it flips a face, severely reduces triangle area or creates detected crossings. Reverting an edit recomputes from the source.
+- **Hollowing** estimates an inward distance surface from the existing exterior. Only the inner cutter is sampled. The original exterior is retained outside the drill sites. Narrow passages may remain solid. Hole placement checks radial clearance and tests both centre lines again after subtraction. On the dragon, a 2 mm wall target and two 3 mm bottom openings removed about 1.8 mL. Check the actual shell thickness and the openings in section.
+- **Resin checks** treat the bed as closed during the build. They estimate inaccessible air in a coarse grid connected through the layers already printed and open the underside for the final trapped-volume check. The peak area is the sum of sealed regions at one height. The report gives the sample spacing. Small vents and pockets may be missed. The estimate excludes supports, lift forces, resin properties and actual exposure masks.
+
+The linked projects are references. Runeform does not include their code. These are geometric tests only. No physical FDM or resin print was tested.

@@ -94,10 +94,17 @@ let mode = 'filament',
 const limit = () => (mode === 'filament' ? Number($('limit').value) : 0);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const palette = () => swatches.map((c) => edits.get(c) ?? c);
+let height = 0,
+  usingTextures = false;
 function fileHint() {
   const mono = mode === 'mono';
-  const hint =
-    format === 'stl' && !mono
+  const hint = usingTextures
+    ? format === 'glb'
+      ? 'GLB embeds original textures.'
+      : format === 'stl'
+        ? 'STL exports triangles without colour or texture holes.'
+        : '3MF uses face colours. Texture holes stay filled.'
+    : format === 'stl' && !mono
       ? 'STL drops colour. Choose 3MF to keep it.'
       : format === '3mf' && mode === 'full'
         ? 'Check the colour count in Bambu Studio before accepting simplification.'
@@ -108,12 +115,33 @@ function fileHint() {
 function applyColors() {
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
   const display = brush.apply(colors, mode === 'filament' ? palette() : null);
+  const eligible =
+    preset === 'raw' &&
+    mode === 'full' &&
+    parts.some((p) => p.visible && p.override == null && p.layers?.length);
+  $('textureControls').hidden = !eligible;
+  $('textures').disabled = !!brush.painted;
+  usingTextures = eligible && $('textures').checked && !brush.painted;
+  $('textureNote').hidden = !$('textures').checked && !brush.painted;
+  show(
+    'textureNote',
+    brush.painted
+      ? 'Custom paint uses face colours. Clear it to restore textures.'
+      : 'GLB keeps texture cutouts. Turn textures off to see the printable surface.',
+  );
   view.color(display);
+  view.textures(usingTextures ? parts : null, $('hideMarkers').checked, Number($('levels').value));
+  if (eligible) show('paintHint', usingTextures ? 'Original diffuse maps' : 'Sampled face colours');
+
   $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
   const count = display ? new Set(display).size : 0;
   show(
     'coverage',
-    mode === 'mono' ? 'No colour data' : fmt(count) + (count === 1 ? ' colour' : ' colours'),
+    usingTextures
+      ? 'Textured'
+      : mode === 'mono'
+        ? 'No colour data'
+        : fmt(count) + (count === 1 ? ' colour' : ' colours'),
   );
   fileHint();
 }
@@ -153,6 +181,7 @@ function drawPaint() {
   show('missing', 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.');
   applyColors();
 }
+$('textures').onchange = applyColors;
 $('resetPaint').onclick = () => {
   edits.clear();
   drawPaint();
@@ -175,7 +204,7 @@ $('modes').onclick = (e) => {
   recolor();
 };
 const names = { player: 'Player', npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
-const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid' };
+const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid', sla: 'SLA resin' };
 function message(text, error = false) {
   $('message').hidden = !text;
   $('message').classList.toggle('error', error);
@@ -186,10 +215,14 @@ function message(text, error = false) {
 function block(text) {
   busy = !!text;
   if (busy) brush?.stop();
-  $('brush').disabled = busy || !ready || mode === 'mono';
+  if (!busy) $('cancel').hidden = true;
+  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive();
   $('source').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
+  $('inspectPrint').hidden = !printing() || !ready;
+  $('inspectPrint').disabled = busy;
+  $('inspectPrint').classList.toggle('on', inspectionActive());
   $('export').disabled = busy || !ready;
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
     field.disabled = busy;
@@ -386,6 +419,8 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
         colors: new Uint32Array(p.colors),
         fallback: p.fallback,
         markers: p.markers,
+        maps: p.maps,
+        layers: p.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
         visible: true,
         offset: [0, 0, 0],
         angle: 0,
@@ -562,6 +597,135 @@ function drawParts() {
   }
 }
 
+const printing = () => preset === 'solid' || preset === 'sla';
+const preferences = { solid: { wall: 0.5, target: 0.45 }, sla: { wall: 0.5, target: 0.5 } };
+const reading = (id) => {
+  const field = $(id);
+  field.value = Math.max(Number(field.min), Math.min(Number(field.max), Number(field.value)));
+  return Number(field.value);
+};
+function inspectionActive() {
+  return printing() && ($('overlay').value !== 'off' || $('section').value !== '100');
+}
+function updateCut() {
+  const value = Number($('section').value);
+  view.section(value === 100 ? null : value / 100);
+  probe.hidden = value !== 100;
+  $('inspectPrint').classList.toggle('on', inspectionActive());
+  show('cut', value === 100 ? 'Off' : ((height * value) / 100).toFixed(1) + ' mm');
+  if (inspectionActive()) brush.stop();
+  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive();
+}
+let measured;
+const probe = el('strong');
+$('view').addEventListener('pointermove', (e) => {
+  if (!measured || busy || !ready || e.buttons || $('section').value !== '100') return;
+  const hit = view.pick(e.clientX, e.clientY);
+  if (!hit) {
+    probe.textContent = 'Hover a face';
+    return;
+  }
+  const value = measured[hit.faceIndex];
+  probe.textContent = value < 0 ? 'Uncertain' : '≈ ' + value.toFixed(2) + ' mm';
+});
+function updateReport(r) {
+  measured = r?.values;
+  view.diagnostic(r?.colors);
+  const legend = $('legend');
+  legend.replaceChildren();
+  $('report').hidden = legend.hidden = !r;
+  if (!r) return;
+  function label(color, text) {
+    const s = el('span', '', text);
+    s.prepend(el('i', color));
+    legend.append(s);
+  }
+  if (r.mode === 'walls') {
+    label('red', 'Below ' + (r.target * 0.7).toFixed(2) + ' mm');
+    label('amber', (r.target * 0.7).toFixed(2) + '–' + r.target + ' mm');
+    label('green', 'At target or above');
+    label('grey', 'Uncertain');
+    probe.textContent = 'Hover a face';
+    probe.hidden = $('section').value !== '100';
+    legend.append(probe);
+    show(
+      'report',
+      fmt(r.thin) +
+        ' faces below target · ' +
+        r.thinArea.toFixed(1) +
+        ' mm² flagged · ' +
+        fmt(r.unknown) +
+        ' uncertain. Estimates from four rays per face.',
+    );
+  } else if (r.mode === 'crossings') {
+    label('red', 'Intersecting triangles');
+    show(
+      'report',
+      fmt(r.count) +
+        ' crossing pairs' +
+        (r.complete ? '. Coplanar overlaps can be missed.' : ' or more. Check incomplete.'),
+    );
+  } else {
+    label('red', 'Low points');
+    label('amber', 'Downward faces');
+    show(
+      'report',
+      fmt(r.minima) +
+        ' raised minima · ' +
+        fmt(r.overhangs) +
+        ' downward faces. ' +
+        (r.peak > 0
+          ? 'Peak cup area ' + r.peak.toFixed(1) + ' mm² at Z ' + r.height.toFixed(1) + ' mm. '
+          : 'No cup detected. ') +
+        'Estimated trapped space ' +
+        r.trapped.toFixed(1) +
+        ' mm³ at ' +
+        r.pitch.toFixed(2) +
+        ' mm sampling. Verify supported layers in your slicer.',
+    );
+  }
+}
+function scan() {
+  if (!ready || !printing()) return;
+  const scan = $('overlay').value;
+  if (scan === 'off') {
+    updateReport(null);
+    block('');
+    return;
+  }
+  block('Inspecting print geometry…');
+  $('cancel').hidden = false;
+  worker.postMessage({ scan, target: reading('target') });
+}
+$('section').oninput = updateCut;
+$('overlay').onchange = scan;
+$('inspectPrint').onclick = () => {
+  const clear = inspectionActive();
+  $('section').value = 100;
+  $('overlay').value = clear ? 'off' : preset === 'sla' ? 'resin' : 'walls';
+  updateCut();
+  scan();
+  $('analysis').scrollIntoView({ block: 'start' });
+};
+$('target').onchange = () => {
+  reading('target');
+  if ($('reinforce').checked) processMesh();
+  else if ($('overlay').value === 'walls') scan();
+};
+$('nozzle').onchange = () => {
+  $('target').value = $('nozzle').value;
+  $('target').onchange();
+};
+$('cancel').onclick = () => {
+  worker?.terminate();
+  block('');
+  $('cancel').hidden = true;
+  $('fix').checked = $('reinforce').checked = $('hollow').checked = false;
+  $('overlay').value = 'off';
+  $('levels').value = '0';
+  $('presets').querySelector('[value=raw]').click();
+};
+
 function processMesh(reset = false) {
   worker?.terminate();
   ready = false;
@@ -569,8 +733,27 @@ function processMesh(reset = false) {
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
   const levels = Number($('levels').value);
+  $('fdmSettings').hidden = preset !== 'solid';
+  $('resinSettings').hidden = preset !== 'sla';
+  $('drainSettings').hidden = !$('hollow').checked;
+  $('analysis').hidden = !printing();
+  $('wallHint').hidden = preset === 'sla';
+  measured = null;
+  $('legend').hidden = $('report').hidden = $('changes').hidden = $('cavity').hidden = true;
+  show(
+    'targetHint',
+    preset === 'sla'
+      ? 'Use your resin profile’s minimum feature size.'
+      : 'The nozzle suggests a target. Match it to your slicer’s line width.',
+  );
+
   if (preset === 'solid')
     show('description', 'Seal holes and join overlapping parts. Only open sheets receive added thickness.');
+  else if (preset === 'sla')
+    show(
+      'description',
+      'Seal sheets for resin. Check low points and suction cups in the current orientation.',
+    );
   else if (preset === 'raw')
     show(
       'description',
@@ -585,15 +768,11 @@ function processMesh(reset = false) {
         ? 'Clean and subdivide the mesh without sealing holes.'
         : 'Weld coincident vertices and remove duplicate and zero-area triangles.',
     );
-  const baseOn = preset === 'solid' && $('base').value !== 'off';
+  const baseOn = printing() && $('base').value !== 'off';
   const reveal = baseOn && $('baseSettings').hidden;
   $('baseSettings').hidden = !baseOn;
   if (reveal) $('baseSettings').scrollIntoView({ block: 'nearest' });
-  const number = (id) => {
-    const f = $(id);
-    f.value = Math.max(Number(f.min), Math.min(Number(f.max), Number(f.value)));
-    return Number(f.value);
-  };
+  const number = reading;
   $('embed').max = (number('baseHeight') - 0.1).toFixed(1);
   const base = baseOn
     ? {
@@ -615,7 +794,8 @@ function processMesh(reset = false) {
     return;
   }
   $('view').hidden = false;
-  block(preset === 'solid' ? 'Rebuilding solid surface…' : 'Preparing geometry…');
+  block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…');
+  $('cancel').hidden = !printing();
   worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
@@ -627,6 +807,12 @@ function processMesh(reset = false) {
       $('view').hidden = true;
       $('paint').hidden = true;
       fail(Error(r.error));
+      return;
+    }
+    if (r.diagnostic) {
+      updateReport(r.diagnostic);
+      $('report').scrollIntoView({ block: 'nearest' });
+      block('');
       return;
     }
     if (r.bytes) {
@@ -643,6 +829,19 @@ function processMesh(reset = false) {
     sourceColors = r.colors;
     brush.mesh(r);
     view.show(r, reset);
+    height = r.size[2];
+    if (printing()) updateCut();
+    $('changes').hidden = !r.changes.length;
+    show('changes', r.changes.join(' · '));
+    if (r.drains) {
+      $('cavity').hidden = false;
+      show(
+        'cavity',
+        (r.saved / 1000).toFixed(2) +
+          ' mL removed · Hole centres (X, Y, Z in mm) ' +
+          r.drains.map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ')).join(' / '),
+      );
+    }
     if (r.baseSize)
       show(
         'baseSize',
@@ -654,7 +853,7 @@ function processMesh(reset = false) {
     $('mode').classList.toggle('caution', !!r.crossing);
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
-    const warn = r.open || r.bad || r.shells > 1 || r.crossing;
+    const warn = r.open || r.bad || r.shells > 1 || r.crossing || r.crossing === null;
     $('check').hidden = false;
     $('check').classList.toggle('warn', !!warn);
     show(
@@ -665,7 +864,9 @@ function processMesh(reset = false) {
           ? 'Disconnected shells'
           : r.crossing
             ? 'Check intersecting faces'
-            : 'Edge checks passed',
+            : r.crossing === null
+              ? 'Intersection check incomplete'
+              : 'Edge checks passed',
     );
     show(
       'detail',
@@ -679,10 +880,23 @@ function processMesh(reset = false) {
         .filter(Boolean)
         .join(' · '),
     );
-    block('');
+    if (printing() && $('overlay').value !== 'off') scan();
+    else block('');
   };
   worker.postMessage({
-    parts,
+    parts: parts.map(({ maps, layers, ...p }) => p),
+    fix: $('fix').checked,
+    reinforce: $('reinforce').checked,
+    target: number('target'),
+    hollow:
+      preset === 'sla' && $('hollow').checked
+        ? {
+            wall: number('shellWall'),
+            diameter: number('drain'),
+            axis: $('axis').value,
+            vent: $('vent').value === 'top',
+          }
+        : null,
     hideMarkers: $('hideMarkers').checked,
     length,
     preset,
@@ -693,14 +907,37 @@ function processMesh(reset = false) {
     threshold: Number($('threshold').value),
   });
 }
-for (const id of ['length', 'wall', 'levels', 'rim', 'baseHeight', 'embed', 'baseColor', 'base'])
+for (const id of [
+  'length',
+  'wall',
+  'fix',
+  'reinforce',
+  'shellWall',
+  'drain',
+  'vent',
+  'axis',
+  'hollow',
+  'levels',
+  'rim',
+  'baseHeight',
+  'embed',
+  'baseColor',
+  'base',
+])
   $(id).onchange = () => processMesh(id === 'length');
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
+  if (printing()) preferences[preset] = { wall: reading('wall'), target: reading('target') };
   preset = e.target.value;
+  if (printing()) {
+    $('wall').value = preferences[preset].wall;
+    $('target').value = preferences[preset].target;
+  }
+  $('section').value = 100;
+  $('overlay').value = 'off';
   select('presets', e.target);
-  $('advanced').hidden = preset !== 'solid';
-  if (preset === 'solid') $('advanced').scrollIntoView({ block: 'nearest' });
+  $('advanced').hidden = !printing();
+  if (printing()) $('advanced').scrollIntoView({ block: 'nearest' });
   processMesh();
 };
 $('formats').onclick = (e) => {
@@ -719,8 +956,9 @@ function download(bytes) {
       model.id,
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
+      ...(preset === 'sla' && $('hollow').checked ? ['hollow'] : []),
       ...(Number($('levels').value) ? ['smooth' + $('levels').value] : []),
-      ...(preset === 'solid' && $('base').value !== 'off' ? [$('base').value] : []),
+      ...(printing() && $('base').value !== 'off' ? [$('base').value] : []),
       format === 'stl'
         ? 'mono'
         : mode === 'filament'
@@ -789,6 +1027,7 @@ function switchSource() {
   $('variant').hidden = true;
   $('check').hidden = true;
   $('view').hidden = true;
+  $('legend').hidden = true;
   show('bounds', '—');
   show('triangles', '—');
   $('paint').hidden = true;
@@ -803,7 +1042,12 @@ async function boot() {
   block('Reading cache snapshots…');
   try {
     view = preview($('view'));
-    brush = painter(view, applyColors);
+    brush = painter(view, applyColors, () => {
+      if (usingTextures) {
+        $('textures').checked = false;
+        applyColors();
+      }
+    });
     const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
     $('source').replaceChildren(

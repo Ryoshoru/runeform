@@ -63,6 +63,13 @@ test(
       assert.ok(m.faces.length > 0);
       if (id === 50 && source === '2798') {
         assert.equal(m.faces.length / 3, 9087);
+        const wing = model.parts[0];
+        for (const id of [14145, 14146]) {
+          const layer = wing.layers.find((l) => l.id === id);
+          assert.equal(layer.alpha, 'blend');
+          assert.equal(layer.corners.length % 18, 0);
+          assert.ok(wing.maps[id].pixels.length);
+        }
         const parts = model.parts.map((p) =>
           withoutMarkers({
             ...p,
