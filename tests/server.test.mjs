@@ -34,6 +34,12 @@ test('local app serves UI, rejects off-origin requests and unknown files', async
   t.after(() => server.close());
   for (const path of ['/', '/app.js', '/work.js', '/manifold.wasm', '/style.css', '/inter.woff2'])
     assert.equal((await fetch(url + path)).status, 200);
+  for (const file of ['license.txt', 'notices.txt']) {
+    const response = await fetch(url + '/' + file);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('Content-Type'), /^text\/plain/);
+    assert.match(await response.text(), file === 'license.txt' ? /GNU GENERAL PUBLIC LICENSE/ : /Skillbert/);
+  }
   const html = await (await fetch(url)).text();
   assert.match(html, /id="wall"[^>]+value="0\.5"/);
   assert.match(html, /id="levels"/);

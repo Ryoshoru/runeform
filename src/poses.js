@@ -3,7 +3,7 @@ import { controls, limbBlend } from './controls.js';
 import { deform, skeleton } from './kinematics.js';
 import { editRig } from './joints.js';
 import { AnimationMixer, BufferGeometry, LoopOnce, Object3D, SkinnedMesh, Vector3 } from 'three';
-import { mergeBoneids, mergeModelDatas } from 'alt1cache/src/3d/modeltothree';
+import { poseMesh } from './poseMesh.js';
 import { mountBakedSkeleton, parseAnimationSequence4 } from 'alt1cache/src/3d/anims/animationframes';
 import { mountSkeletalSkeleton, parseSkeletalAnimation } from 'alt1cache/src/3d/anims/animationskeletal';
 
@@ -43,8 +43,7 @@ async function rig(source, npc, seqId) {
   const modern = seq.skeletal_animation != null;
   const ids = def.models.filter((x) => x >= 0);
   const parts = await Promise.all(ids.map((id) => source.mesh(id)));
-  const model = mergeModelDatas(parts);
-  mergeBoneids(model);
+  const model = poseMesh(parts, modern);
   const root = new Object3D(),
     posed = new Map();
   const type = modern ? 'skin' : 'bone';

@@ -2,9 +2,9 @@
 
 Turn your RuneScape character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
 
-**[Open Runeform](https://ryoshoru.github.io/rs3-printable-model-exporter/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
+**[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 
-[![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/rs3-printable-model-exporter/)
+[![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 
 ## Pose your character
 
@@ -26,7 +26,7 @@ Set your figure on cobblestones, temple rings or lava fissures. **Shuffle** the 
 
 ---
 
-Built with [Skillbert’s RSMV](https://github.com/skillbert/rsmv), [OpenRS2](https://archive.openrs2.org/) and [Three.js](https://threejs.org/). [Attribution and use](docs/guide.md#attribution-and-use)
+Built with [Skillbert’s RSMV](https://github.com/skillbert/rsmv), [OpenRS2](https://archive.openrs2.org/) and [Three.js](https://threejs.org/). [Runeform code licence (GPLv3)](LICENSE) · [Third-party terms](docs/licensing.md)
 
 Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
 

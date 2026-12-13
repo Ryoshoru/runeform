@@ -1,8 +1,7 @@
 import { surface } from './materials.js';
-import Bzip from 'seek-bzip';
+import { decompress } from './compression.js';
 import { crc32 } from 'alt1cache/src/libs/crc32util';
 import { DirectCacheFileSource, parseFileNameList } from 'alt1cache/src/cache/index';
-import { decompress as unpack } from 'alt1cache/src/cache/compression';
 import { internalNameFiles, cacheMajors } from 'alt1cache/src/constants';
 import { parseOb3Model } from 'alt1cache/src/3d/meshes/rt7model';
 import { parse } from 'alt1cache/src/parser/jsondecoders';
@@ -127,11 +126,4 @@ export class ArchiveSource extends DirectCacheFileSource {
   async mesh(id) {
     return parseOb3Model(await this.getFileById(cacheMajors.models, id), this);
   }
-}
-
-// RSMV's browser bzip2 backend uses a Webpack-only WASM URL.
-export function decompress(data) {
-  if (data[0] !== 1) return unpack(data);
-  const bytes = data.subarray(9, 9 + data.readUInt32BE(1));
-  return Buffer.from(Bzip.decode(Buffer.concat([Buffer.from('BZh9'), bytes]), data.readUInt32BE(5)));
 }

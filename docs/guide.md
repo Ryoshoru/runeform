@@ -1,6 +1,6 @@
 # Runeform guide
 
-[Back to the README](../README.md) · **[Open Runeform](https://ryoshoru.github.io/rs3-printable-model-exporter/)**
+[Back to the README](../README.md) · **[Open Runeform](https://ryoshoru.github.io/runeform/)**
 
 - **Get started** · [First print](#try-a-first-print) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
 - **Build a scene** · [Projects](#projects-and-the-gallery) · [Pose studio](#pose-studio-and-scenes) · [Display bases](#poses-and-display-bases)
@@ -277,7 +277,7 @@ STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standar
 
 ## GitHub Pages
 
-In [Settings → Pages](https://github.com/Ryoshoru/rs3-printable-model-exporter/settings/pages), set the publishing source to **GitHub Actions**. Run [Publish Runeform](https://github.com/Ryoshoru/rs3-printable-model-exporter/actions/workflows/pages.yml) on `main` for the first deployment. Pushes to `main` automatically build, test and deploy the site. Only `site/` goes into the Pages artifact. It contains the bundled web app, workers, WebAssembly, font, stylesheet and notices. No game cache, exported models, source maps or desktop server are included.
+In [Settings → Pages](https://github.com/Ryoshoru/runeform/settings/pages), set the publishing source to **GitHub Actions**. Run [Publish Runeform](https://github.com/Ryoshoru/runeform/actions/workflows/pages.yml) on `main` for the first deployment. Pushes to `main` automatically build, test and deploy the site. Only `site/` goes into the Pages artifact. It contains the bundled web app, workers, WebAssembly, font, stylesheet and notices. No game cache, exported models, source maps or desktop server are included.
 
 To preview the standalone build locally, run `npm ci`, `npm run build:pages` and `python -m http.server 8080 --bind 127.0.0.1 --directory site`. Open [localhost:8080](http://127.0.0.1:8080/). Opening the HTML file directly from disk will prevent the workers from loading.
 
@@ -307,6 +307,6 @@ Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 sou
 
 ## Attribution and use
 
-See the [licensing review](licensing.md) before publishing source or distributing a build. Keep game assets and exports out of Git. Review the [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) before sharing any work.
+See the [licensing and release notes](licensing.md) before publishing source or distributing a build. Keep game assets and exports out of Git. Review the [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) before sharing any work.
 
 Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.

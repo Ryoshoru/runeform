@@ -182,7 +182,7 @@ export function projectHistory() {
     const share = action('Copy link', async () => {
       const next = new URL(
         ['localhost', '127.0.0.1'].includes(location.hostname)
-          ? 'https://ryoshoru.github.io/rs3-printable-model-exporter/'
+          ? 'https://ryoshoru.github.io/runeform/'
           : location.href,
       );
       next.hash = 'runeform=' + encodeURIComponent(JSON.stringify(snapshot));

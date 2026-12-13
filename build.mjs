@@ -6,13 +6,48 @@ const pages = process.argv.includes('--pages');
 const outdir = pages ? 'site' : 'dist';
 if (pages) await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
+const packages = new Set(['@fontsource-variable/inter', 'manifold-3d']);
+async function bundle(options) {
+  const { metafile } = await build({ ...options, metafile: true });
+  for (const output of Object.values(metafile.outputs)) {
+    for (const [file, { bytesInOutput }] of Object.entries(output.inputs)) {
+      if (!bytesInOutput) continue;
+      const module = file.split('node_modules/').at(-1);
+      if (module === file) continue;
+      if (
+        /^alt1cache\/src\/(?:3d\/(?:modeltothree|classicmap|meshes\/rt[25]model)\.ts|rs3shaders\/|libs\/(?:proctexes\.js|bzip2))/.test(
+          module,
+        )
+      )
+        throw Error('Unexpected legacy viewer code in ' + output.entryPoint + ' — ' + file);
+      packages.add(
+        module
+          .split('/')
+          .slice(0, module.startsWith('@') ? 2 : 1)
+          .join('/'),
+      );
+    }
+  }
+}
+
 const decoder = {
+  plugins: [
+    {
+      name: 'runeform-cache',
+      setup(ctx) {
+        ctx.onResolve({ filter: /^\.\/compression$/ }, ({ importer }) => {
+          if (importer === resolve('node_modules/alt1cache/src/cache/legacycache.ts'))
+            return { path: resolve('src/compression.js') };
+        });
+      },
+    },
+  ],
   bundle: true,
   loader: { '.json': 'text', '.jsonc': 'text', '.glsl': 'text', '.c': 'text' },
   tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
 };
 if (!pages)
-  await build({
+  await bundle({
     ...decoder,
     entryPoints: ['src/server.js'],
     outfile: 'dist/server.cjs',
@@ -23,7 +58,7 @@ if (!pages)
     external: ['sharp', 'lzma-native', 'sqlite3', 'canvas', 'electron'],
   });
 else
-  await build({
+  await bundle({
     ...decoder,
     entryPoints: ['browser/cache.js'],
     outdir,
@@ -35,7 +70,7 @@ else
     external: ['sharp'],
     minify: true,
   });
-await build({
+await bundle({
   entryPoints: ['ui/app.js', 'ui/work.js'],
   bundle: true,
   format: 'esm',
@@ -52,32 +87,38 @@ await copyFile(
 );
 await copyFile('node_modules/manifold-3d/manifold.wasm', outdir + '/manifold.wasm');
 
-if (pages) {
-  const notices = [
-    'Runeform uses Skillbert’s RSMV (alt1cache). Its package metadata lists GPL-4.\nhttps://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15',
-  ];
-  for (const name of [
-    '@fontsource-variable/inter',
-    'autobind-decorator',
-    'base64-js',
-    'buffer',
-    'fflate',
-    'ieee754',
-    'lucide',
-    'lzma',
-    'manifold-3d',
-    'pngjs',
-    'seek-bzip',
-    'three',
-    'three-mesh-bvh',
-  ]) {
-    const dir = 'node_modules/' + name + '/';
-    const file = name === 'autobind-decorator' ? 'LICENCE' : 'LICENSE';
-    const { version } = JSON.parse(await readFile(dir + 'package.json', 'utf8'));
-    notices.push(name + ' ' + version + '\n\n' + (await readFile(dir + file, 'utf8')));
+const { license, dependencies } = JSON.parse(await readFile('package.json', 'utf8'));
+const rsmvRef = dependencies.alt1cache.split('/').pop();
+const source = 'https://github.com/Ryoshoru/runeform';
+const revision = process.env.GITHUB_SHA;
+const notices = [
+  [
+    'Runeform — Copyright (C) 2026 Runeform contributors',
+    'Original Runeform code: ' + license + '. See license.txt. No warranty.',
+    'Source and build instructions: ' + source + (/^[a-f0-9]{40}$/.test(revision) ? '/tree/' + revision : ''),
+    'Game assets and third-party software retain their own terms.',
+  ].join('\n'),
+];
+for (const name of [...packages].sort()) {
+  const dir = 'node_modules/' + name + '/';
+  const info = JSON.parse(await readFile(dir + 'package.json', 'utf8'));
+  if (name === 'alt1cache') {
+    notices.push(
+      [
+        'RSMV (alt1cache) by Skillbert and contributors',
+        'https://github.com/skillbert/rsmv/tree/' + rsmvRef,
+        'Upstream package metadata: ' + info.license + '. Licence clarification pending.',
+        'https://github.com/skillbert/rsmv/issues/18',
+        'Runeform bundles selected decoder and animation modules and supplies its own bzip2 adapter.',
+      ].join('\n'),
+    );
+    continue;
   }
-  await writeFile(outdir + '/notices.txt', notices.join('\n\n------------\n\n'));
+  const file = name === 'esprima' ? 'LICENSE.BSD' : name === 'autobind-decorator' ? 'LICENCE' : 'LICENSE';
+  notices.push(name + ' ' + info.version + '\n\n' + (await readFile(dir + file, 'utf8')));
 }
+await writeFile(outdir + '/notices.txt', notices.join('\n\n------------\n\n'));
+await copyFile('LICENSE', outdir + '/license.txt');
 
 if (pages) {
   const { createHash } = await import('node:crypto');
@@ -164,6 +205,7 @@ if (pages) {
     'style.css',
     'inter.woff2',
     'notices.txt',
+    'license.txt',
     'manifold.wasm',
     'manifest.webmanifest',
     ...icons.map((i) => i.src),
@@ -173,8 +215,6 @@ if (pages) {
   const service = await readFile('browser/offline.js', 'utf8');
   await writeFile(
     outdir + '/offline.js',
-    service
-      .replace('__HASH__', hash.digest('hex').slice(0, 16))
-      .replace('__FILES__', JSON.stringify(files)),
+    service.replace('__HASH__', hash.digest('hex').slice(0, 16)).replace('__FILES__', JSON.stringify(files)),
   );
 }

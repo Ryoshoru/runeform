@@ -583,6 +583,21 @@ dialog {
 dialog::backdrop {
   background: #050a10b8;
 }
+#licensing {
+  font-size: 13px;
+}
+#licensing summary {
+  cursor: pointer;
+}
+#licenceText {
+  max-height: 36dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: 12px;
+}
+#licensing a,
 #browserInfo a {
   color: var(--accent);
 }

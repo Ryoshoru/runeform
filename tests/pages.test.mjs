@@ -10,6 +10,7 @@ test('Pages output is restricted to public files and works under a repository pa
     'icon-512.png',
     'index.html',
     'inter.woff2',
+    'license.txt',
     'manifest.webmanifest',
     'manifold.wasm',
     'notices.txt',
@@ -18,7 +19,7 @@ test('Pages output is restricted to public files and works under a repository pa
     'work.js',
   ];
   assert.deepEqual((await readdir('site')).sort(), names);
-  const base = new URL('https://example.org/rs3-printable-model-exporter/');
+  const base = new URL('https://example.org/runeform/');
   const [html, css, app, geometry] = await Promise.all(
     ['index.html', 'style.css', 'app.js', 'work.js'].map((file) => readFile('site/' + file, 'utf8')),
   );
@@ -34,6 +35,24 @@ test('Pages output is restricted to public files and works under a repository pa
   assert.ok(!app.includes('/api/'));
   assert.ok(geometry.includes('manifold.wasm'));
   assert.ok(WebAssembly.validate(await readFile('site/manifold.wasm')));
+});
+
+test('both builds include GPLv3 and the licences of bundled dependencies', async () => {
+  const license = await readFile('LICENSE', 'utf8');
+  assert.match(license, /Version 3, 29 June 2007/);
+  for (const dir of ['site', 'dist']) {
+    assert.equal(await readFile(dir + '/license.txt', 'utf8'), license);
+    const notices = await readFile(dir + '/notices.txt', 'utf8');
+    assert.match(notices, /GPL-3.0-only/);
+    assert.ok(notices.includes('https://github.com/Ryoshoru/runeform'));
+    assert.ok(notices.includes('https://github.com/skillbert/rsmv/tree/'));
+    for (const name of ['array-timsort', 'comment-json', 'esprima', 'three', 'seek-bzip', 'lzma']) {
+      const file = name === 'esprima' ? 'LICENSE.BSD' : 'LICENSE';
+      assert.ok(notices.includes(await readFile('node_modules/' + name + '/' + file, 'utf8')), name);
+    }
+  }
+  const sw = await readFile('site/offline.js', 'utf8');
+  assert.ok(sw.includes('license.txt') && sw.includes('notices.txt'));
 });
 
 test('bundled worker filters snapshots and searches without local storage or a server', async (t) => {

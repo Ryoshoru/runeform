@@ -459,6 +459,28 @@ function fail(err) {
 }
 $('dismiss').onclick = () => message('');
 $('help').onclick = () => $('about').showModal();
+// Electron disables pop-ups. Read the same bundled files in Help on every platform.
+for (const link of $('licensing').querySelectorAll('a')) {
+  link.onclick = async (event) => {
+    event.preventDefault();
+    const box = $('licenceText');
+    box.hidden = false;
+    box.textContent = 'Loading…';
+    box.setAttribute('aria-label', link.textContent);
+    box.focus();
+    try {
+      const response = await fetch(link.href);
+      if (!response.ok) throw Error();
+      const text = await response.text();
+      if (box.getAttribute('aria-label') === link.textContent) {
+        box.textContent = text;
+        box.scrollTop = 0;
+      }
+    } catch {
+      box.textContent = 'Could not load this file. Please reload Runeform and try again.';
+    }
+  };
+}
 
 if (__PAGES__) {
   $('browserInfo').hidden = false;

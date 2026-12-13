@@ -3,7 +3,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { unpackSqliteBufferArchive } from 'alt1cache/src/cache/index';
-import { ArchiveSource, selectSnapshots, download, decompress } from './archive.js';
+import { decompress } from './compression.js';
+import { ArchiveSource, selectSnapshots, download } from './archive.js';
 const folder = process.env.RS3_DATA || join(homedir(), '.rs3-printable');
 async function save(file, bytes) {
   const temp = file + '.' + randomUUID();

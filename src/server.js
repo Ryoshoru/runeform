@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { Source, snapshots } from './cache.js';
 import { createApi } from './api.js';
 const files = {
+  '/notices.txt': 'notices.txt',
+  '/license.txt': 'license.txt',
   '/manifold.wasm': 'manifold.wasm',
   '/inter.woff2': 'inter.woff2',
   '/': 'index.html',
@@ -13,6 +15,7 @@ const files = {
   '/style.css': 'style.css',
 };
 const mime = {
+  txt: 'text/plain; charset=utf-8',
   wasm: 'application/wasm',
   woff2: 'font/woff2',
   html: 'text/html',

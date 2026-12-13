@@ -58,7 +58,7 @@ async function snapshots() {
   }
 }
 const api = createApi((s) => new ArchiveSource(s, storage), snapshots);
-// The LZMA library may install its own onmessage callback when first used.
+// The LZMA library may install its own onmessage callback.
 self.addEventListener('message', async ({ data: { id, endpoint, params } }) => {
   try {
     const result = endpoint === 'clearCache' ? await clearCache() : await api.request(endpoint, params);
