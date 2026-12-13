@@ -1,0 +1,179 @@
+import { zipSync, strToU8 } from 'fflate';
+
+export function bounds(data) {
+  const min = [Infinity, Infinity, Infinity],
+    max = min.map((x) => -x);
+  for (let i = 0; i < data.length; i++) {
+    const k = i % 3;
+    if (data[i] < min[k]) min[k] = data[i];
+    if (data[i] > max[k]) max[k] = data[i];
+  }
+  return { min, max, size: max.map((v, i) => v - min[i]) };
+}
+
+// Scale all visible parts together. This keeps the cache's shared origin intact.
+export function arrange(parts, length) {
+  const data = [];
+  for (const part of parts.filter((p) => p.visible)) {
+    const { xyz, offset, angle, factor } = part;
+    const c = Math.cos((angle * Math.PI) / 180) * factor,
+      s = Math.sin((angle * Math.PI) / 180) * factor;
+    for (let i = 0; i < xyz.length; i += 3) {
+      data.push(
+        c * xyz[i] - s * xyz[i + 1] + offset[0],
+        s * xyz[i] + c * xyz[i + 1] + offset[1],
+        factor * xyz[i + 2] + offset[2],
+      );
+    }
+  }
+  if (!data.length) throw Error('Enable at least one part.');
+  return fit(data, length);
+}
+export function fit(data, length) {
+  const { min, size } = bounds(data);
+  const k = length / Math.max(...size);
+  if (!Number.isFinite(k) || k <= 0) throw Error('Model has no measurable dimensions.');
+  const origin = [min[0] + size[0] / 2, min[1] + size[1] / 2, min[2]];
+  return Float32Array.from(data, (x, i) => (x - origin[i % 3]) * k);
+}
+
+export function inspect(xyz, clean = false) {
+  const map = new Map(),
+    edges = new Map(),
+    seen = new Set(),
+    verts = [],
+    faces = [];
+  let removed = 0;
+  function vertex(i) {
+    const x = xyz[i],
+      y = xyz[i + 1],
+      z = xyz[i + 2];
+    const key = x + ',' + y + ',' + z;
+    let id = map.get(key);
+    if (id === undefined) {
+      id = verts.length / 3;
+      map.set(key, id);
+      verts.push(x, y, z);
+    }
+    return id;
+  }
+  function edge(a, b) {
+    const key = Math.min(a, b) * 16777216 + Math.max(a, b);
+    // Each edge accumulates its incidence and signed winding.
+    const delta = 65536 + (a < b ? 1 : -1);
+    edges.set(key, (edges.get(key) || 0) + delta);
+  }
+  for (let i = 0; i < xyz.length; i += 9) {
+    const mark = verts.length;
+    const a = vertex(i),
+      b = vertex(i + 3),
+      c = vertex(i + 6);
+    if (clean) {
+      const key = [a, b, c].sort((a, b) => a - b).join('/');
+      const x = xyz[i + 3] - xyz[i],
+        y = xyz[i + 4] - xyz[i + 1],
+        z = xyz[i + 5] - xyz[i + 2];
+      const u = xyz[i + 6] - xyz[i],
+        v = xyz[i + 7] - xyz[i + 1],
+        w = xyz[i + 8] - xyz[i + 2];
+      if (seen.has(key) || Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) < 1e-10) {
+        // A collapsed face may be the only reference to a faraway point.
+        for (let q = mark; q < verts.length; q += 3) map.delete(verts.slice(q, q + 3).join(','));
+        verts.length = mark;
+        removed++;
+        continue;
+      }
+      seen.add(key);
+    }
+    faces.push(a, b, c);
+    edge(a, b);
+    edge(b, c);
+    edge(c, a);
+  }
+  if (!faces.length) throw Error('No triangles remain. Select a different model or preset.');
+  const roots = new Int32Array(verts.length / 3).fill(-1);
+  function root(i) {
+    if (roots[i] === -1) roots[i] = i;
+    while (roots[i] !== i) {
+      roots[i] = roots[roots[i]];
+      i = roots[i];
+    }
+    return i;
+  }
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = root(faces[i]);
+    roots[root(faces[i + 1])] = a;
+    roots[root(faces[i + 2])] = a;
+  }
+  let shells = 0;
+  roots.forEach((v, i) => {
+    if (v === i) shells++;
+  });
+  let open = 0,
+    bad = 0;
+  for (const n of edges.values()) {
+    if (Math.round(n / 65536) === 1) open++;
+    else if (n !== 131072) bad++;
+  }
+  return { verts: new Float32Array(verts), faces: new Uint32Array(faces), open, bad, removed, shells };
+}
+
+export function stl({ verts: v, faces: f }) {
+  const buf = new ArrayBuffer(84 + (50 * f.length) / 3),
+    view = new DataView(buf);
+  view.setUint32(80, f.length / 3, true);
+  let p = 84;
+  function write(x) {
+    view.setFloat32(p, x, true);
+    p += 4;
+  }
+  for (let i = 0; i < f.length; i += 3) {
+    const a = f[i] * 3,
+      b = f[i + 1] * 3,
+      c = f[i + 2] * 3;
+    const x = v[b] - v[a],
+      y = v[b + 1] - v[a + 1],
+      z = v[b + 2] - v[a + 2];
+    const u = v[c] - v[a],
+      w = v[c + 1] - v[a + 1],
+      h = v[c + 2] - v[a + 2];
+    const nx = y * h - z * w,
+      ny = z * u - x * h,
+      nz = x * w - y * u;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    write(nx / length);
+    write(ny / length);
+    write(nz / length);
+    for (const j of [a, b, c]) {
+      write(v[j]);
+      write(v[j + 1]);
+      write(v[j + 2]);
+    }
+    p += 2;
+  }
+  return buf;
+}
+
+export function threeMF({ verts: v, faces: f }) {
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices>',
+  ];
+  for (let i = 0; i < v.length; i += 3)
+    xml.push('<vertex x="' + v[i] + '" y="' + v[i + 1] + '" z="' + v[i + 2] + '"/>');
+  xml.push('</vertices><triangles>');
+  for (let i = 0; i < f.length; i += 3)
+    xml.push('<triangle v1="' + f[i] + '" v2="' + f[i + 1] + '" v3="' + f[i + 2] + '"/>');
+  xml.push('</triangles></mesh></object></resources><build><item objectid="1"/></build></model>');
+  return zipSync(
+    {
+      '[Content_Types].xml': strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
+      ),
+      '_rels/.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+      ),
+      '3D/3dmodel.model': strToU8(xml.join('')),
+    },
+    { level: 4 },
+  );
+}

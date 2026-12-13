@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Runeform · RS3 model exporter</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="35"
+          height="38"
+          viewBox="0 0 36 40"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.8"
+          stroke-linejoin="round"
+        >
+          <path d="M18 2 33 11v17L18 37 3 28V11z M3 11l15 9 15-9 M18 20v17 M11 7l15 9v8l-8 5-8-5v-9" /></svg
+        >Runeform
+      </div>
+      <span class="subtitle">RS3 model exporter</span>
+      <div class="spacer"></div>
+      <label class="source"
+        ><i data-lucide="database"></i
+        ><select id="source" aria-label="Cache snapshot">
+          <option>Connecting to OpenRS2…</option>
+        </select></label
+      >
+      <button id="help" class="icon" title="About and shortcuts" aria-label="Help">
+        <i data-lucide="circle-help"></i>
+      </button>
+    </header>
+    <main>
+      <aside id="left">
+        <h2>Model browser</h2>
+        <label class="search"
+          ><i data-lucide="search"></i
+          ><input
+            id="query"
+            type="search"
+            placeholder="Search name or ID"
+            aria-label="Search name or ID"
+            maxlength="100"
+          /><kbd>/</kbd></label
+        >
+        <div class="tabs" id="kinds">
+          <button value="npc" class="on">NPCs</button><button value="item">Items</button
+          ><button value="loc">Scenery</button><button value="model">Raw IDs</button>
+        </div>
+        <div class="caption"><span id="resultsLabel">Quick picks</span><span id="count"></span></div>
+        <div id="results"></div>
+        <div class="footnote">
+          <i data-lucide="info"></i
+          ><span
+            >Search uses cache names. Click a model to open it or use + to add it to the assembly.</span
+          >
+        </div>
+      </aside>
+      <section id="stage">
+        <div id="view"></div>
+        <div id="topview">
+          <div class="chip"><span class="dot"></span><span id="mode">Source mesh</span></div>
+          <div class="toolbar">
+            <button title="Shaded" id="shaded" class="icon on"><i data-lucide="box"></i></button>
+            <button title="Wireframe" id="wire" class="icon"><i data-lucide="pentagon"></i></button>
+            <button title="Toggle grid" id="grid" class="icon on"><i data-lucide="grid-3x3"></i></button>
+            <button title="Frame model (F)" id="frame" class="icon"><i data-lucide="scan"></i></button>
+          </div>
+        </div>
+        <div id="message" hidden role="status">
+          <div class="spinner"></div>
+          <span></span
+          ><button hidden id="dismiss" class="icon" title="Dismiss"><i data-lucide="x"></i></button>
+        </div>
+        <div id="bottomview">
+          <div class="readout"><label>Dimensions · mm</label><strong id="bounds">—</strong></div>
+          <div class="readout"><label>Triangles</label><strong id="triangles">—</strong></div>
+          <div class="spacer"></div>
+          <div class="toolbar" id="angles">
+            <button class="on">3D</button><button>Front</button><button>Side</button><button>Top</button>
+          </div>
+        </div>
+      </section>
+      <aside id="right">
+        <div id="scroll">
+          <section>
+            <div class="caption" id="identity">Selection</div>
+            <h1 id="name">Select a model</h1>
+            <select id="variant" aria-label="Model variant" hidden></select>
+            <div class="caption">Assembly <span id="partCount"></span></div>
+            <div id="parts"></div>
+          </section>
+          <section>
+            <h2>Print setup</h2>
+            <label class="row"
+              >Longest side
+              <span class="field"
+                ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
+              ></label
+            >
+            <div class="caption">Processing</div>
+            <div class="segment" id="presets">
+              <button value="raw" class="on">Original</button><button value="clean">Clean</button
+              ><button value="solid">FDM solid</button>
+            </div>
+            <p id="description">Keep the original triangles at the selected scale.</p>
+            <div hidden id="advanced">
+              <label class="row"
+                >Voxel detail<select id="resolution">
+                  <option value="96">Draft · 96</option>
+                  <option value="152" selected>Fine · 152</option>
+                  <option value="212">High · 212</option>
+                </select></label
+              >
+              <label class="row"
+                >Thickening<select id="thickness">
+                  <option value="0">None</option>
+                  <option value="1" selected>Light</option>
+                  <option value="2">Medium</option>
+                  <option value="3">Heavy</option>
+                </select></label
+              >
+              <p id="pitch"></p>
+            </div>
+            <div id="check" hidden>
+              <i data-lucide="activity"></i>
+              <div><b id="verdict"></b><span id="detail"></span></div>
+            </div>
+          </section>
+        </div>
+        <div id="save">
+          <div class="row">
+            File format
+            <div class="segment" id="formats">
+              <button value="3mf" class="on">3MF</button><button value="stl">STL</button
+              ><button value="glb">GLB</button>
+            </div>
+          </div>
+          <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span class="dot"></span><span id="status">Starting local workspace</span>
+      <div class="spacer"></div>
+      <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom</span>
+    </footer>
+    <dialog id="about">
+      <form method="dialog">
+        <button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>Runeform 0.1</h2>
+      <p>
+        Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
+        lookup downloads only the required indexes and groups. Older builds may lack name tables.
+      </p>
+      <p>
+        Press / to search, Enter to open the first result and F to frame the model. Expand a part to edit
+        its position in cache units, yaw or scale. Visible parts share a single final scale.
+      </p>
+      <p>
+        Exports contain static geometry. Original preserves triangles. Clean removes duplicate and
+        degenerate faces. FDM solid rebuilds the surface, fills enclosed spaces and can fuse or soften
+        details. Inspect detached shells, thin areas and supports in your slicer.
+      </p>
+      <p>Powered by Skillbert’s RSMV and OpenRS2. For personal projects only. No affiliation with Jagex.</p>
+      <p>
+        Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan
+        Content Policy. This content is not endorsed by or affiliated with Jagex.
+      </p>
+    </dialog>
+  </body>
+</html>

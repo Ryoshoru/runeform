@@ -1,0 +1,472 @@
+import {
+  createIcons,
+  createElement,
+  Database,
+  CircleHelp,
+  Search,
+  Info,
+  Box,
+  Pentagon,
+  Grid3x3,
+  Scan,
+  X,
+  Activity,
+  Download,
+  Plus,
+  ChevronDown,
+  ChevronUp,
+  Trash2,
+  Skull,
+  Dog,
+  Flame,
+  Trees,
+  Package,
+  Origami,
+  User,
+  Boxes,
+  Gem,
+  Shell,
+  Cat,
+} from 'lucide';
+import { preview } from './preview.js';
+
+const $ = (id) => document.getElementById(id);
+const show = (id, value) => ($(id).textContent = value);
+const fmt = (n) => n.toLocaleString('en-US');
+const el = (tag, cls = '', text = '') => {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.textContent = text;
+  return e;
+};
+const icon = (symbol) => createElement(symbol, { class: 'lucide' });
+function button(symbol, label, callback) {
+  const b = el('button', 'icon');
+  b.title = label;
+  b.setAttribute('aria-label', label);
+  b.append(icon(symbol));
+  b.onclick = callback;
+  return b;
+}
+createIcons({
+  icons: {
+    Database,
+    CircleHelp,
+    Search,
+    Info,
+    Box,
+    Pentagon,
+    Grid3x3,
+    Grid3X3: Grid3x3,
+    Scan,
+    X,
+    Activity,
+    Download,
+  },
+});
+let kind = 'npc',
+  parts = [],
+  model,
+  worker,
+  searchTimer,
+  searchIndex = 0,
+  modelIndex = 0;
+let preset = 'raw',
+  format = '3mf',
+  busy = false,
+  ready = false,
+  view;
+const names = { npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
+const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid' };
+function message(text, error = false) {
+  $('message').hidden = !text;
+  $('message').classList.toggle('error', error);
+  $('message').querySelector('span').textContent = text;
+  $('dismiss').hidden = !error;
+  $('message').querySelector('.spinner').hidden = error;
+}
+function block(text) {
+  busy = !!text;
+  $('source').disabled = busy;
+  $('left').inert = busy;
+  $('export').disabled = busy || !ready;
+  for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
+    field.disabled = busy;
+  message(text);
+}
+function fail(err) {
+  block('');
+  message(err.message || String(err), true);
+}
+$('dismiss').onclick = () => message('');
+$('help').onclick = () => $('about').showModal();
+
+async function api(endpoint, params = {}) {
+  const url =
+    '/api/' + endpoint + '?' + new URLSearchParams({ kind, source: $('source').value, ...params });
+  const r = await fetch(url);
+  const data = await r.json();
+  if (!r.ok) throw Error(data.error);
+  return data;
+}
+function pickIcon(id) {
+  if (kind !== 'npc') return { item: Package, loc: Trees, model: Boxes }[kind];
+  return (
+    { 50: Skull, 53: Flame, 5917: Dog, 89: Origami, 54: Flame, 0: User, 133: Gem, 1693: Shell }[id] || Cat
+  );
+}
+function highlight() {
+  for (const row of $('results').children)
+    row.classList.toggle('on', model?.kind === kind && model?.id === Number(row.dataset.id));
+}
+async function search() {
+  const seq = ++searchIndex,
+    q = $('query').value.trim();
+  show('resultsLabel', q ? 'Search results' : 'Quick picks');
+  show('count', '');
+  $('results').replaceChildren(el('p', 'note', 'Looking up models…'));
+  try {
+    const list = await api('search', { q });
+    if (seq !== searchIndex) return;
+    $('results').replaceChildren();
+    show('count', list.length === 60 ? '60+' : list.length);
+    if (!list.length) $('results').append(el('p', 'note', 'No matches. Try fewer words or enter an ID.'));
+    for (const { id, name } of list) {
+      const row = el('div', 'result'),
+        pick = el('button', 'pick'),
+        badge = el('span', 'glyph'),
+        label = el('span');
+      badge.append(icon(pickIcon(id)));
+      label.append(el('b', '', name), el('small', '', names[kind] + ' · ' + id));
+      pick.append(badge, label);
+      pick.title = name;
+      pick.onclick = () => load(id);
+      row.dataset.id = id;
+      row.append(
+        pick,
+        button(Plus, 'Add ' + name + ' to assembly', () => load(id, true)),
+      );
+      $('results').append(row);
+    }
+    highlight();
+  } catch (e) {
+    if (seq === searchIndex)
+      $('results').replaceChildren(
+        el('p', 'note', 'Name lookup unavailable. Try a numeric ID. ' + e.message),
+      );
+  }
+}
+function select(group, target) {
+  for (const b of $(group).children) b.classList.toggle('on', b === target);
+}
+$('query').oninput = () => {
+  clearTimeout(searchTimer);
+  searchIndex++;
+  searchTimer = setTimeout(search, 230);
+};
+$('query').onkeydown = async (e) => {
+  if (e.key === 'Enter') {
+    clearTimeout(searchTimer);
+    const seq = searchIndex + 1;
+    await search();
+    if (seq === searchIndex && !busy) $('results').querySelector('.pick')?.click();
+  }
+};
+$('kinds').onclick = (e) => {
+  if (!e.target.value) return;
+  kind = e.target.value;
+  select('kinds', e.target);
+  $('query').value = '';
+  search();
+};
+
+async function load(id, append = false, variant = 0, category = kind) {
+  if (busy && ready) return;
+  const seq = ++modelIndex;
+  if (!parts.length) append = false;
+  block('Loading ' + names[category] + ' #' + id + '…');
+  try {
+    const data = await api('model', { id, variant, kind: category });
+    if (seq !== modelIndex) return;
+    if (!append) {
+      parts = [];
+      model = data;
+    }
+    parts.push(
+      ...data.parts.map((p) => ({
+        id: p.id,
+        xyz: new Float32Array(p.xyz),
+        visible: true,
+        offset: [0, 0, 0],
+        angle: 0,
+        factor: 1,
+        owner: data.name,
+      })),
+    );
+    show('identity', names[model.kind] + ' · ' + model.id);
+    show('name', model.name);
+    $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
+    $('variant').value = model.variant;
+    $('variant').hidden =
+      model.choices.length < 2 ||
+      parts.length !== model.parts.length ||
+      parts.some((p, i) => p.id !== model.parts[i]?.id);
+    highlight();
+    drawParts();
+    processMesh(true);
+  } catch (e) {
+    if (seq === modelIndex) {
+      $('variant').value = model?.variant ?? 0;
+      fail(e);
+    }
+  }
+}
+$('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind);
+function drawParts() {
+  const host = $('parts');
+  host.replaceChildren();
+  show('partCount', parts.filter((p) => p.visible).length + ' / ' + parts.length);
+  for (const p of parts) {
+    const row = el('div', 'part'),
+      check = el('input'),
+      edit = el('div', 'edit');
+    check.type = 'checkbox';
+    check.checked = p.visible;
+    check.title = 'Include model ' + p.id;
+    check.onchange = () => {
+      p.visible = check.checked;
+      drawParts();
+      processMesh(true);
+    };
+    edit.hidden = !p.edit;
+    for (const [label, key, idx, min, max] of [
+      ['X', 'offset', 0, -1e6, 1e6],
+      ['Y', 'offset', 1, -1e6, 1e6],
+      ['Z', 'offset', 2, -1e6, 1e6],
+      ['Yaw °', 'angle', null, -360, 360],
+      ['Scale', 'factor', null, 0.001, 100],
+    ]) {
+      const l = el('label', '', label),
+        input = el('input');
+      input.type = 'number';
+      input.step = key === 'factor' ? 0.05 : 1;
+      input.min = min;
+      input.max = max;
+      input.value = idx === null ? p[key] : p[key][idx];
+      input.onchange = () => {
+        const value = Math.min(max, Math.max(min, Number(input.value)));
+        input.value = value;
+        if (idx === null) p[key] = value;
+        else p[key][idx] = value;
+        processMesh(true);
+      };
+      l.append(input);
+      edit.append(l);
+    }
+    const label = el('span', '', 'Model ' + p.id);
+    label.title = p.owner;
+    row.append(
+      check,
+      label,
+      el('div', 'spacer'),
+      el('small', '', fmt(p.xyz.length / 9) + ' tri'),
+      button(p.edit ? ChevronUp : ChevronDown, 'Transform part', () => {
+        p.edit = !p.edit;
+        drawParts();
+      }),
+    );
+    if (parts.length > 1)
+      edit.append(
+        button(Trash2, 'Remove part', () => {
+          parts = parts.filter((other) => other !== p);
+          if (!parts.some((part) => part.owner === model.name)) show('name', 'Custom assembly');
+          $('variant').hidden = true;
+          drawParts();
+          processMesh(true);
+        }),
+      );
+    host.append(row, edit);
+  }
+}
+
+function processMesh(reset = false) {
+  worker?.terminate();
+  ready = false;
+  $('check').hidden = true;
+  const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
+  $('length').value = length;
+  const resolution = Number($('resolution').value),
+    radius = Number($('thickness').value);
+  show(
+    'pitch',
+    (length / resolution).toFixed(2) +
+      ' mm per voxel · ' +
+      radius +
+      ' extra layer' +
+      (radius === 1 ? '' : 's'),
+  );
+  if (!parts.some((p) => p.visible)) {
+    $('view').hidden = true;
+    show('bounds', '—');
+    show('triangles', '—');
+    block('');
+    return;
+  }
+  $('view').hidden = false;
+  block(preset === 'solid' ? 'Rebuilding solid surface…' : 'Preparing geometry…');
+  worker = new Worker('/work.js', { type: 'module' });
+  worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
+  worker.onmessage = ({ data: r }) => {
+    if (r.error) {
+      $('view').hidden = true;
+      fail(Error(r.error));
+      return;
+    }
+    if (r.bytes) {
+      download(r.bytes);
+      return;
+    }
+    view.show(r, reset);
+    ready = true;
+    show('mode', presets[preset]);
+    show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
+    show('triangles', fmt(r.faces.length / 3));
+    const warn = r.open || r.bad || r.shells > 1;
+    $('check').hidden = false;
+    $('check').classList.toggle('warn', !!warn);
+    show(
+      'verdict',
+      r.open || r.bad
+        ? 'Check mesh before slicing'
+        : r.shells > 1
+          ? 'Disconnected shells'
+          : 'Edge checks passed',
+    );
+    show(
+      'detail',
+      [
+        r.open + ' open edges',
+        r.bad + ' edge conflicts',
+        r.shells + ' shell' + (r.shells === 1 ? '' : 's'),
+        r.removed ? fmt(r.removed) + ' faces removed' : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    );
+    block('');
+  };
+  worker.postMessage({ parts, length, preset, resolution, radius });
+}
+for (const id of ['length', 'resolution', 'thickness']) $(id).onchange = () => processMesh(true);
+$('presets').onclick = (e) => {
+  if (!e.target.value) return;
+  preset = e.target.value;
+  select('presets', e.target);
+  $('advanced').hidden = preset !== 'solid';
+  show(
+    'description',
+    {
+      raw: 'Keep the original triangles at the selected scale.',
+      clean: 'Weld coincident vertices and remove duplicate and zero-area triangles.',
+      solid:
+        'Fill enclosed cavities and thicken thin surfaces. Nearby parts may fuse and fine details may soften.',
+    }[preset],
+  );
+  processMesh();
+};
+$('formats').onclick = (e) => {
+  if (!e.target.value) return;
+  format = e.target.value;
+  select('formats', e.target);
+  $('export').querySelector('span').textContent = 'Export ' + format.toUpperCase();
+};
+function download(bytes) {
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  a.download =
+    [model.name.replace(/[^a-z0-9]+/gi, '-'), model.id, preset, $('length').value + 'mm'].join('_') +
+    '.' +
+    format;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  block('');
+}
+$('export').onclick = async () => {
+  block('Encoding ' + format.toUpperCase() + '…');
+  try {
+    if (format === 'glb') download(await view.glb());
+    else worker.postMessage({ format });
+  } catch (e) {
+    fail(e);
+  }
+};
+$('frame').onclick = () => view.frame();
+$('angles').onclick = (e) => {
+  if (e.target.tagName === 'BUTTON') {
+    select('angles', e.target);
+    view.frame(e.target.textContent);
+  }
+};
+$('grid').onclick = () => $('grid').classList.toggle('on', view.grid());
+for (const id of ['wire', 'shaded'])
+  $(id).onclick = () => {
+    view.wire(id === 'wire');
+    $('wire').classList.toggle('on', id === 'wire');
+    $('shaded').classList.toggle('on', id === 'shaded');
+  };
+document.addEventListener('keydown', (e) => {
+  if (
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    ['INPUT', 'SELECT'].includes(e.target.tagName) ||
+    $('about').open
+  )
+    return;
+  if (busy) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    $('query').focus();
+  }
+  if (e.key.toLowerCase() === 'f') view?.frame();
+});
+function switchSource() {
+  const source = $('source');
+  show(
+    'status',
+    source.value === 'local' ? 'Local NXT cache' : source.selectedOptions[0].text + ' · On demand',
+  );
+  ready = false;
+  worker?.terminate();
+  parts = [];
+  drawParts();
+  $('variant').hidden = true;
+  $('check').hidden = true;
+  $('view').hidden = true;
+  show('bounds', '—');
+  show('triangles', '—');
+  const previous = model;
+  model = null;
+  show('name', 'Select a model');
+  show('identity', 'Selection');
+  search();
+  load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc');
+}
+async function boot() {
+  block('Reading cache snapshots…');
+  try {
+    view = preview($('view'));
+    const { list, hasLocal } = await api('sources');
+    if (!list.length && !hasLocal) throw Error('No supported cache found.');
+    $('source').replaceChildren(
+      ...list.map((s) => new Option('OpenRS2 · ' + s.date + ' · #' + s.id, s.id)),
+    );
+    if (hasLocal) $('source').add(new Option('Local NXT cache', 'local'));
+    $('source').onchange = switchSource;
+    switchSource();
+  } catch (e) {
+    show('status', 'Workspace unavailable');
+    fail(e);
+  }
+}
+boot();
