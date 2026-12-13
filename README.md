@@ -2,7 +2,11 @@
 
 **[Launch Runeform in your browser](https://ryoshoru.github.io/rs3-printable-model-exporter/)**
 
-A browser and desktop app for finding RuneScape 3 models, assembling their parts and preparing colour 3MF files for a slicer. Uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
+[![Runeform showing Amaskitty on a custom display base, with the model browser, nine filament colours, FDM settings and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/rs3-printable-model-exporter/)
+
+Find a RuneScape 3 model or import your player, choose a pose and add a display base. Match the colours to your filaments and export a colour 3MF or an STL for your slicer.
+
+Runeform runs in the browser or on desktop using [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
 
 ## Open in the browser
 
