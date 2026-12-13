@@ -45,18 +45,24 @@ def exercise(page, url):
             assert find("#player").is_disabled() == (game == "osrs")
         panel("browse")
         layout(1270, 900)
+        page.wait_for_selector("body:not(.compact)")
+        assert canvas.bounding_box()["width"] > 600
 
         def positions():
             find("#poseStudio").wait_for()
             ids = ["query", "game", "paint", "view", "modelHeader", "poseChoice",
                    "poseStudio", "presets", "formats", "export"]
-            return {key: find("#" + key).bounding_box() for key in ids}
+            return page.evaluate("""ids => Object.fromEntries(ids.map(id => {
+                const {x, y, width, height} = document.getElementById(id).getBoundingClientRect();
+                return [id, [x, y, width, height]];
+            }))""", ids)
 
         original = positions()
         for game in ["osrs", "rs3"]:
             find(f'#game button[value="{game}"]').click()
             ready()
-            assert positions() == original
+            current = positions()
+            assert current == original, (original, current)
         layout(344, 818)
     panel("save")
     find('#formats button[value="stl"]').tap()
