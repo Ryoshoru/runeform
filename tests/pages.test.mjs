@@ -25,10 +25,7 @@ test('Pages output is restricted to public files and works under a repository pa
   );
   for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
     const target = new URL(link, base);
-    assert.ok(
-      target.href.startsWith(base.href) && names.includes(target.href.slice(base.href.length)),
-      link,
-    );
+    assert.ok(target.href.startsWith(base.href) && names.includes(target.href.slice(base.href.length)), link);
   }
   assert.ok(css.includes('./inter.woff2'));
   assert.ok(app.includes('./cache.js') && app.includes('./work.js'));
@@ -44,6 +41,7 @@ test('both builds include GPLv3 and the licences of bundled dependencies', async
     assert.equal(await readFile(dir + '/license.txt', 'utf8'), license);
     const notices = await readFile(dir + '/notices.txt', 'utf8');
     assert.match(notices, /GPL-3.0-only/);
+    assert.ok(notices.includes(await readFile('docs/cache2.LICENSE', 'utf8')));
     assert.ok(notices.includes('https://github.com/Ryoshoru/runeform'));
     assert.ok(notices.includes('https://github.com/skillbert/rsmv/tree/'));
     for (const name of ['array-timsort', 'comment-json', 'esprima', 'three', 'seek-bzip', 'lzma']) {
@@ -69,7 +67,13 @@ test('bundled worker filters snapshots and searches without local storage or a s
   };
   t.mock.method(globalThis, 'fetch', async (url) => {
     assert.equal(url, 'https://archive.openrs2.org/caches.json');
-    return Response.json([{ ...row, id: 1, game: 'oldschool' }, row, { ...row, id: 2, valid_indexes: 40 }]);
+    const osrs = { ...row, id: 2796, game: 'oldschool', builds: [{ major: 243 }] };
+    return Response.json([
+      { ...osrs, id: 1, builds: [{ major: 229 }] },
+      osrs,
+      row,
+      { ...row, id: 2, valid_indexes: 40 },
+    ]);
   });
   globalThis.self = scope;
   t.after(() => delete globalThis.self);
@@ -81,8 +85,15 @@ test('bundled worker filters snapshots and searches without local storage or a s
     });
   assert.deepEqual(await request('sources'), {
     hasLocal: false,
-    list: [{ id: 2798, date: '2026-12-11', build: 952 }],
+    list: [
+      { id: 2798, date: '2026-12-11', build: 952 },
+      { id: 2796, date: '2026-12-11', build: 243, oldschool: true },
+    ],
   });
+  const osrs = { kind: 'npc', source: '2796' };
+  assert.equal((await request('search', osrs))[0].id, 239);
+  assert.match(await request('poses', { ...osrs, id: 239 }), /RS3 only/);
+  assert.match(await request('model', { ...osrs, kind: 'player' }), /RS3 only/);
   const args = { kind: 'npc', source: '2798' };
   assert.equal((await request('search', args))[0].id, 50);
   assert.deepEqual(await request('search', { ...args, q: '5917' }), [{ id: 5917, name: 'NPC #5917' }]);

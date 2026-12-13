@@ -3111,3 +3111,225 @@ body.compact dialog {
     position: static;
   }
 }
+
+/* Keep identity separate from scrollable setup and the fixed export action. */
+#modelHeader {
+  padding: 16px 18px 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+#modelHeader h1 {
+  font-size: 18px;
+  margin: 5px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#modelHeader select {
+  margin-top: 10px;
+}
+body:not(.compact) #modelHeader {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+body:not(.compact) #scroll {
+  scroll-padding-top: var(--identity-height, 110px);
+}
+body.compact:not([data-panel='parts']) #modelHeader {
+  display: none;
+}
+body.compact #modelHeader {
+  padding: 10px 15px;
+}
+body.compact #modelHeader h1 {
+  white-space: normal;
+}
+#scroll #assembly {
+  padding-block: 12px;
+}
+#assembly #posing:first-of-type {
+  margin-top: 0;
+}
+#partPanel:not(:first-child) {
+  margin-top: 8px;
+}
+#partPanel summary,
+#paletteTools summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 9px 2px;
+  list-style: none;
+}
+#partPanel summary::-webkit-details-marker,
+#paletteTools summary::-webkit-details-marker {
+  display: none;
+}
+#partPanel summary:after,
+#paletteTools summary:after {
+  content: '';
+  margin-left: 3px;
+  margin-right: 2px;
+  width: 6px;
+  height: 6px;
+  transform: rotate(-45deg);
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+}
+#paletteTools summary:after {
+  margin-left: auto;
+}
+#partPanel[open] summary:after,
+#paletteTools[open] summary:after {
+  transform: rotate(45deg);
+}
+#partPanel summary:hover,
+#paletteTools summary:hover {
+  color: var(--accent);
+}
+#partCount {
+  color: var(--muted);
+  font-size: 11px;
+  margin-left: auto;
+  font-weight: 450;
+}
+#paletteTools {
+  border-block: 1px solid var(--border);
+}
+#paletteTools[open] {
+  padding-bottom: 10px;
+}
+#paint {
+  max-height: 62%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#save {
+  padding-block: 13px;
+  overflow: auto;
+  max-height: 48%;
+  scrollbar-width: thin;
+}
+body.compact #save,
+body.compact #paint {
+  max-height: none;
+}
+#outputSummary {
+  margin-top: 10px;
+}
+#fileHint {
+  color: #c6d3de;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+#save #previewFile,
+#save #meshAlert {
+  font-size: 11.5px;
+  text-align: left;
+  color: var(--accent);
+  line-height: 1.5;
+  padding: 4px 0;
+  margin-top: 3px;
+}
+#save #meshAlert {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #31291f;
+  color: #ffd299;
+  justify-content: space-between;
+}
+#save #meshAlert.pass {
+  color: var(--accent);
+  background: #193433;
+}
+#outputSummary #check {
+  margin: 5px 0 0;
+}
+#meshAlert[aria-expanded='false'] + #check {
+  display: none;
+}
+#meshAlert[aria-expanded='true']:after {
+  transform: rotate(90deg);
+}
+#meshAlert:after {
+  content: '›';
+  font-size: 16px;
+  line-height: 1;
+}
+#save #previewFile:hover,
+#meshAlert:hover {
+  text-decoration: underline;
+}
+body.compact #save #meshAlert {
+  display: none;
+}
+#exitPreview {
+  position: absolute;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 10px 16px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  background: #102123ed;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 8px;
+}
+#stage.filePreview :is(#brush, #compare, #inspectPrint),
+#inspectPrint.on svg {
+  display: none;
+}
+#stage #inspectPrint.on {
+  font-size: 11px;
+}
+@container (max-height:400px) and (min-width:540px) {
+  #exitPreview {
+    top: 6px;
+  }
+}
+#cacheSource {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#cacheSource .source {
+  min-width: 0;
+}
+#cacheSource #source {
+  max-width: 100%;
+}
+#game {
+  font-weight: 550;
+}
+#osrsNote {
+  font-size: 11px;
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+body.compact #cacheSource {
+  width: 100%;
+  gap: 5px;
+}
+body.compact #game {
+  max-width: 43%;
+  flex: none;
+  padding-inline: 5px;
+}
+body.compact.oldschool #browserTools .search {
+  margin-right: 0;
+}
+body.compact #osrsNote {
+  display: none;
+}
+body.largeUI .subtitle {
+  display: none;
+}

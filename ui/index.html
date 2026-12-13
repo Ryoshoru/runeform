@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <title>Runeform · RS3 model exporter</title>
+    <title>Runeform · RuneScape model exporter</title>
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
   </head>
@@ -26,14 +26,19 @@
         >Runeform
       </div>
       <div id="mobileTitle"><strong id="mobileName">Runeform</strong></div>
-      <span class="subtitle">RS3 model exporter</span>
+      <span class="subtitle">RuneScape model exporter</span>
       <div class="spacer"></div>
-      <label class="source"
-        ><i data-lucide="database"></i
-        ><select id="source" aria-label="Cache snapshot">
-          <option>Connecting to OpenRS2…</option>
-        </select></label
-      >
+      <div id="cacheSource">
+        <select id="game" aria-label="Game" hidden>
+          <option value="rs3">RuneScape 3</option>
+          <option value="osrs">OSRS · Beta</option>
+        </select>
+        <label class="source"><i data-lucide="database"></i>
+          <select id="source" aria-label="Cache snapshot">
+            <option>Connecting to OpenRS2…</option>
+          </select>
+        </label>
+      </div>
       <button
         id="projects"
         class="icon"
@@ -63,6 +68,7 @@
               <h2>Model browser</h2>
               <button id="player"><i data-lucide="user"></i> Player</button>
             </div>
+            <p id="osrsNote" hidden>OSRS Beta · Static models and face colours. No poses or player imports.</p>
             <label class="search"
               ><i data-lucide="search"></i
               ><input
@@ -117,20 +123,23 @@
                 </select>
               </label>
               <div id="swatches"></div>
-              <div class="paletteActions">
-                <button id="spools" class="tool">My filaments</button>
-                <button id="palettes" class="tool">Compare colours</button>
-              </div>
-              <label class="row"
-                >Merge patches below
-                <select id="threshold">
-                  <option value="0">Off</option>
-                  <option value="0.25" selected>0.25 mm²</option>
-                  <option value="0.5">0.5 mm²</option>
-                  <option value="1">1 mm²</option>
-                  <option value="2">2 mm²</option>
-                </select>
-              </label>
+              <details id="paletteTools">
+                <summary>Filament tools</summary>
+                <div class="paletteActions">
+                  <button id="spools" class="tool">My filaments</button>
+                  <button id="palettes" class="tool">Compare colours</button>
+                </div>
+                <label class="row"
+                  >Merge patches below
+                  <select id="threshold">
+                    <option value="0">Off</option>
+                    <option value="0.25" selected>0.25 mm²</option>
+                    <option value="0.5">0.5 mm²</option>
+                    <option value="1">1 mm²</option>
+                    <option value="2">2 mm²</option>
+                  </select>
+                </label>
+              </details>
             </div>
             <div class="row"><span id="paintHint"></span><button id="resetPaint" hidden>Reset</button></div>
             <p id="layerNote" hidden></p>
@@ -139,10 +148,12 @@
         </aside>
         <aside id="right">
           <div id="scroll">
-            <section id="assembly">
+            <div id="modelHeader">
               <div class="caption" id="identity">Selection</div>
               <h1 id="name">Select a model</h1>
               <select id="variant" aria-label="Model variant" hidden></select>
+            </div>
+            <section id="assembly">
               <button id="equipment" class="tool" hidden>Try on equipment</button>
               <div id="posing" hidden>
                 <span id="poseLoading" class="helper" role="status">Loading poses…</span>
@@ -156,12 +167,14 @@
                 <button id="poseStudio" class="tool" hidden>Pose studio</button>
               </div>
               <button id="sceneLayout" class="tool" hidden>Arrange scene</button>
-              <div class="caption">Assembly <span id="partCount"></span></div>
-              <div id="parts"></div>
-              <label id="markers" hidden
-                ><input type="checkbox" checked id="hideMarkers" /> Hide transparent faces
-                <span id="markerCount"></span
-              ></label>
+              <details id="partPanel">
+                <summary>Assembly <span id="partCount"></span></summary>
+                <div id="parts"></div>
+                <label id="markers" hidden
+                  ><input type="checkbox" checked id="hideMarkers" /> Hide transparent faces
+                  <span id="markerCount"></span
+                ></label>
+              </details>
             </section>
             <section id="printSetup">
               <h2>Print setup</h2>
@@ -424,7 +437,11 @@
             <label class="toggle" hidden id="projectRow"
               ><input type="checkbox" id="slicerProject" />Painted slicer project · Beta</label
             >
-            <p id="fileHint" hidden></p>
+            <div id="outputSummary" hidden>
+              <p id="fileHint" aria-live="polite"></p>
+              <button id="previewFile" aria-pressed="false" hidden>Preview export</button>
+              <button id="meshAlert" aria-expanded="false" aria-controls="check"></button>
+            </div>
             <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
         </aside>
@@ -434,12 +451,13 @@
           <i data-lucide="minimize-2"></i>
         </button>
         <div id="view"></div>
+        <button id="exitPreview" hidden>Exit export preview</button>
         <div id="cursor" hidden></div>
         <div id="topview">
           <div class="chip"><span class="dot"></span><span id="mode">Source mesh</span></div>
           <div class="toolbar">
             <button id="inspectPrint" title="Toggle print inspection" hidden>
-              <i data-lucide="activity"></i> Inspect
+              <i data-lucide="activity"></i><span>Inspect</span>
             </button>
             <button title="Compare original and result" aria-label="Compare models" id="compare" class="icon" hidden><i data-lucide="columns-2"></i></button>
             <button title="Paint surface (B)" aria-label="Paint surface" id="brush" class="icon" disabled>
@@ -566,7 +584,7 @@
         </select>
       </label>
       <p>
-        Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
+        Browse RuneScape 3 or Old School by name or ID. OSRS Beta supports static NPCs, items, scenery and raw models. Textured OSRS faces use grey. Player import and animation require RS3. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
       </p>
       <p id="touchHelp">

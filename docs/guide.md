@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md) · **[Open Runeform](https://ryoshoru.github.io/runeform/)**
 
-- **Get started** · [First print](#try-a-first-print) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
+- **Get started** · [First print](#try-a-first-print) · [OSRS beta](#old-school-runescape-beta) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
 - **Build a scene** · [Projects](#projects-and-the-gallery) · [Pose studio](#pose-studio-and-scenes) · [Display bases](#poses-and-display-bases)
 - **Prepare a print** · [Presets](#print-presets) · [Smoothing](#smoothing) · [Loose pieces](#review-and-export-loose-pieces) · [Splitting](#split-a-connected-print) · [Resin](#sla-resin)
 - **Add colour** · [Textures](#view-the-original-textures) · [Filament matching](#matching-your-own-filaments) · [Painting](#paint-the-print-surface) · [Colour export](#colour-workflow)
@@ -58,11 +58,11 @@ Under **Inspect print**, **Original preview** temporarily shows the unprocessed 
 
 ## Matching your own filaments
 
-**Compare colours** shows the sampled face colours beside a candidate filament palette. Try different limits before applying. Tap a face to reserve its exact colour and protect that shade from small-patch merging, for example on eyes or jewellery. Tap its chip to release it. Protection follows the RGB value across the model and uses one slot per present shade. The comparison shows automatic assignments before manual paint and spool matching. A multi-part equipment slot also offers **Match** under the part colour.
+Under **Filaments → Filament tools**, **Compare colours** shows the sampled face colours beside a candidate filament palette. Try different limits before applying. Tap a face to reserve its exact colour and protect that shade from small-patch merging, for example on eyes or jewellery. Tap its chip to release it. Protection follows the RGB value across the model and uses one slot per present shade. The comparison shows automatic assignments before manual paint and spool matching. A multi-part equipment slot also offers **Match** under the part colour.
 
 The estimate counts distinct surface colours minus one in each horizontal 0.2 mm layer. It ignores tool order, transitions between layers, infill, supports and slicer simplification. Use it to compare palettes on the same upright model.
 
-In **Colour → Filaments → My filaments**, add named spools with optional manufacturer and material fields, or save the current swatches. Matching uses colour only. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
+In **Colour → Filaments → Filament tools → My filaments**, add named spools with optional manufacturer and material fields, or save the current swatches. Matching uses colour only. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
 
 **Use a slicer project** loads a small trusted Bambu Studio or OrcaSlicer 3MF as a settings template. Choose a project saved with the intended machine, process and filament slots. It matches to the first nine solid colours and enables **Painted slicer project** for a single 3MF. The file keeps project settings, including any custom machine code. It replaces the scene with your model and painted triangle assignments. Extra plates, embedded presets, thumbnails, supports and sliced toolpaths are not copied. Check printer, nozzle, material and slot choices after opening. Only use templates you trust. Clear the checkbox for standard 3MF. Separate ZIP exports always use standard files.
 
@@ -87,6 +87,14 @@ npm start
 ```
 
 For a locally hosted session with desktop cache access, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:38673). The web server binds only to loopback. The desktop app uses an ephemeral loopback port and a sandboxed renderer. A WebGL 2 capable browser is required.
+
+## Old School RuneScape beta
+
+Choose **OSRS · Beta** beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
+
+- Search NPCs, items and scenery by name or ID, or use **Raw IDs** for individual models. Open **Assembly** to inspect the parts of a model. Use the variant menu for alternate shapes, heads or worn items where available.
+- Use the existing colour, base and print tools, then export a 3MF, STL or GLB. The beta reads face colours and recolours. Textured OSRS faces use grey, including in GLB. Some objects depend on game state or use unsupported definitions and may be absent from search.
+- OSRS uses live English OpenRS2 snapshots from build 230 onward. Try snapshot **#2796** if a newer one fails. Local NXT cache access, player imports, poses, animations and original texture maps are RS3 features.
 
 ## Try a first print
 
@@ -121,9 +129,15 @@ Use the **Compare models** icon in the viewport toolbar. Drag the divider or use
 
 For non-player models select another cache in the comparison to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
 
+## Review an export
+
+The export panel summarises what your file contains. For a textured model going to 3MF, choose **Preview export** to see the sampled triangle colours. For a coloured model going to STL, it shows the bare geometry. Exit the preview to restore your original view. The preview leaves the file settings, paint and camera alone.
+
+Open the mesh status next to **Export** for counts and loose-piece review. On phones the details appear directly in **Export**. Edge checks alone cannot guarantee a successful print. Verify the sliced layers.
+
 ## View the original textures
 
-New models open in **Full colour**. Select **Original** or **Clean** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
+New models open in **Full colour**. Select **Original** or **Clean** and choose **Top** on the RS3 King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
 
 - A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
 - **3MF** uses sampled face colours. **STL** contains the triangles only. In Full colour, Original and Clean keep the underlying triangles at transparent pixels.
@@ -306,6 +320,8 @@ $env:RS3_LIVE = "2798"
 npm test
 Remove-Item Env:RS3_LIVE
 ```
+
+Set `OSRS_LIVE` to `2796` for the optional Old School tests. They check name search, all five parts of NPC 239 (2,639 triangles), item 4151, scenery 1276 and raw model 1570.
 
 Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers repeatable poses for NPCs 50 and 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
 

@@ -1,12 +1,14 @@
-# Runeform · RuneScape 3 model exporter
+# Runeform · RuneScape model exporter
 
-Turn your RuneScape character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
+Turn your RS3 character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
+
+**Old School RuneScape beta** · Switch games to browse static NPCs, items, scenery and raw models. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
 
 **[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 
 [![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 
-## Pose your character
+## Pose your RS3 character
 
 Pause an in-game animation on the frame you like. In **Pose studio**, drag a hand, pin the feet or rotate a joint in 3D. Try **Mirror** on Amaskitty (NPC `32217`) to pose both arms together.
 
@@ -26,7 +28,7 @@ Set your figure on cobblestones, temple rings or lava fissures. **Shuffle** the 
 
 ---
 
-Built with [Skillbert’s RSMV](https://github.com/skillbert/rsmv), [OpenRS2](https://archive.openrs2.org/) and [Three.js](https://threejs.org/). [Runeform code licence (GPLv3)](LICENSE) · [Third-party terms](docs/licensing.md)
+Built with [Skillbert’s RSMV](https://github.com/skillbert/rsmv), [OpenRS2](https://archive.openrs2.org/), [cache2](https://github.com/abextm/cache2) and [Three.js](https://threejs.org/). [Runeform code licence (GPLv3)](LICENSE) · [Third-party terms](docs/licensing.md)
 
 Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
 

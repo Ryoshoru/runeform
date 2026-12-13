@@ -114,7 +114,28 @@ for (const name of [...packages].sort()) {
     );
     continue;
   }
-  const file = name === 'esprima' ? 'LICENSE.BSD' : name === 'autobind-decorator' ? 'LICENCE' : 'LICENSE';
+  if (name === '@abextm/cache2') {
+    const bzip = (await readFile(dir + 'src/bz2.ts', 'utf8')).split('*/')[0].slice(2);
+    notices.push(
+      name +
+        ' ' +
+        info.version +
+        ' · https://github.com/abextm/cache2\n\n' +
+        (await readFile('docs/cache2.LICENSE', 'utf8')) +
+        bzip,
+    );
+    continue;
+  }
+  const file =
+    name === 'tslib'
+      ? 'LICENSE.txt'
+      : name === 'base64-arraybuffer-es6'
+        ? 'LICENSE-MIT.txt'
+        : name === 'esprima'
+          ? 'LICENSE.BSD'
+          : name === 'autobind-decorator'
+            ? 'LICENCE'
+            : 'LICENSE';
   notices.push(name + ' ' + info.version + '\n\n' + (await readFile(dir + file, 'utf8')));
 }
 await writeFile(outdir + '/notices.txt', notices.join('\n\n------------\n\n'));
@@ -179,7 +200,7 @@ if (pages) {
   await writeFile(
     outdir + '/manifest.webmanifest',
     JSON.stringify({
-      name: 'Runeform · RS3 model exporter',
+      name: 'Runeform · RuneScape model exporter',
       short_name: 'Runeform',
       start_url: './',
       scope: './',

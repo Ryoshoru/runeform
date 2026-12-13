@@ -1,3 +1,4 @@
+import { OldSchool } from './oldschool.js';
 import { surface } from './materials.js';
 import { decompress } from './compression.js';
 import { crc32 } from 'alt1cache/src/libs/crc32util';
@@ -25,15 +26,24 @@ export function selectSnapshots(rows) {
   return rows
     .filter(
       (s) =>
-        s.game === 'runescape' &&
+        ((s.game === 'runescape' && s.builds[0]?.major >= 910) ||
+          (s.game === 'oldschool' && s.builds[0]?.major >= 230)) &&
         s.environment === 'live' &&
         s.language === 'en' &&
-        s.builds[0]?.major >= 910 &&
         s.timestamp &&
         s.valid_indexes === s.indexes,
     )
-    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-    .map((s) => ({ id: s.id, build: s.builds[0].major, date: s.timestamp.slice(0, 10) }));
+    .sort(
+      (a, b) =>
+        Number(a.game === 'oldschool') - Number(b.game === 'oldschool') ||
+        Date.parse(b.timestamp) - Date.parse(a.timestamp),
+    )
+    .map((s) => ({
+      id: s.id,
+      build: s.builds[0].major,
+      date: s.timestamp.slice(0, 10),
+      ...(s.game === 'oldschool' ? { oldschool: true } : {}),
+    }));
 }
 
 export class ArchiveSource extends DirectCacheFileSource {
@@ -41,6 +51,7 @@ export class ArchiveSource extends DirectCacheFileSource {
     super(false);
     this.snapshot = snapshot;
     this.storage = storage;
+    if (snapshot.oldschool) this.oldschool = new OldSchool(this);
     this.names = new Map();
     this.pending = new Map();
   }
@@ -69,7 +80,11 @@ export class ArchiveSource extends DirectCacheFileSource {
     const { id } = this.snapshot;
     // Root metadata provides the signed checksum and version used by OpenRS2's fast endpoint.
     const root = major === 255 && minor === 255;
-    const entry = root ? null : await this.getIndexEntryById(major, minor);
+    const entry = root
+      ? null
+      : this.oldschool
+        ? await this.oldschool.entry(major, minor)
+        : await this.getIndexEntryById(major, minor);
     const path = root
       ? '/caches/runescape/' + id + '/archives/255/groups/255.dat'
       : '/caches/runescape/archives/' +
@@ -102,6 +117,7 @@ export class ArchiveSource extends DirectCacheFileSource {
     return undefined;
   }
   async catalog(kind) {
+    if (this.oldschool) return this.oldschool.catalog(kind);
     const file = kinds[kind][1];
     if (!this.names.has(kind)) {
       this.names.set(

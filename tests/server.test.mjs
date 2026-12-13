@@ -243,3 +243,42 @@ test(
     assert.ok((await get('model', { appearance, variant: 1 })).parts.length);
   },
 );
+
+test(
+  'Old School archive resolves names and multi-part static models',
+  { skip: !process.env.OSRS_LIVE },
+  async (t) => {
+    const { server, url } = await start();
+    t.after(() => server.close());
+    await fetch(url + '/api/sources');
+    const source = process.env.OSRS_LIVE;
+    async function get(endpoint, kind, params) {
+      const res = await fetch(
+        url + '/api/' + endpoint + '?' + new URLSearchParams({ source, kind, ...params }),
+      );
+      if (!res.ok) assert.fail(await res.text());
+      return res.json();
+    }
+    assert.ok((await get('search', 'npc', { q: 'King Black Dragon' })).some((n) => n.id === 239));
+    for (const [kind, id] of [
+      ['npc', 239],
+      ['item', 4151],
+      ['loc', 1276],
+      ['model', 1570],
+    ]) {
+      const model = await get('model', kind, { id });
+      assert.ok(model.oldschool && model.parts.length);
+      for (const part of model.parts) {
+        assert.ok(part.xyz.length && part.xyz.every(Number.isFinite));
+        assert.equal(part.xyz.length, part.colors.length * 9);
+      }
+      if (source === '2796' && kind === 'npc') {
+        assert.equal(model.parts.length, 5);
+        assert.equal(
+          model.parts.reduce((n, p) => n + p.colors.length, 0),
+          2639,
+        );
+      }
+    }
+  },
+);

@@ -35,6 +35,14 @@ def exercise(page, url):
     ready()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
+    panel("save")
+    find('#formats button[value="stl"]').tap()
+    find("#previewFile").tap()
+    assert find("#exitPreview").is_visible()
+    find("#exitPreview").tap()
+    panel("save")
+    find('#formats button[value="3mf"]').tap()
+    panel("save")
     find("#compare").tap()
     find(".wipeLine").wait_for()
     find(".wipeHandle").press("ArrowRight")
@@ -77,6 +85,8 @@ def exercise(page, url):
     layout(344, 818)
     page.get_by_role("button", name="Cancel", exact=True).tap()
     find("#resizeSheet").tap()
+    assert not find("#parts").is_visible()
+    find("#partPanel summary").tap()
     assert find("#parts").is_visible()
     panel("colour")
     assert find("#modes").is_visible()

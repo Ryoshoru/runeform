@@ -135,7 +135,38 @@ let sourceFaces,
   slicer,
   paletteMesh,
   protectedColors = [];
-let stopCompare;
+let stopCompare,
+  previewingFile = false;
+function previewFile(on) {
+  if (on === previewingFile) return;
+  if (on) {
+    if (busy || !ready || animating || planIndex != null) return;
+    closeCompare();
+    brush.stop();
+    pieces.stop();
+    mobile.close();
+    if (inspectionActive()) {
+      $('overlay').value = 'off';
+      $('section').value = 100;
+      updateReport(null);
+      updateCut();
+    }
+  }
+  previewingFile = on;
+  $('stage').classList.toggle('filePreview', on);
+  $('exitPreview').hidden = !on;
+  $('previewFile').setAttribute('aria-pressed', String(on));
+  show('previewFile', on ? 'Exit preview' : 'Preview export');
+  view.filePreview(on ? format : null);
+}
+$('previewFile').onclick = () => previewFile(!previewingFile);
+$('exitPreview').onclick = () => previewFile(false);
+$('meshAlert').onclick = () => {
+  const expanded = $('meshAlert').getAttribute('aria-expanded') !== 'true';
+  $('meshAlert').setAttribute('aria-expanded', String(expanded));
+  if (expanded) $('check').scrollIntoView({ block: 'nearest' });
+};
+
 function closeCompare() {
   stopCompare?.();
   stopCompare = null;
@@ -223,6 +254,7 @@ const pieces = pieceControls($, {
 });
 function updateExport() {
   const split = pieces.exports(format) || planIndex != null;
+  fileHint();
   $('suggestSplit').hidden =
     !printing() ||
     format === 'glb' ||
@@ -310,23 +342,37 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const palette = () => swatches.map((c) => edits.get(c) ?? c);
 let height = 0,
   usingTextures = false;
+let outputColours = 0;
 function fileHint() {
-  const mono = mode === 'mono';
-  const hint = usingTextures
-    ? format === 'glb'
-      ? 'GLB embeds original textures.'
-      : format === 'stl'
-        ? 'STL exports triangles without colour or texture holes.'
-        : '3MF uses face colours. Texture holes stay filled.'
-    : format === 'stl' && !mono
-      ? 'STL drops colour. Choose 3MF to keep it.'
-      : format === '3mf' && mode === 'full'
-        ? 'Check the colour count in Bambu Studio before accepting simplification.'
+  $('outputSummary').hidden = !currentMesh;
+  if (!currentMesh) return;
+  const mono = mode === 'mono' || format === 'stl';
+  const maps = usingTextures && format === 'glb';
+  const alpha = parts.some(
+    (p) =>
+      p.visible &&
+      p.override == null &&
+      !(p.slot === 'Cape' && (printing() || mode !== 'full')) &&
+      p.layers?.some((l) => l.alpha === 'cutoff' || l.alpha === 'blend'),
+  );
+  const detail = maps
+    ? 'Embedded textures'
+    : mono
+      ? 'Geometry only'
+      : fmt(outputColours) + (outputColours === 1 ? ' face colour' : ' face colours');
+  const note = maps
+    ? ''
+    : alpha && !(printing() && $('cutouts').checked)
+      ? 'Texture holes stay filled.'
+      : format === 'stl' && mode !== 'mono'
+        ? 'STL drops colour.'
         : '';
-  $('fileHint').hidden = !hint;
-  show('fileHint', hint);
+  show('fileHint', format.toUpperCase() + ' · ' + detail + (note ? ' · ' + note : ''));
+  $('previewFile').hidden =
+    planIndex != null || !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures));
 }
 function applyColors() {
+  previewFile(false);
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
   const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
   const display = painted && sourceFaces ? Uint32Array.from(sourceFaces, (i) => painted[i]) : painted;
@@ -354,6 +400,7 @@ function applyColors() {
 
   $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
   const count = display ? new Set(display).size : 0;
+  outputColours = count;
   show(
     'coverage',
     usingTextures
@@ -401,7 +448,12 @@ function drawPaint() {
   );
   const missing = parts.reduce((n, p) => n + (p.visible && p.override == null ? p.fallback : 0), 0);
   $('missing').hidden = !missing || mode === 'mono';
-  show('missing', 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.');
+  show(
+    'missing',
+    model?.oldschool
+      ? fmt(missing) + ' textured faces use grey in OSRS Beta.'
+      : 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.',
+  );
   applyColors();
 }
 $('textures').onchange = applyColors;
@@ -452,20 +504,21 @@ function block(text, interruptible = false) {
   frameBuild = interruptible;
   busy = !!text;
   if (busy) {
+    previewFile(false);
     closeCompare();
     brush?.stop();
   }
   if (!busy) $('cancel').hidden = true;
   $('brush').disabled =
     busy || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
-  $('source').disabled = busy;
+  $('source').disabled = $('game').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
   $('analysis').querySelector('summary').inert = busy;
   $('pieces').querySelector('summary').inert = busy;
   $('inspectPrint').hidden = !printing() || !ready;
   $('inspectPrint').disabled = busy;
-  $('inspectPrint').classList.toggle('on', inspectionActive());
+  inspectionButton();
   $('projects').disabled = busy || !$('source').value;
   $('export').disabled = busy || !ready || $('overlay').value === 'original';
   $('export').title = $('overlay').value === 'original' ? 'Close the original preview first' : '';
@@ -544,6 +597,7 @@ async function api(endpoint, params = {}) {
   return data;
 }
 function pickIcon(id) {
+  if (kind === 'npc' && $('game').value === 'osrs') return id === 239 ? Skull : Cat;
   if (kind !== 'npc') return { item: Package, loc: Trees, model: Boxes }[kind];
   return (
     { 50: Skull, 53: Flame, 5917: Dog, 89: Origami, 54: Flame, 0: User, 133: Gem, 1693: Shell }[id] || Cat
@@ -619,6 +673,7 @@ $('query').onkeydown = async (e) => {
 $('kinds').onclick = (e) => {
   if (!e.target.value) return;
   kind = e.target.value;
+  syncGame();
   select('kinds', e.target);
   $('query').value = '';
   search();
@@ -714,9 +769,15 @@ function modelParts(data, group) {
     itemName: p.title,
   }));
 }
+new ResizeObserver(([entry]) => {
+  $('scroll').style.setProperty('--identity-height', entry.target.offsetHeight + 'px');
+}).observe($('modelHeader'));
 function showAssembly() {
+  $('partPanel').open = parts.some((p) => !p.visible || p.group !== 0 || p.edit);
+  $('scroll').scrollTop = 0;
   show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
   show('name', model.name);
+  $('name').title = model.name;
   show('mobileName', model.name);
 
   $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
@@ -844,11 +905,12 @@ async function restoreProject(data) {
     restoring = data;
     worker?.terminate();
     $('source').value = data.source;
+    syncGame();
     show(
       'status',
       data.source === 'local'
         ? 'Local NXT cache'
-        : $('source').selectedOptions[0].text + (__PAGES__ ? ' · Browser' : ' · On demand'),
+        : $('source').selectedOptions[0].title + (__PAGES__ ? ' · Browser' : ' · On demand'),
     );
     model = primary;
     parts = next;
@@ -986,7 +1048,10 @@ function cancelFrameBuild() {
   block('');
 }
 function motionMode(on) {
-  if (on) closeCompare();
+  if (on) {
+    previewFile(false);
+    closeCompare();
+  }
   if (animating === on) return;
   animating = on;
   if (on) {
@@ -1005,7 +1070,7 @@ function motionMode(on) {
     'poseChoice',
     'poseStudio',
     'projects',
-    'source',
+    'cacheSource',
     'topview',
   ]) {
     $(id).inert = on;
@@ -1052,6 +1117,7 @@ const playback = timeline({
   },
 });
 $('poseStudio').onclick = () => {
+  previewFile(false);
   closeCompare();
   brush.stop();
   $('stage').viewport = view;
@@ -1079,7 +1145,8 @@ function setupPose(options) {
   playback.set(null, 35);
   availablePoses = [];
   poseState = { sequence: '', percent: 35 };
-  $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
+  $('posing').hidden =
+    !!model.oldschool || !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
   $('findPoses').hidden = $('poseStudio').hidden = $('poseChoice').hidden = $('poseTime').hidden = true;
   if (!$('posing').hidden) readPoses(options);
 }
@@ -1146,7 +1213,9 @@ function drawParts() {
   $('markers').hidden = !markers;
   show('markerCount', '(' + markers + ')');
   host.replaceChildren();
-  show('partCount', parts.filter((p) => p.visible).length + ' / ' + parts.length);
+  const included = parts.filter((p) => p.visible).length;
+  show('partCount', included + ' of ' + parts.length + (parts.length === 1 ? ' part' : ' parts'));
+  if (included < parts.length) $('partPanel').open = true;
   for (const p of parts) {
     const row = el('div', 'part'),
       check = el('input'),
@@ -1278,15 +1347,22 @@ const reading = (id) => {
   field.value = Math.max(Number(field.min), Math.min(Number(field.max), Number(field.value)));
   return Number(field.value);
 };
+function inspectionButton() {
+  const active = inspectionActive();
+  $('inspectPrint').classList.toggle('on', active);
+  $('inspectPrint').setAttribute('aria-pressed', String(active));
+  $('inspectPrint').querySelector('span').textContent = active ? 'Done' : 'Inspect';
+}
 function inspectionActive() {
   return printing() && ($('overlay').value !== 'off' || $('section').value !== '100');
 }
 function updateCut() {
+  previewFile(false);
   if (stopCompare) closeCompare();
   const value = Number($('section').value);
   view.section(value === 100 ? null : value / 100);
   probe.hidden = value !== 100;
-  $('inspectPrint').classList.toggle('on', inspectionActive());
+  inspectionButton();
   show('cut', value === 100 ? 'Off' : ((height * value) / 100).toFixed(1) + ' mm');
   if (inspectionActive()) brush.stop();
   $('brush').disabled =
@@ -1600,7 +1676,7 @@ function processMesh(reset = false, quiet = false) {
         current: { ...currentMesh, colors },
         model,
         source: $('source').value,
-        options: [...$('source').options],
+        options: [...$('source').options].filter((o) => !o.hidden),
         api,
         length: reading('length'),
         hide: $('hideMarkers').checked,
@@ -1678,6 +1754,16 @@ function processMesh(reset = false, quiet = false) {
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
     const warn = r.open || r.bad || r.shells > 1 || r.crossing || r.crossing === null;
+    const issues = [
+      pieces.excluded && pieces.excluded + ' excluded',
+      r.open && fmt(r.open) + ' open edges',
+      r.bad && fmt(r.bad) + ' edge conflicts',
+      r.shells > 1 && r.shells + ' shells',
+      r.crossing ? 'Intersections' : r.crossing === null ? 'Scan incomplete' : '',
+    ].filter(Boolean);
+    $('meshAlert').setAttribute('aria-expanded', 'false');
+    $('meshAlert').classList.toggle('pass', !issues.length);
+    show('meshAlert', issues.join(' · ') || 'Edge checks passed');
     $('check').style.visibility = '';
     $('check').hidden = false;
     $('check').classList.toggle('warn', !!warn);
@@ -1795,11 +1881,12 @@ $('presets').onclick = (e) => {
   for (const id of ['advanced', 'profilePanel', 'baseRow', 'analysis']) $(id).hidden = !printing();
   if (printing()) restoreProfile();
   processMesh();
-  $('printSetup').scrollIntoView({ block: printing() ? 'start' : 'nearest' });
+  if (printing()) $('printSetup').scrollIntoView({ block: 'start' });
 };
 $('formats').onclick = (e) => {
   if (!e.target.value) return;
   if (e.target.value === 'glb') closePlan();
+  previewFile(false);
   format = e.target.value;
   fileHint();
   select('formats', e.target);
@@ -1811,6 +1898,7 @@ function download(bytes, split = false) {
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   a.download =
     [
+      ...(model.oldschool ? ['OSRS'] : []),
       model.name.replace(/[^a-z0-9]+/gi, '-'),
       model.id,
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
@@ -1885,6 +1973,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (busy) return;
+  if (e.key === 'Escape' && previewingFile) return previewFile(false);
   if (e.key === 'Escape' && stopCompare) return closeCompare();
   if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
@@ -1894,20 +1983,44 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key.toLowerCase() === 'f') view?.frame();
 });
+function gameFor(option) {
+  return option.dataset.game || 'rs3';
+}
+function syncGame() {
+  const source = $('source');
+  if (!source.selectedOptions.length) return false;
+  const game = gameFor(source.selectedOptions[0]);
+  if (document.body.classList.contains('oldschool') !== (game === 'osrs')) {
+    $('query').value = '';
+    kind = 'npc';
+    select('kinds', $('kinds').firstElementChild);
+    clearTimeout(searchTimer);
+  }
+  $('game').value = game;
+  for (const opt of source.options) opt.disabled = opt.hidden = gameFor(opt) !== game;
+  $('player').hidden = game === 'osrs';
+  $('osrsNote').hidden = game !== 'osrs';
+  document.body.classList.toggle('oldschool', game === 'osrs');
+  $('query').placeholder = game === 'osrs' && kind === 'model' ? 'Enter model ID' : 'Search name or ID';
+  return game === 'osrs';
+}
 function switchSource(recent) {
+  const osrs = syncGame();
+  const switchingGames = !!model?.oldschool !== osrs;
   const source = $('source');
   show(
     'status',
     source.value === 'local'
       ? 'Local NXT cache'
-      : source.selectedOptions[0].text + (__PAGES__ ? ' · Browser' : ' · On demand'),
+      : source.selectedOptions[0].title + (__PAGES__ ? ' · Browser' : ' · On demand'),
   );
   ready = false;
   worker?.terminate();
   parts = [];
   drawParts();
-  $('variant').hidden = true;
+  $('variant').hidden = $('equipment').hidden = $('posing').hidden = true;
   $('check').hidden = true;
+  $('outputSummary').hidden = true;
   planIndex = currentMesh = null;
   pieces.reset();
   $('view').hidden = true;
@@ -1922,6 +2035,7 @@ function switchSource(recent) {
   show('identity', 'Selection');
   search();
   if (recent?.kind) return load(recent.id, false, recent.variant, recent.kind);
+  if (switchingGames || !previous) return load(osrs ? 239 : 50, false, 0, 'npc');
   load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
 }
 async function boot() {
@@ -1937,9 +2051,23 @@ async function boot() {
     });
     const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
-    $('source').replaceChildren(...list.map((s) => new Option('OpenRS2 · ' + s.date + ' · #' + s.id, s.id)));
+    $('source').replaceChildren(
+      ...list.map((s) => {
+        const option = new Option('#' + s.id + ' · ' + s.date, s.id);
+        option.title = 'OpenRS2 · ' + (s.oldschool ? 'OSRS' : 'RS3') + ' · ' + option.text;
+        if (s.oldschool) option.dataset.game = 'osrs';
+        return option;
+      }),
+    );
     if (hasLocal) $('source').add(new Option('Local NXT cache', 'local'));
-    $('source').onchange = switchSource;
+    $('game').hidden = !list.some((s) => s.oldschool);
+    $('game').options[0].disabled = !hasLocal && !list.some((s) => !s.oldschool);
+    $('game').onchange = () => {
+      const next = [...$('source').options].find((o) => gameFor(o) === $('game').value);
+      $('source').value = next.value;
+      switchSource();
+    };
+    $('source').onchange = () => switchSource();
     if (location.hash.startsWith('#runeform=')) {
       try {
         const recipe = JSON.parse(decodeURIComponent(location.hash.slice(10)));

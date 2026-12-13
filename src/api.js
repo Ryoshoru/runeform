@@ -1,3 +1,4 @@
+import { oldPicks } from './oldschool.js';
 import { player } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
@@ -43,6 +44,8 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       active = open(snapshot);
     }
     const source = active;
+    if (snapshot.oldschool && (kind === 'player' || endpoint === 'poses' || endpoint === 'pose'))
+      throw Error('Player imports and posing are currently available in RS3 only.');
     if (kind === 'player' && endpoint === 'model') {
       const name = (p.get('name') || '').trim();
       const v = p.get('variant') || '0';
@@ -65,7 +68,13 @@ export function createApi(open, snapshots, local = null, lookup = null) {
         const entries = [{ id: +q, name: kind.toUpperCase() + ' #' + q }];
         return page == null ? entries : { entries: page ? [] : entries, total: 1 };
       }
-      return search(q || page != null ? await source.catalog(kind) : null, kind, q, page);
+      return search(
+        q || page != null ? await source.catalog(kind) : null,
+        kind,
+        q,
+        page,
+        snapshot.oldschool ? oldPicks : undefined,
+      );
     }
     const v = p.get('variant') || '0';
     const avatar = kind === 'player' && id === 'avatar' && source.avatar;
@@ -93,6 +102,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       }
     }
     if (kind === 'player') throw Error('Load a player first.');
+    if (source.oldschool) return source.oldschool.resolve(kind, +id, +v);
     return await resolve(source, kind, +id, +v);
   }
   return { request, close: () => active?.close?.() };

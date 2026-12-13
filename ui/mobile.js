@@ -4,7 +4,7 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
   const root = document.body;
   const buttons = Array.from($('dock').querySelectorAll('button'));
   const chip = $('topview').querySelector('.chip');
-  const source = $('source').closest('label');
+  const source = $('cacheSource');
   const title = {
     browse: 'Browse models',
     parts: 'Parts & pose',
@@ -37,7 +37,8 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     }
 
     // Keep the actual mesh verdict available at the point of export.
-    if (id === 'save') $('save').prepend($('check'));
+    if (!compact.matches) $('outputSummary').append($('check'));
+    else if (id === 'save') $('save').prepend($('check'));
     else if ($('check').parentElement !== $('printSetup')) $('printSetup').append($('check'));
     $('panels').scrollTop = 0;
     if (id) scroller(id).scrollTop = offsets[id] ?? 0;

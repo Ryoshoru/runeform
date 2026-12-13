@@ -35,16 +35,16 @@ const title = (name) =>
     .replaceAll('_', ' ')
     .toLowerCase()
     .replace(/^./, (s) => s.toUpperCase());
-export function search(names, kind, q, page) {
-  const aliases = new Map(featured[kind]);
+export function search(names, kind, q, page, picks = featured) {
+  const aliases = new Map(picks[kind]);
   const words = q
     .toLowerCase()
     .split(/[\s_-]+/)
     .filter(Boolean);
-  if (!words.length && page == null) return featured[kind].map(([id, name]) => ({ id, name }));
+  if (!words.length && page == null) return picks[kind].map(([id, name]) => ({ id, name }));
   // The sidebar keeps its curated quick picks. A paged gallery also
   // includes every named entry from the selected snapshot.
-  const hits = words.length ? [] : featured[kind].map(([id, name]) => ({ id, name }));
+  const hits = words.length ? [] : picks[kind].map(([id, name]) => ({ id, name }));
   for (const [id, label] of names) {
     if (!words.length && aliases.has(id)) continue;
     const name = aliases.get(id) || title(label);

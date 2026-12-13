@@ -151,7 +151,7 @@ function poseWorkspace(model) {
   stage.tabIndex = -1;
   field('right').append(content);
   field('stage').append(stage);
-  const inactive = [field('left'), field('projects'), field('source')];
+  const inactive = [field('left'), field('projects'), field('cacheSource')];
   for (const node of inactive) node.inert = true;
   document.body.classList.add('poseEditing');
   const active = () => content.isConnected;
@@ -514,7 +514,9 @@ export function browseGallery(kind, initial, query, open) {
       : 'No matches';
     if (!notice.textContent)
       notice.textContent = total
-        ? 'Previews use sampled colours. Open a model to see its textures.'
+        ? field('game').value === 'osrs'
+          ? 'OSRS Beta · Static models. Textured faces use grey.'
+          : 'Previews use sampled colours. Open a model to see its textures.'
         : 'Try fewer words or enter an ID.';
     const queue = entries.map((entry) => {
       const tile = create('div');

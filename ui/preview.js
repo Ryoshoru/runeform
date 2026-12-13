@@ -106,10 +106,17 @@ export function preview(host) {
   });
   const clip = new T.Plane(new T.Vector3(0, 0, -1), 0);
   renderer.localClippingEnabled = true;
+  const unpainted = mat.clone();
+  unpainted.color.set(0xe6e1d8);
+  let filePreview = null;
   function updateSurface() {
     mesh.geometry = diagnostics ?? textured?.geometry ?? display;
     mesh.material = diagnostics ? overlay : (textured?.materials ?? mat);
-    for (const m of [mat, overlay, ...(textured?.materials ?? [])]) {
+    if (filePreview && !diagnostics) {
+      mesh.geometry = display;
+      mesh.material = filePreview === 'stl' ? unpainted : mat;
+    }
+    for (const m of [mat, unpainted, overlay, ...(textured?.materials ?? [])]) {
       m.clippingPlanes = section == null ? null : [clip];
       m.clipShadows = true;
       m.wireframe = mat.wireframe;
@@ -279,6 +286,10 @@ export function preview(host) {
       mat.wireframe = flag;
       for (const surface of comparison ?? [])
         if (surface) for (const m of [surface.material].flat()) m.wireframe = flag;
+      updateSurface();
+    },
+    filePreview(value) {
+      filePreview = value;
       updateSurface();
     },
     textures(parts, hideMarkers, levels) {

@@ -45,12 +45,12 @@ const storage = {
   write: (key, bytes) => access(key, bytes),
 };
 async function snapshots() {
-  const cached = await access('snapshots');
+  const cached = await access('snapshots-v2');
   if (cached?.list?.length && Date.now() - cached.saved < 3600000) return cached.list;
   try {
     const list = selectSnapshots(JSON.parse((await download('/caches.json')).toString()));
     if (!list.length) throw Error('No supported OpenRS2 snapshots found.');
-    await access('snapshots', { list, saved: Date.now() });
+    await access('snapshots-v2', { list, saved: Date.now() });
     return list;
   } catch (e) {
     if (cached?.list?.length) return cached.list;
