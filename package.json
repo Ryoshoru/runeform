@@ -1,6 +1,6 @@
 {
   "name": "rs3-printable-model-exporter",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,13 +9,15 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "npm run build && electron desktop.cjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "web": "npm run build && node dist/server.cjs"
+    "test": "npm run build && npm run build:pages && node --test tests/*.test.mjs",
+    "web": "npm run build && node dist/server.cjs",
+    "build:pages": "node build.mjs --pages"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.6",
     "alt1cache": "https://codeload.github.com/skillbert/rsmv/tar.gz/a92b8920b9b9842adde78822646ecad1a6f4fc15",
     "autobind-decorator": "2.4.0",
+    "buffer": "6.0.3",
     "esbuild": "0.27.3",
     "fflate": "0.8.2",
     "lucide": "0.542.0",

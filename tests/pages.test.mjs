@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+
+test('Pages output is restricted to public files and works under a repository path', async () => {
+  const names = [
+    'app.js',
+    'cache.js',
+    'index.html',
+    'inter.woff2',
+    'manifold.wasm',
+    'notices.txt',
+    'style.css',
+    'work.js',
+  ];
+  assert.deepEqual((await readdir('site')).sort(), names);
+  const base = new URL('https://example.org/rs3-printable-model-exporter/');
+  const [html, css, app, geometry] = await Promise.all(
+    ['index.html', 'style.css', 'app.js', 'work.js'].map((file) => readFile('site/' + file, 'utf8')),
+  );
+  for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const target = new URL(link, base);
+    assert.ok(
+      target.href.startsWith(base.href) && names.includes(target.href.slice(base.href.length)),
+      link,
+    );
+  }
+  assert.ok(css.includes('./inter.woff2'));
+  assert.ok(app.includes('./cache.js') && app.includes('./work.js'));
+  assert.ok(!app.includes('/api/'));
+  assert.ok(geometry.includes('manifold.wasm'));
+  assert.ok(WebAssembly.validate(await readFile('site/manifold.wasm')));
+});
+
+test('bundled worker filters snapshots and searches without local storage or a server', async (t) => {
+  const scope = new EventTarget();
+  const row = {
+    environment: 'live',
+    language: 'en',
+    game: 'runescape',
+    builds: [{ major: 952 }],
+    indexes: 60,
+    valid_indexes: 60,
+    timestamp: '2026-12-11T00:00:00Z',
+    id: 2798,
+  };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, 'https://archive.openrs2.org/caches.json');
+    return Response.json([{ ...row, id: 1, game: 'oldschool' }, row, { ...row, id: 2, valid_indexes: 40 }]);
+  });
+  globalThis.self = scope;
+  t.after(() => delete globalThis.self);
+  await import('../site/cache.js');
+  const request = (endpoint, params = {}) =>
+    new Promise((resolve) => {
+      scope.postMessage = ({ result, error }) => resolve(error || result);
+      scope.dispatchEvent(new MessageEvent('message', { data: { id: 1, endpoint, params } }));
+    });
+  assert.deepEqual(await request('sources'), {
+    hasLocal: false,
+    list: [{ id: 2798, date: '2026-12-11', build: 952 }],
+  });
+  const args = { kind: 'npc', source: '2798' };
+  assert.equal((await request('search', args))[0].id, 50);
+  assert.deepEqual(await request('search', { ...args, q: '5917' }), [{ id: 5917, name: 'NPC #5917' }]);
+  assert.match(await request('search', { ...args, source: 'local' }), /Select a cache/);
+  assert.match(await request('pose', { ...args, id: 50, sequence: 17778, percent: 101 }), /Invalid pose/);
+  assert.equal(fetch.mock.callCount(), 1);
+});

@@ -1,6 +1,16 @@
 # Runeform · RS3 printable model exporter
 
-A local desktop app for finding RuneScape 3 models, assembling their parts and preparing colour 3MF files for a slicer. Uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
+**[Launch Runeform in your browser](https://ryoshoru.github.io/rs3-printable-model-exporter/)**
+
+A browser and desktop app for finding RuneScape 3 models, assembling their parts and preparing colour 3MF files for a slicer. Uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
+
+## Open in the browser
+
+Use the launch link above in a current desktop browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
+
+- Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. You still need a connection to load the site and any uncached groups.
+- For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
+- The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
 
 ## Start on Windows
 
@@ -13,7 +23,7 @@ npm ci
 npm start
 ```
 
-For browser mode, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:38673). The web server binds only to loopback. The desktop app uses an ephemeral loopback port and a sandboxed renderer. A WebGL 2 capable browser is required.
+For a locally hosted session with desktop cache access, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:38673). The web server binds only to loopback. The desktop app uses an ephemeral loopback port and a sandboxed renderer. A WebGL 2 capable browser is required.
 
 ## Try a first print
 
@@ -77,7 +87,7 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 
 - The default source is the newest listed English live RS3 snapshot. The selector includes recent historical builds from 910 onward. Cache compatibility varies. If an update breaks decoding, try **#2798**, build 952.1 from 11 December 2026.
 - Search uses internal cache names and a short list of friendly aliases. Words may be entered in any order. Results are limited to 60. Some assets have cryptic names or no name. Enter a numeric ID in the correct category to bypass name lookup. NPC, item, scenery and raw model IDs are separate namespaces.
-- The app downloads indexes, name tables and required JS5 groups on demand. It checks group CRCs and reuses downloaded data in `~/.rs3-printable`. The snapshot list refreshes on launch after an hour. Close the app and delete this directory to clear downloaded data. Set `RS3_DATA` to change the directory.
+- The app downloads indexes, name tables and required JS5 groups on demand. It checks group CRCs. The desktop app and local server reuse downloaded data in `~/.rs3-printable`. The snapshot list refreshes on launch after an hour. Close the app and delete this directory to clear downloaded data. Set `RS3_DATA` to change the directory.
 - If the folder containing `js5-47.jcache` is found under `%ProgramData%\Jagex\RuneScape`, a **Local NXT cache** option appears. Override the directory with `RS3_CACHE` and the local build number with `RS3_BUILD` (defaults to 952). SQLite files are opened read-only. Missing groups are common in partial caches. Switch to OpenRS2 if needed. The app still attempts to refresh the snapshot list on startup.
 - No models ship with the project. OpenRS2 receives requests for the snapshot list and selected remote data. Search text is processed on your machine.
 
@@ -97,9 +107,15 @@ The checks count edges with one incident face, edges with excess faces or confli
 
 STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. Automatic supports and nozzle-specific wall checks are not included.
 
+## GitHub Pages
+
+In [Settings → Pages](https://github.com/Ryoshoru/rs3-printable-model-exporter/settings/pages), set the publishing source to **GitHub Actions**. Run [Publish Runeform](https://github.com/Ryoshoru/rs3-printable-model-exporter/actions/workflows/pages.yml) on `main` for the first deployment. Pushes to `main` automatically build, test and deploy the site. Only `site/` goes into the Pages artifact. It contains the bundled web app, workers, WebAssembly, font, stylesheet and notices. No game cache, exported models, source maps or desktop server are included.
+
+To preview the standalone build locally, run `npm ci`, `npm run build:pages` and `python -m http.server 8080 --bind 127.0.0.1 --directory site`. Open [localhost:8080](http://127.0.0.1:8080/). Opening the HTML file directly from disk will prevent the workers from loading.
+
 ## Development
 
-- `src/cache.js` adapts OpenRS2 and NXT SQLite data to RSMV. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
+- `src/api.js` and `src/archive.js` share lookup and decoding between the desktop server and the Pages worker. `browser/cache.js` handles IndexedDB. `src/cache.js` provides disk caching and local NXT SQLite access. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
 - `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/distance.js` calculates distances and `ui/base.js` uses Manifold WebAssembly for the base union.
@@ -117,6 +133,6 @@ Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 sou
 
 ## Attribution and use
 
-Private development project for personal use. RSMV declares `GPL-4` in its package metadata. Confirm the intended licence before redistributing builds or derivative code. Keep game assets and exports out of Git. Review the [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) before sharing any work.
+Personal project. RSMV declares `GPL-4` in its package metadata. Confirm the intended licence before redistributing builds or derivative code. Keep game assets and exports out of Git. Review the [Jagex Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) before sharing any work.
 
 Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.

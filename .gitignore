@@ -6,3 +6,4 @@ dist/
 *.3mf
 *.glb
 .DS_Store
+site/

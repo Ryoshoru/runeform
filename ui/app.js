@@ -1,3 +1,4 @@
+import { request as browserRequest } from '../browser/client.js';
 import { painter } from './painter.js';
 import {
   Paintbrush,
@@ -186,6 +187,7 @@ function block(text) {
   if (busy) brush?.stop();
   $('brush').disabled = busy || !ready || mode === 'mono';
   $('source').disabled = busy;
+  if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
   $('export').disabled = busy || !ready;
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
@@ -199,7 +201,22 @@ function fail(err) {
 $('dismiss').onclick = () => message('');
 $('help').onclick = () => $('about').showModal();
 
+if (__PAGES__) {
+  $('browserInfo').hidden = false;
+  $('clearCache').onclick = async () => {
+    $('clearCache').disabled = true;
+    try {
+      await browserRequest('clearCache', {});
+      show('cacheStatus', 'Cleared downloads from this browser.');
+    } catch {
+      show('cacheStatus', 'Browser storage is unavailable.');
+    } finally {
+      $('clearCache').disabled = busy;
+    }
+  };
+}
 async function api(endpoint, params = {}) {
+  if (__PAGES__) return browserRequest(endpoint, { kind, source: $('source').value, ...params });
   const url =
     '/api/' + endpoint + '?' + new URLSearchParams({ kind, source: $('source').value, ...params });
   const r = await fetch(url);
@@ -524,7 +541,7 @@ function processMesh(reset = false) {
   }
   $('view').hidden = false;
   block(preset === 'solid' ? 'Rebuilding solid surface…' : 'Preparing geometry…');
-  worker = new Worker('/work.js', { type: 'module' });
+  worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
@@ -702,7 +719,9 @@ function switchSource() {
   const source = $('source');
   show(
     'status',
-    source.value === 'local' ? 'Local NXT cache' : source.selectedOptions[0].text + ' · On demand',
+    source.value === 'local'
+      ? 'Local NXT cache'
+      : source.selectedOptions[0].text + (__PAGES__ ? ' · Browser' : ' · On demand'),
   );
   ready = false;
   worker?.terminate();

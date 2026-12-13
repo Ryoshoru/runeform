@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Runeform · RS3 model exporter</title>
-    <link rel="stylesheet" href="/style.css" />
-    <script type="module" src="/app.js"></script>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
     <header>
@@ -271,7 +271,7 @@
       </aside>
     </main>
     <footer>
-      <span class="dot"></span><span id="status">Starting local workspace</span>
+      <span class="dot"></span><span id="status">Starting Runeform…</span>
       <div class="spacer"></div>
       <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom</span>
     </footer>
@@ -279,7 +279,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.3</h2>
+      <h2>Runeform 0.4</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -309,6 +309,15 @@
         Finish geometry and palette setup first. Different surfaces and palette sizes have separate
         temporary paint layers. Export before replacing the model or closing the app.
       </p>
+      <section id="browserInfo" hidden>
+        <p>
+          Runeform stores downloaded OpenRS2 data in this browser when possible. Clearing it keeps the
+          current assembly and paint intact. Reloading will fetch the data again.
+        </p>
+        <button id="clearCache" type="button">Clear downloaded data</button>
+        <p id="cacheStatus" role="status"></p>
+        <p><a href="./notices.txt" target="_blank" rel="noopener">Third-party notices</a></p>
+      </section>
       <p>Powered by Skillbert’s RSMV and OpenRS2. For personal projects only. No affiliation with Jagex.</p>
       <p>
         Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan
