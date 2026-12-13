@@ -660,8 +660,7 @@ dialog p {
   font-size: 11px;
   margin: 6px 0;
 }
-#advanced + .warn,
-#advanced + #check {
+#analysis:not([hidden]) + #check {
   margin-top: 10px;
 }
 #advanced .row + .row {
@@ -984,13 +983,105 @@ input[type='color']::-moz-color-swatch {
 #presets button {
   padding-inline: 3px;
 }
-#fdmSettings,
-#drainSettings,
-#analysis {
+
+#profilePanel {
+  background: #19262b;
+  border: 1px solid #304648;
+  padding: 10px 11px;
   margin: 12px 0;
+  border-radius: 8px;
 }
-#fdmSettings {
-  margin-bottom: 7px;
+#profilePanel label {
+  font-weight: 600;
+}
+#modified {
+  font-size: 11px;
+  color: var(--muted);
+}
+#resetProfile {
+  color: var(--accent);
+  padding: 0 3px;
+  margin-left: 4px;
+}
+#printProfile {
+  width: 100%;
+  margin-top: 7px;
+  background-color: var(--well);
+  color: var(--accent);
+  font-weight: 550;
+}
+#profileSummary {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+  color: #bdcdd2;
+}
+#basicSettings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin-bottom: 13px;
+}
+#basicSettings label {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+}
+#basicSettings :is(select, .field) {
+  width: 100%;
+  margin-top: 5px;
+  height: 34px;
+  padding-inline: 7px;
+}
+#basicSettings:has(#fdmSettings[hidden]) #baseRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  grid-column: span 2;
+}
+#basicSettings #baseRow select {
+  width: 100%;
+}
+#basicSettings:has(#fdmSettings[hidden]) #baseRow select {
+  width: calc(50% - 6px);
+  margin-top: 0;
+}
+#printSetup details {
+  border-top: 1px solid var(--border);
+}
+#printSetup summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  padding: 11px 3px 11px 0;
+  font-weight: 550;
+  font-size: 12px;
+}
+#printSetup summary::-webkit-details-marker {
+  display: none;
+}
+#printSetup summary::after {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+#printSetup details[open] summary::after {
+  transform: rotate(45deg);
+}
+#printSetup summary:hover,
+#printSetup details[open] summary {
+  color: var(--accent);
+}
+#advanced[open] {
+  padding-bottom: 12px;
+}
+#drainSettings {
+  margin: 12px 0;
 }
 .helper,
 #report {
@@ -1004,10 +1095,7 @@ input[type='color']::-moz-color-swatch {
 #cancel {
   color: var(--accent);
 }
-#analysis {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-}
+
 #section {
   flex: 1;
   min-width: 40px;

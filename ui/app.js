@@ -1,3 +1,4 @@
+import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
 import { request as browserRequest } from '../browser/client.js';
 import { painter } from './painter.js';
 import {
@@ -220,6 +221,7 @@ function block(text) {
   $('source').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
+  $('analysis').querySelector('summary').inert = busy;
   $('inspectPrint').hidden = !printing() || !ready;
   $('inspectPrint').disabled = busy;
   $('inspectPrint').classList.toggle('on', inspectionActive());
@@ -598,7 +600,39 @@ function drawParts() {
 }
 
 const printing = () => preset === 'solid' || preset === 'sla';
-const preferences = { solid: { wall: 0.5, target: 0.45 }, sla: { wall: 0.5, target: 0.5 } };
+const preferences = {};
+let nozzle = Number($('nozzle').value);
+function applySettings(settings) {
+  for (const [id, value] of Object.entries(settings)) {
+    if (typeof value === 'boolean') $(id).checked = value;
+    else $(id).value = value;
+  }
+}
+function updatePrintProfile() {
+  const name = $('printProfile').value;
+  const original = defaults(preset, name, nozzle);
+  const settings = {};
+  for (const [id, value] of Object.entries(original)) {
+    settings[id] =
+      typeof value === 'boolean' ? $(id).checked : typeof value === 'number' ? reading(id) : $(id).value;
+  }
+  preferences[preset] = { name, settings };
+  $('modified').hidden = Object.keys(original).every((id) => original[id] === settings[id]);
+  show('profileSummary', summary(settings));
+}
+function restoreProfile() {
+  const { name, settings } = preferences[preset] ?? { name: recommended[preset] };
+  const options = Object.entries(profiles[preset]).map(
+    ([id, label]) => new Option(label + (id === recommended[preset] ? ' · Recommended' : ''), id),
+  );
+  $('printProfile').replaceChildren(...options);
+  $('printProfile').value = name;
+  applySettings(settings ?? defaults(preset, name, nozzle));
+}
+$('printProfile').onchange = $('resetProfile').onclick = () => {
+  applySettings(defaults(preset, $('printProfile').value, nozzle));
+  processMesh();
+};
 const reading = (id) => {
   const field = $(id);
   field.value = Math.max(Number(field.min), Math.min(Number(field.max), Number(field.value)));
@@ -701,26 +735,40 @@ $('section').oninput = updateCut;
 $('overlay').onchange = scan;
 $('inspectPrint').onclick = () => {
   const clear = inspectionActive();
+  $('analysis').open = !clear;
   $('section').value = 100;
   $('overlay').value = clear ? 'off' : preset === 'sla' ? 'resin' : 'walls';
   updateCut();
   scan();
-  $('analysis').scrollIntoView({ block: 'start' });
+};
+$('analysis').ontoggle = () => {
+  if ($('analysis').open) $('analysis').scrollIntoView({ block: 'nearest' });
+  else if (inspectionActive()) {
+    $('section').value = 100;
+    $('overlay').value = 'off';
+    updateCut();
+    scan();
+  }
+};
+$('advanced').ontoggle = () => {
+  if ($('advanced').open) $('advanced').scrollIntoView({ block: 'nearest' });
 };
 $('target').onchange = () => {
-  reading('target');
+  updatePrintProfile();
   if ($('reinforce').checked) processMesh();
   else if ($('overlay').value === 'walls') scan();
 };
 $('nozzle').onchange = () => {
-  $('target').value = $('nozzle').value;
-  $('target').onchange();
+  const { name, settings } = preferences.solid;
+  const next = Number($('nozzle').value);
+  applySettings(changeNozzle(name, settings, nozzle, next));
+  nozzle = next;
+  processMesh();
 };
 $('cancel').onclick = () => {
   worker?.terminate();
   block('');
   $('cancel').hidden = true;
-  $('fix').checked = $('reinforce').checked = $('hollow').checked = false;
   $('overlay').value = 'off';
   $('levels').value = '0';
   $('presets').querySelector('[value=raw]').click();
@@ -729,15 +777,15 @@ $('cancel').onclick = () => {
 function processMesh(reset = false) {
   worker?.terminate();
   ready = false;
-  $('check').hidden = true;
+  // Reserve the previous report's space so changing presets doesn't jump the sidebar.
+  $('check').style.visibility = 'hidden';
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
   const levels = Number($('levels').value);
   $('fdmSettings').hidden = preset !== 'solid';
   $('resinSettings').hidden = preset !== 'sla';
   $('drainSettings').hidden = !$('hollow').checked;
-  $('analysis').hidden = !printing();
-  $('wallHint').hidden = preset === 'sla';
+
   measured = null;
   $('legend').hidden = $('report').hidden = $('changes').hidden = $('cavity').hidden = true;
   show(
@@ -747,13 +795,7 @@ function processMesh(reset = false) {
       : 'The nozzle suggests a target. Match it to your slicer’s line width.',
   );
 
-  if (preset === 'solid')
-    show('description', 'Seal holes and join overlapping parts. Only open sheets receive added thickness.');
-  else if (preset === 'sla')
-    show(
-      'description',
-      'Seal sheets for resin. Check low points and suction cups in the current orientation.',
-    );
+  if (printing()) updatePrintProfile();
   else if (preset === 'raw')
     show(
       'description',
@@ -806,12 +848,16 @@ function processMesh(reset = false) {
       }
       $('view').hidden = true;
       $('paint').hidden = true;
+      if (preset === 'sla' && $('hollow').checked) {
+        $('advanced').open = true;
+        $('drainSettings').scrollIntoView({ block: 'nearest' });
+      }
       fail(Error(r.error));
       return;
     }
     if (r.diagnostic) {
       updateReport(r.diagnostic);
-      $('report').scrollIntoView({ block: 'nearest' });
+      $('analysis').scrollIntoView({ block: 'nearest' });
       block('');
       return;
     }
@@ -854,6 +900,7 @@ function processMesh(reset = false) {
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
     const warn = r.open || r.bad || r.shells > 1 || r.crossing || r.crossing === null;
+    $('check').style.visibility = '';
     $('check').hidden = false;
     $('check').classList.toggle('warn', !!warn);
     show(
@@ -885,8 +932,8 @@ function processMesh(reset = false) {
   };
   worker.postMessage({
     parts: parts.map(({ maps, layers, ...p }) => p),
-    fix: $('fix').checked,
-    reinforce: $('reinforce').checked,
+    fix: printing() && $('fix').checked,
+    reinforce: printing() && $('reinforce').checked,
     target: number('target'),
     hollow:
       preset === 'sla' && $('hollow').checked
@@ -927,18 +974,16 @@ for (const id of [
   $(id).onchange = () => processMesh(id === 'length');
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
-  if (printing()) preferences[preset] = { wall: reading('wall'), target: reading('target') };
   preset = e.target.value;
-  if (printing()) {
-    $('wall').value = preferences[preset].wall;
-    $('target').value = preferences[preset].target;
-  }
   $('section').value = 100;
   $('overlay').value = 'off';
+  $('advanced').open = $('analysis').open = false;
   select('presets', e.target);
-  $('advanced').hidden = !printing();
-  if (printing()) $('advanced').scrollIntoView({ block: 'nearest' });
+  $('description').hidden = printing();
+  for (const id of ['advanced', 'profilePanel', 'baseRow', 'analysis']) $(id).hidden = !printing();
+  if (printing()) restoreProfile();
   processMesh();
+  $('printSetup').scrollIntoView({ block: printing() ? 'start' : 'nearest' });
 };
 $('formats').onclick = (e) => {
   if (!e.target.value) return;

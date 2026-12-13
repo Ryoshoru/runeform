@@ -194,49 +194,89 @@
               <span id="markerCount"></span
             ></label>
           </section>
-          <section>
+          <section id="printSetup">
             <h2>Print setup</h2>
-            <label class="row"
-              >Longest side
-              <span class="field"
-                ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
-              ></label
-            >
-            <label
-              class="row"
-              title="Subdivide curved surfaces in the exported mesh while preserving creases."
-            >
-              Mesh smoothing<select id="levels">
-                <option value="0">Off</option>
-                <option value="1">Light · 4× faces</option>
-                <option value="2">Fine · 16× faces</option>
-              </select>
-            </label>
-            <div class="caption">Processing</div>
             <div class="segment" id="presets">
               <button value="raw" class="on">Original</button><button value="clean">Clean</button
               ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
             </div>
             <p id="description">Keep the original triangles at the selected scale.</p>
-            <div hidden id="advanced">
+
+            <div id="profilePanel" hidden>
+              <div class="row">
+                <label for="printProfile">Print preset</label>
+                <span id="modified" hidden
+                  >Modified
+                  <button type="button" id="resetProfile" title="Restore this preset’s settings">
+                    Reset
+                  </button></span
+                >
+              </div>
+              <select id="printProfile" aria-describedby="profileSummary"></select>
+              <p id="profileSummary" aria-live="polite"></p>
+            </div>
+            <div id="basicSettings">
+              <label class="row"
+                >Longest side
+                <span class="field"
+                  ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
+                ></label
+              >
+
+              <label id="fdmSettings" hidden
+                >Nozzle<select id="nozzle">
+                  <option value="0.2">0.2 mm</option>
+                  <option value="0.4" selected>0.4 mm</option>
+                  <option value="0.6">0.6 mm</option>
+                  <option value="0.8">0.8 mm</option>
+                </select></label
+              >
+              <label
+                class="row"
+                title="Subdivide curved surfaces in the exported mesh while preserving creases."
+              >
+                Mesh smoothing<select id="levels">
+                  <option value="0">Off</option>
+                  <option value="1">Light · 4× faces</option>
+                  <option value="2">Fine · 16× faces</option>
+                </select>
+              </label>
+              <label id="baseRow" hidden
+                >Display base<select id="base">
+                  <option value="off">None</option>
+                  <option value="round">Round</option>
+                  <option value="oval">Oval</option>
+                  <option value="rectangle">Rectangle</option>
+                </select></label
+              >
+            </div>
+            <div id="baseSettings" hidden>
+              <div class="baseFields">
+                <label
+                  >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
+                /></label>
+                <label
+                  >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
+                /></label>
+                <label
+                  >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
+                /></label>
+              </div>
+              <div class="row">
+                <label for="baseColor">Base colour</label
+                ><input id="baseColor" type="color" value="#54443b" />
+              </div>
+              <p id="baseSize"></p>
+            </div>
+
+            <details id="advanced" hidden>
+              <summary>Advanced settings</summary>
               <label class="row"
                 >Sheet thickness<span class="field"
                   ><input type="number" id="wall" min="0.1" max="5" step="0.05" value="0.5" />mm</span
                 ></label
               >
-              <p id="wallHint">
-                Try 0.5 mm for fine sheets or 0.8 mm for extra strength. Overlapping sheets can be thicker.
-              </p>
-              <div id="fdmSettings">
-                <label class="row"
-                  >Nozzle<select id="nozzle">
-                    <option value="0.22">0.2 mm</option>
-                    <option value="0.45" selected>0.4 mm</option>
-                    <option value="0.65">0.6 mm</option>
-                    <option value="0.85">0.8 mm</option>
-                  </select></label
-                >
-              </div>
+              <p id="wallHint">Only open sheets gain thickness. Overlapping sheets can be thicker.</p>
               <label class="row"
                 >Wall target<span class="field"
                   ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
@@ -288,35 +328,9 @@
                   <p id="cavity" class="helper" hidden></p>
                 </div>
               </div>
-              <label class="row"
-                >Display base<select id="base">
-                  <option value="off">None</option>
-                  <option value="round">Round</option>
-                  <option value="oval">Oval</option>
-                  <option value="rectangle">Rectangle</option>
-                </select></label
-              >
-              <div id="baseSettings" hidden>
-                <div class="baseFields">
-                  <label
-                    >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
-                  /></label>
-                  <label
-                    >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
-                  /></label>
-                  <label
-                    >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
-                  /></label>
-                </div>
-                <div class="row">
-                  <label for="baseColor">Base colour</label
-                  ><input id="baseColor" type="color" value="#54443b" />
-                </div>
-                <p id="baseSize"></p>
-              </div>
-            </div>
-            <div id="analysis" hidden>
-              <div class="caption">Inspect print</div>
+            </details>
+            <details id="analysis" hidden>
+              <summary>Inspect print</summary>
               <label class="row"
                 >Overlay<select id="overlay">
                   <option value="off">Off</option>
@@ -333,7 +347,7 @@
                 ></label
               >
               <p class="helper">Overlays and sections are excluded from exports.</p>
-            </div>
+            </details>
             <div id="check" hidden>
               <i data-lucide="activity"></i>
               <div><b id="verdict"></b><span id="detail"></span></div>
@@ -395,7 +409,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.6</h2>
+      <h2>Runeform 0.6.1</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -422,9 +436,9 @@
         adding a base.
       </p>
       <p>
-        In FDM solid or SLA resin, use Inspect print to check thickness, intersections and resin risks. The
-        nozzle suggests an editable wall target. Sheet thickness applies only to open surfaces. Local repair
-        and reinforcement change the exported triangles. Switch either off to undo it.
+        Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
+        settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
+        Use Inspect print to check thickness, intersections and resin risks.
       </p>
       <p>
         SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print

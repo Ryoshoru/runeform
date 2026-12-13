@@ -30,7 +30,7 @@ For a locally hosted session with desktop cache access, run `npm run web` and op
 1. Open **NPCs → King Black Dragon**, or type **50** and press Enter. This is the default selection. Initial loading can take a little while as the indexes are downloaded and decoded.
 2. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
 3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
-4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **120 mm → FDM solid**, **0.5 mm** sheets and **Mesh smoothing → Off**. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
+4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **FDM solid → Balanced**, a **120 mm** longest side and **Mesh smoothing → Off**. Select the nozzle you plan to use. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
 5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
 
 ## Import a player
@@ -57,14 +57,29 @@ Select **Original → Full colour** and choose **Top** on the King Black Dragon.
 - **3MF** uses sampled face colours. **STL** contains the triangles only. Transparent pixels do not cut physical holes in either print file.
 - Filaments, Clean, FDM solid and SLA resin show the printable triangles. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
 
+## Print presets
+
+Choose **FDM solid** or **SLA resin** in Print setup. The preset summary tells you which changes will be applied to the preview and export. These are starting points. Check fine details and supports in the slicer.
+
+| Mode | Preset | When to use it |
+| --- | --- | --- |
+| FDM | **Balanced** (recommended) | For most figures. Tries local intersection repair and thin-area reinforcement. A 0.4 mm nozzle starts with 0.5 mm sheets and a 0.45 mm wall target. |
+| FDM | Fine detail | For delicate features such as wing edges. Seals and joins the mesh without local repair or reinforcement. |
+| FDM | Sturdy | For figures handled often. Uses thicker sheets and a higher reinforcement target, both 0.8 mm with a 0.4 mm nozzle. |
+| SLA | **Solid** (recommended) | A sealed figure with 0.5 mm sheets. Leaves the interior solid. |
+| SLA | Reinforced | For fragile surfaces. Uses 0.7 mm sheets, local repair and a 0.7 mm reinforcement target. |
+| SLA | Hollow | For larger figures. Cuts a cavity with a 2 mm shell target and two 3 mm openings. Check the exits before slicing. |
+
+Open **Advanced settings** to adjust the preset. **Modified** marks changes and **Reset** restores the selected preset for the current nozzle. Choosing another preset replaces those edits. Switching between FDM and SLA preserves each mode’s last settings until you reload. Size, smoothing and display base are shared and stay independent of preset changes.
+
 ## Inspect and improve a print
 
-Choose **FDM solid** or **SLA resin**. Click **Inspect** above the model, or use **Inspect print → Overlay** in the sidebar. Click Inspect again to return to the ordinary view. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
+Choose **FDM solid** or **SLA resin**. Click **Inspect** above the model, or use **Inspect print → Overlay** in the sidebar. Click Inspect again or close Inspect print to clear the overlay and Z section. Overlays and the Z section never change file geometry or colours. Turn them off to paint.
 
 | Control | Effect |
 | --- | --- |
 | Sheet thickness | Sets how much material to add to each open sheet during sealing. The default is 0.5 mm. |
-| Nozzle and wall target | The FDM nozzle selection suggests an editable line width. Set the target to match your actual profile. SLA has a separate target in mm. Changing a target alone only changes analysis unless reinforcement is enabled. |
+| Nozzle and wall target | Changing the FDM nozzle updates sheet thickness and wall target wherever they still match the preset. Set the target to match your actual profile. SLA has a separate target in mm. Changing a target alone only changes analysis unless reinforcement is enabled. |
 | Wall thickness | Hover a face for its thinnest accepted sample. Red is below 70% of target, amber below target, teal at or above target and grey uncertain. The flagged area counts entire triangles. |
 | Intersections | Highlights pairs of crossing faces. Coplanar overlaps and very small intersections can be missed. |
 | Repair local intersections | Attempts small local corrections and keeps changes only when the detected crossing count falls without introducing new detected pairs. Residual crossings are still reported. |
@@ -77,13 +92,13 @@ Both geometry edits are optional. Switch them off to recalculate from the origin
 
 Start with a solid model. Select **Resin risks** to highlight raised local minima in red and steep downward faces in amber. The report estimates cup area during a bottom-up build and trapped space after removal from the plate. It assumes the displayed Z orientation and no supports. A camera rotation does not rotate the print. Recheck after orienting and adding supports in a resin slicer.
 
-**Hollow and drill two holes** uses a 2 mm shell target and 3 mm openings by default. It subtracts the largest connected inner cavity, leaving smaller regions solid. Choose Bottom, Front or Left for the first opening and the same or opposite side for the second. Positions are automatic. The drilled holes are part of the exported mesh. The panel reports displaced volume and the two exit coordinates in mm.
+Choose **Hollow** or enable **Hollow and drill two holes** in Advanced settings. This uses a 2 mm shell target and 3 mm openings by default. It subtracts the largest connected inner cavity, leaving smaller regions solid. Choose Bottom, Front or Left for the first opening and the same or opposite side for the second. Positions are automatic. The drilled holes are part of the exported mesh. The panel reports displaced volume and the two exit coordinates in mm.
 
 Use **Z section** and orbit underneath to check the result. A base, another body part or a narrow cavity can obstruct a drill path. Change the axis, diameter or pose if generation fails. Keep the openings clear during printing and check internal drainage and supports at the actual slice resolution. The app cannot verify that resin will flow through every branch.
 
 ## Detail check · King Black Dragon
 
-On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. FDM solid with 0.5 mm sheets and smoothing off produced 12,198 faces, one shell, no open edges and unchanged bounding dimensions. The median sampled wing thickness was 0.548 mm. The mesh still has intersecting faces. Bambu Studio sliced the STL with a warning about floating regions. Check supports and thin features in the layer preview. No physical print was tested.
+On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. FDM solid → Fine detail with 0.5 mm sheets and smoothing off produced 12,198 faces, one shell, no open edges and unchanged bounding dimensions. The median sampled wing thickness was 0.548 mm. The mesh still has intersecting faces. Bambu Studio sliced the STL with a warning about floating regions. Check supports and thin features in the layer preview. No physical print was tested.
 
 See [wing measurements and other approaches to FDM and resin print preparation](docs/printability.md).
 
@@ -92,7 +107,7 @@ See [wing measurements and other approaches to FDM and resin print preparation](
 This setup was tested on OpenRS2 snapshot **2798** with all four body parts visible and transparent faces hidden.
 
 1. Open **NPC 50 → Body → Choose a pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
-2. Set **120 mm → FDM solid** with **0.5 mm** sheets. Leave **Mesh smoothing** off.
+2. Set **120 mm → FDM solid → Fine detail** with **0.5 mm** sheets. Leave **Mesh smoothing** off.
 3. Choose a **Round** display base with a 5 mm rim, 3 mm height and 1 mm embed. Check the combined dimensions and the number of shells.
 4. Choose **Filaments → 9 · H3C**. Review the swatches and paint any local corrections. Export 3MF and inspect the colour count before accepting any simplification.
 
@@ -176,6 +191,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/base.js` uses Manifold WebAssembly for the base union.
 - `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
+- `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.
 - `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 
