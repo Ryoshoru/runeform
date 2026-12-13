@@ -1,3 +1,5 @@
+import { makeMasks } from './cutouts.js';
+import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
 import { hollow } from './resin.js';
 import { diagnose } from './diagnostics.js';
@@ -8,15 +10,28 @@ import { addBase } from './base.js';
 import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
 
-let result, separation;
+let result, separation, active, review, excluded;
 function palette({ limit, threshold }) {
   separation = limit ? printPalette(result, limit, threshold) : null;
   return separation;
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.review) {
+      review ??= findPieces(result);
+      self.postMessage({ review });
+      return;
+    }
+    if (data.excluded) {
+      const next = selectPieces(result, review, data.excluded);
+      if (next !== result && 'crossing' in result) next.crossing = crosses(next);
+      active = next;
+      excluded = data.excluded;
+      self.postMessage({ ...active, filtered: true, excluded, size: bounds(active.verts).size });
+      return;
+    }
     if (data.scan) {
-      self.postMessage({ diagnostic: diagnose(result, data.scan, data.target) });
+      self.postMessage({ diagnostic: diagnose(active, data.scan, data.target) });
       return;
     }
     if (data.format) {
@@ -27,8 +42,12 @@ self.onmessage = async ({ data }) => {
           : data.mode === 'full'
             ? result.colors
             : paintSlots(separation.slots, data.palette));
-      const bytes = data.format === '3mf' ? threeMF({ ...result, colors }) : stl(result);
-      self.postMessage({ bytes }, [bytes.buffer || bytes]);
+      const bytes = data.split
+        ? splitFiles(result, review, excluded, colors, data.format)
+        : data.format === '3mf'
+          ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) })
+          : stl(active);
+      self.postMessage({ bytes, split: data.split }, [bytes.buffer || bytes]);
       return;
     }
     if (data.recolor) {
@@ -52,7 +71,14 @@ self.onmessage = async ({ data }) => {
     if (data.levels) result = subdivide(result, data.levels, length);
     const changes = [];
     if (solid) {
-      result = await repair(result, length, data.wall);
+      const masks = data.cutouts ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall) : [];
+      result = await repair(result, length, data.wall, masks);
+      if (data.cutouts)
+        changes.push(
+          result.cutFaces
+            ? 'Texture cuts added ' + result.cutFaces + ' faces'
+            : 'No printable texture cutouts found',
+        );
       if (data.fix) {
         const { mesh, check, before } = fixCrossings(result);
         result = mesh;
@@ -80,6 +106,9 @@ self.onmessage = async ({ data }) => {
       if (preset === 'sla' && data.hollow) result = await hollow(result, data.hollow);
       result.crossing = crosses(result);
     }
+    active = result;
+    excluded = [];
+    review = null;
     self.postMessage({ ...result, changes, size: bounds(result.verts).size, ...palette(data) });
   } catch (e) {
     self.postMessage({ error: e.message });

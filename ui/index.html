@@ -235,6 +235,15 @@
                 <p class="helper" id="targetHint"></p>
                 <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
                 <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
+                <div id="cutoutOptions" hidden>
+                  <label class="toggle"
+                    ><input id="cutouts" type="checkbox" />Physical texture cutouts · Beta</label
+                  >
+                  <p class="helper">
+                    Carve transparent details into the mesh. Inspect thin areas and nearby parts for stray
+                    cuts.
+                  </p>
+                </div>
                 <p class="helper" id="changes" hidden></p>
                 <div id="resinSettings" hidden>
                   <label class="toggle"
@@ -298,9 +307,30 @@
                 >
                 <p class="helper">Overlays and sections are excluded from exports.</p>
               </details>
+              <details id="pieces" hidden>
+                <summary id="pieceTitle">Review loose pieces</summary>
+                <p id="pieceNote" class="helper"></p>
+                <div id="pieceControls" hidden>
+                  <label for="pieceList" class="caption">Select a piece or tap it on the model</label>
+                  <select id="pieceList"></select>
+                  <p id="pieceInfo" class="helper" role="status"></p>
+                  <div class="pieceActions">
+                    <button id="omitPiece">Exclude</button>
+                    <button id="onlyPiece">Keep only</button>
+                    <button id="allPieces">Restore all</button>
+                  </div>
+                  <p class="helper">
+                    Teal marks the selection. Orange marks other loose pieces. Close to see normal colours.
+                    Geometry edits reset exclusions.
+                  </p>
+                </div>
+              </details>
               <div id="check" hidden>
                 <i data-lucide="activity"></i>
-                <div><b id="verdict"></b><span id="detail"></span></div>
+                <div>
+                  <b id="verdict"></b><span id="detail"></span>
+                  <button id="reviewPieces" hidden>Review loose pieces</button>
+                </div>
               </div>
             </section>
           </div>
@@ -312,6 +342,9 @@
                 ><button value="glb">GLB</button>
               </div>
             </div>
+            <label class="toggle" id="splitRow" hidden
+              ><input id="separateFiles" type="checkbox" /> <span id="splitHint"></span
+            ></label>
             <p id="fileHint" hidden></p>
             <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
@@ -439,7 +472,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.7</h2>
+      <h2>Runeform 0.8</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -458,11 +491,12 @@
         thin areas and supports in your slicer.
       </p>
       <p>
-        Original + Full colour shows diffuse textures and transparency. GLB keeps the maps. STL and 3MF use
-        the physical triangles, so texture cutouts stay filled. Switch off Original textures for the
-        printable view. Filaments groups similar colours by area. Click a swatch to change a group, or
-        expand a part to override its colour. Changing the model or palette limit resets swatch edits. Use
-        3MF for Bambu Studio and match the colours to your spools there. STL loses colour.
+        Original + Full colour shows diffuse textures and transparency. GLB keeps the maps. Original STL and
+        3MF keep solid triangles. Try physical texture cutouts under Advanced settings in FDM or SLA. Switch
+        off Original textures for the printable view. Filaments groups similar colours by area. Click a
+        swatch to change a group, or expand a part to override its colour. Changing the model or palette
+        limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
+        loses colour.
       </p>
       <p>
         On an NPC body, choose a pose and drag Position to select a still frame. FDM solid offers a fused

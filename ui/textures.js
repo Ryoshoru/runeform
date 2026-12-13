@@ -20,7 +20,7 @@ function diffuse(image, layer) {
 
 // Each subdivision emits four children in this order. Interpolate within
 // the parent triangle so UV seams never leak across material boundaries.
-export function textureGeometry(original, parts, hideMarkers, levels) {
+export function textureGeometry(original, parts, hideMarkers, levels, sourceFaces) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', original.attributes.position);
   geometry.setAttribute('normal', original.attributes.normal);
@@ -29,7 +29,14 @@ export function textureGeometry(original, parts, hideMarkers, levels) {
     tint = new Float32Array(count * 4);
   const materials = [],
     maps = new Map();
-  let cursor = 0;
+  let cursor = 0,
+    parent = 0;
+  // All four children touch, so a connected piece always contains
+  // either the entire original triangle or none of its subdivisions.
+  function included() {
+    const index = parent++;
+    return !sourceFaces || sourceFaces[cursor / 3] === index * 4 ** levels;
+  }
   function corner(v) {
     tint.set(v.subarray(0, 4), cursor * 4);
     uv.set(v.subarray(4, 6), cursor * 2);
@@ -83,7 +90,7 @@ export function textureGeometry(original, parts, hideMarkers, levels) {
     function plain(end) {
       const start = cursor;
       for (; index < end; index++)
-        if (!skip.has(index)) {
+        if (!skip.has(index) && included()) {
           for (let j = 0; j < 3 * 4 ** levels; j++) {
             const k = 3 * cursor;
             tint.set(original.attributes.color.array.subarray(k, k + 3), 4 * cursor);
@@ -99,7 +106,7 @@ export function textureGeometry(original, parts, hideMarkers, levels) {
         data = layer.corners;
       let translucent = false;
       for (let j = 0; j < data.length; j += 18, index++)
-        if (!skip.has(index)) {
+        if (!skip.has(index) && included()) {
           translucent ||= Math.min(data[j + 3], data[j + 9], data[j + 15]) < 1;
           face(
             data.subarray(j, j + 6),

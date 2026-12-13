@@ -100,9 +100,10 @@ export function painter(view, refresh, beforePaint) {
     const tool = $('tool').value;
     const radius = diameter() / 2;
     const value = tool === 'erase' ? -1 : palette ? ink : parseInt($('ink').value.slice(1), 16);
-    const target = colors[hit.faceIndex];
+    const face = view.sourceFace(hit.faceIndex);
+    const target = colors[face];
     const changed = [];
-    surface(hit.faceIndex, hit.point, radius, tool === 'fill' ? (i) => colors[i] === target : null, (i) => {
+    surface(face, hit.point, radius, tool === 'fill' ? (i) => colors[i] === target : null, (i) => {
       if (layer.set(i, value)) {
         colors[i] = value < 0 ? automatic[i] : palette ? palette[value] : value;
         changed.push(i);

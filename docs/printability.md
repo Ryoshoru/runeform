@@ -54,3 +54,15 @@ All four results had one shell and no edge conflicts. Bambu Studio sliced the co
 - **Resin checks** treat the bed as closed during the build. They estimate inaccessible air in a coarse grid connected through the layers already printed and open the underside for the final trapped-volume check. The peak area is the sum of sealed regions at one height. The report gives the sample spacing. Small vents and pockets may be missed. The estimate excludes supports, lift forces, resin properties and actual exposure masks.
 
 The linked projects are references. Runeform does not include their code. These are geometric tests only. No physical FDM or resin print was tested.
+
+
+## Automatic cuts and connectors
+
+Runeform 0.8 groups separate surfaces without introducing new seams. Splitting a joined figure needs a different decision. A short cut across a neck may look worse than a slightly longer one under an armour plate.
+
+- [Chopper, Luo et al.](https://gfx.cs.princeton.edu/pubs/Luo_2012_CPM/) evaluates seam visibility, strength, assembly and part count. These criteria are useful for choosing between several natural seams. [pychop3d](https://github.com/gregstarr/pychop3d) provides a Python reference implementation with configurable search and connector spacing. The current static site runs its geometry worker directly in the browser.
+- [3d-print-split](https://github.com/1leetadmin/3d-print-split) demonstrates colour-guided selection with optional connectors. In Runeform, shading can create many colours on a single wing. A material transition is one clue among several.
+
+For a connected model, use original cache part IDs, player equipment slots and material boundaries to propose local cuts before the repair union discards provenance. Prefer concealed seams and avoid texture cutouts, faces and thin membrane edges. Show a short list of alternatives with a preview of the separated pieces. Reject cuts that leave open edges, trap a part during assembly or create loose slivers. Preserve face colours and the common coordinate frame.
+
+A peg between two cut parts needs clearance and material around its socket on both sides. A bridge to an already floating detail instead needs two attachment sites and a clear route between them. The closest two points can land on thin fabric or cross a deliberate opening. Both features need separate opt-in previews.

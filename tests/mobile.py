@@ -58,6 +58,18 @@ def exercise(page, url):
     panel("colour")
     assert find("#modes").is_visible()
     panel("print")
+    if find("#pieces").is_visible():
+        find("#pieces summary").tap()
+        find("#pieces[open] summary:not([inert])").wait_for()
+        ready()
+        if find("#pieceList").is_visible():
+            original = find("#triangles").inner_text()
+            find("#omitPiece").tap()
+            ready()
+            assert find("#triangles").inner_text() != original
+            find("#allPieces").tap()
+            ready()
+            assert find("#triangles").inner_text() == original
     find('#presets button[value="solid"]').tap()
     ready()
     find("#printProfile").select_option("detail")

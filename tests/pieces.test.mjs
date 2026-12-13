@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BoxGeometry, DoubleSide, Ray, Vector3 } from 'three';
+import { deflateSync, unzipSync, strFromU8 } from 'fflate';
+import { inspect, bounds } from '../ui/geometry.js';
+import { spatial } from '../ui/intersections.js';
+import { repair } from '../ui/repair.js';
+import { findPieces, selectPieces, keptColors, splitFiles } from '../ui/pieces.js';
+import { makeMasks } from '../ui/cutouts.js';
+
+function box(x, size = 2) {
+  return new BoxGeometry(size, size, size).translate(x, 0, size / 2).toNonIndexed().attributes.position
+    .array;
+}
+
+test('overlapping surfaces form one piece, exact gaps and shared coordinate frame survive exclusions', () => {
+  const data = inspect([...box(7, 1), ...box(0), ...box(1.5, 1.8)]);
+  const original = data.faces.slice();
+  assert.equal(data.shells, 3);
+  const review = findPieces(data);
+  assert.equal(review.items.length, 2);
+  assert.equal(review.items[0].shells, 2);
+  assert.equal(review.items[0].count, 24);
+  assert.ok(Math.abs(review.items[1].gap - 4.1) < 1e-5);
+  assert.deepEqual(data.faces, original);
+  const kept = selectPieces(data, review, [0]);
+  assert.deepEqual(bounds(kept.verts).min, [6.5, -0.5, 0]);
+  assert.equal(kept.faces.length, 36);
+  assert.equal(kept.open + kept.bad, 0);
+  assert.equal(selectPieces(data, review, []), data);
+  assert.throws(() => selectPieces(data, review, [0, 1]), /at least one/);
+});
+
+test('piece ZIP preserves original face order, overrides and millimetre positions', () => {
+  const data = inspect([...box(6, 1), ...box(0), ...box(-3, 0.5)]);
+  const colors = Uint32Array.from({ length: 36 }, (_, i) =>
+    i < 12 ? 0x223344 : i < 24 ? 0xabcdef : 0x001122,
+  );
+  const review = findPieces(data);
+  const selected = selectPieces(data, review, [1]);
+  assert.deepEqual(keptColors(colors, selected.sourceFaces), colors.slice(12));
+  assert.equal(keptColors(undefined, selected.sourceFaces), undefined);
+  const files = unzipSync(splitFiles(data, review, [2], colors, '3mf'));
+  assert.equal(Object.keys(files).length, 2);
+  const xml = (name) => strFromU8(unzipSync(files[name + '.3mf'])['3D/3dmodel.model']);
+  assert.match(xml('main'), /#ABCDEF/);
+  assert.doesNotMatch(xml('main'), /#223344/);
+  assert.match(xml('piece-1'), /#223344/);
+  assert.match(xml('piece-1'), /x="5.5"/);
+  const binary = unzipSync(splitFiles(data, review, [], undefined, 'stl'));
+  assert.equal(Object.keys(binary).length, 3);
+  assert.equal(binary['main.stl'].length, 84 + 12 * 50);
+});
+
+test('very fragmented assets report connectivity only', () => {
+  const data = inspect(Array.from({ length: 129 }, (_, i) => Array.from(box(i * 3))).flat());
+  const review = findPieces(data);
+  assert.equal(review.measured, false);
+  assert.equal(review.items.length, 129);
+  assert.equal(review.items[1].gap, null);
+});
+
+test('alpha mask cuts through a sealed sheet, leaving nearby material and colour intact', async () => {
+  const xyz = new Float32Array([0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 20, 20, 0, 0, 20, 0]);
+  const rgba = new Uint8Array(32 * 32 * 4).fill(255);
+  for (let y = 5; y < 12; y++) for (let x = 19; x < 26; x++) rgba[4 * (y * 32 + x) + 3] = 0;
+  const layer = { first: 0, id: 1, alpha: 'cutoff', cutoff: 0.5, wrap: ['repeat', 'mirror'], corners: [] };
+  for (let i = 0; i < xyz.length; i += 3)
+    layer.corners.push(1, 1, 1, 1, 1 + xyz[i] / 20, 2 - xyz[i + 1] / 20);
+  const colors = new Uint32Array([0xcd513e, 0x443399]);
+  const part = {
+    visible: true,
+    markers: [],
+    colors,
+    layers: [layer],
+    maps: { 1: { width: 32, height: 32, pixels: Buffer.from(deflateSync(rgba)).toString('base64') } },
+  };
+  const sheet = inspect(xyz, true, colors);
+  const before = await repair(sheet, 20, 0.5);
+  const masks = makeMasks([part], xyz, colors, true, 0.5);
+  const after = await repair(sheet, 20, 0.5, masks);
+  assert.equal(after.open + after.bad, 0);
+  assert.equal(after.shells, 1);
+  assert.ok(after.cutFaces > 0);
+  assert.deepEqual(new Set(after.colors), new Set(colors));
+  const hits = (mesh, x, y) =>
+    spatial(mesh).raycast(new Ray(new Vector3(x, y, 5), new Vector3(0, 0, -1)), DoubleSide).length;
+  assert.ok(hits(before, 4, -5) > 0);
+  assert.equal(hits(after, 4, -5), 0);
+  assert.ok(hits(after, -4, -5) > 0);
+  layer.alpha = 'opaque';
+  assert.equal(makeMasks([part], xyz, colors, true, 0.5).length, 0);
+});

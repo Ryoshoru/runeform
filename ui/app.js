@@ -1,3 +1,4 @@
+import { pieceControls } from './pieceControls.js';
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
 import { request as browserRequest } from '../browser/client.js';
 import { mobileLayout } from './mobile.js';
@@ -103,7 +104,40 @@ let mode = 'filament',
   swatches = [],
   slots,
   edits = new Map();
-const mobile = mobileLayout($, () => brush?.stop());
+const mobile = mobileLayout(
+  $,
+  () => brush?.stop(),
+  () => pieces.stop(),
+);
+let sourceFaces;
+const pieces = pieceControls($, {
+  mobile,
+  view: () => view,
+  clearInspection() {
+    brush.stop();
+    $('analysis').open = false;
+    $('section').value = 100;
+    $('overlay').value = 'off';
+    updateCut();
+    updateReport(null);
+  },
+  request(data) {
+    block(data.review ? 'Finding separate pieces…' : 'Updating selection…');
+    $('cancel').hidden = false;
+    worker.postMessage(data);
+  },
+  refresh() {
+    if (!busy) block('');
+  },
+});
+function updateExport() {
+  const split = pieces.exports(format);
+  $('export').querySelector('span').textContent = split
+    ? 'Export ' + format.toUpperCase() + ' files · ZIP'
+    : 'Export ' + format.toUpperCase();
+}
+$('separateFiles').onchange = updateExport;
+
 const limit = () => (mode === 'filament' ? Number($('limit').value) : 0);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const palette = () => swatches.map((c) => edits.get(c) ?? c);
@@ -127,7 +161,8 @@ function fileHint() {
 }
 function applyColors() {
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
-  const display = brush.apply(colors, mode === 'filament' ? palette() : null);
+  const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
+  const display = painted && sourceFaces ? Uint32Array.from(sourceFaces, (i) => painted[i]) : painted;
   const eligible =
     preset === 'raw' &&
     mode === 'full' &&
@@ -229,17 +264,19 @@ function block(text) {
   busy = !!text;
   if (busy) brush?.stop();
   if (!busy) $('cancel').hidden = true;
-  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive();
+  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive() || pieces.highlighting();
   $('source').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
   $('analysis').querySelector('summary').inert = busy;
+  $('pieces').querySelector('summary').inert = busy;
   $('inspectPrint').hidden = !printing() || !ready;
   $('inspectPrint').disabled = busy;
   $('inspectPrint').classList.toggle('on', inspectionActive());
   $('export').disabled = busy || !ready;
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
     field.disabled = busy;
+  if (!busy) pieces.highlight();
   message(text);
 }
 function fail(err) {
@@ -420,6 +457,8 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
         updateProfile();
       }
       parts = [];
+      $('cutouts').checked = false;
+      for (const saved of Object.values(preferences)) saved.settings.cutouts = false;
       model = data;
       brush.clear();
       setupPose();
@@ -662,7 +701,7 @@ function updateCut() {
   $('inspectPrint').classList.toggle('on', inspectionActive());
   show('cut', value === 100 ? 'Off' : ((height * value) / 100).toFixed(1) + ' mm');
   if (inspectionActive()) brush.stop();
-  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive();
+  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive() || pieces.highlighting();
 }
 let measured;
 const probe = el('strong');
@@ -753,6 +792,7 @@ $('section').oninput = updateCut;
 $('overlay').onchange = scan;
 $('inspectPrint').onclick = () => {
   const clear = inspectionActive();
+  pieces.stop();
   if (!clear) mobile.open('print');
   $('analysis').open = !clear;
   $('section').value = 100;
@@ -761,8 +801,10 @@ $('inspectPrint').onclick = () => {
   scan();
 };
 $('analysis').ontoggle = () => {
-  if ($('analysis').open) $('analysis').scrollIntoView({ block: 'nearest' });
-  else if (inspectionActive()) {
+  if ($('analysis').open) {
+    pieces.stop();
+    $('analysis').scrollIntoView({ block: 'nearest' });
+  } else if (inspectionActive()) {
     $('section').value = 100;
     $('overlay').value = 'off';
     updateCut();
@@ -795,6 +837,9 @@ $('cancel').onclick = () => {
 
 function processMesh(reset = false) {
   worker?.terminate();
+  pieces.reset();
+  sourceFaces = null;
+  updateExport();
   ready = false;
   // Reserve the previous report's space so changing presets doesn't jump the sidebar.
   $('check').style.visibility = 'hidden';
@@ -814,6 +859,11 @@ function processMesh(reset = false) {
       : 'The nozzle suggests a target. Match it to your slicer’s line width.',
   );
 
+  const eligible = parts.some(
+    (p) => p.visible && p.layers?.some((l) => l.alpha === 'blend' || l.alpha === 'cutoff'),
+  );
+  $('cutoutOptions').hidden = !eligible;
+  if (!eligible) $('cutouts').checked = false;
   if (printing()) updatePrintProfile();
   else if (preset === 'raw')
     show(
@@ -862,17 +912,28 @@ function processMesh(reset = false) {
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
       if (ready) {
+        pieces.stop();
         fail(Error(r.error));
         return;
       }
       $('view').hidden = true;
       $('paint').hidden = true;
-      if (preset === 'sla' && $('hollow').checked) {
+      if (printing() && $('cutouts').checked) {
+        mobile.open('print');
+        $('advanced').open = true;
+        $('cutoutOptions').scrollIntoView({ block: 'nearest' });
+      } else if (preset === 'sla' && $('hollow').checked) {
         mobile.open('print');
         $('advanced').open = true;
         $('drainSettings').scrollIntoView({ block: 'nearest' });
       }
       fail(Error(r.error));
+      return;
+    }
+    if (r.review) {
+      pieces.receive(r);
+      updateExport();
+      block('');
       return;
     }
     if (r.diagnostic) {
@@ -882,37 +943,48 @@ function processMesh(reset = false) {
       return;
     }
     if (r.bytes) {
-      download(r.bytes);
+      download(r.bytes, r.split);
       return;
     }
-    swatches = r.palette || [];
-    slots = r.slots;
+    if (!r.filtered) {
+      swatches = r.palette || [];
+      slots = r.slots;
+    }
     if (r.recolor) {
       drawPaint();
       block('');
       return;
     }
-    sourceColors = r.colors;
-    brush.mesh(r);
-    view.show(r, reset);
-    height = r.size[2];
-    if (printing()) updateCut();
-    $('changes').hidden = !r.changes.length;
-    show('changes', r.changes.join(' · '));
-    if (r.drains) {
-      $('cavity').hidden = false;
-      show(
-        'cavity',
-        (r.saved / 1000).toFixed(2) +
-          ' mL removed · Hole centres (X, Y, Z in mm) ' +
-          r.drains.map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ')).join(' / '),
-      );
+    if (!r.filtered) {
+      sourceColors = r.colors;
+      brush.mesh(r);
+      height = r.size[2];
     }
-    if (r.baseSize)
-      show(
-        'baseSize',
-        'Base ' + r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm · figure size unchanged',
-      );
+    sourceFaces = r.sourceFaces;
+    view.show(r, !r.filtered && reset);
+    pieces.receive(r);
+    updateExport();
+    if (printing()) updateCut();
+    if (!r.filtered) {
+      $('changes').hidden = !r.changes.length;
+      show('changes', r.changes.join(' · '));
+      if (r.drains) {
+        $('cavity').hidden = false;
+        show(
+          'cavity',
+          (r.saved / 1000).toFixed(2) +
+            ' mL removed · Hole centres (X, Y, Z in mm) ' +
+            r.drains
+              .map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', '))
+              .join(' / '),
+        );
+      }
+      if (r.baseSize)
+        show(
+          'baseSize',
+          'Base ' + r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm · figure size unchanged',
+        );
+    }
     drawPaint();
     ready = true;
     show('mode', presets[preset] + (r.crossing ? ' · Check intersections' : ''));
@@ -938,6 +1010,7 @@ function processMesh(reset = false) {
     show(
       'detail',
       [
+        pieces.excluded ? pieces.excluded + ' excluded' : '',
         r.open + ' open edges',
         r.bad + ' edge conflicts',
         r.shells + ' shell' + (r.shells === 1 ? '' : 's'),
@@ -951,7 +1024,10 @@ function processMesh(reset = false) {
     else block('');
   };
   worker.postMessage({
-    parts: parts.map(({ maps, layers, ...p }) => p),
+    parts: parts.map(({ maps, layers, ...p }) =>
+      printing() && $('cutouts').checked && p.visible ? { ...p, maps, layers } : p,
+    ),
+    cutouts: printing() && $('cutouts').checked,
     fix: printing() && $('fix').checked,
     reinforce: printing() && $('reinforce').checked,
     target: number('target'),
@@ -977,6 +1053,7 @@ function processMesh(reset = false) {
 for (const id of [
   'length',
   'wall',
+  'cutouts',
   'fix',
   'reinforce',
   'shellWall',
@@ -1010,9 +1087,9 @@ $('formats').onclick = (e) => {
   format = e.target.value;
   fileHint();
   select('formats', e.target);
-  $('export').querySelector('span').textContent = 'Export ' + format.toUpperCase();
+  updateExport();
 };
-function download(bytes) {
+function download(bytes, split = false) {
   const a = el('a');
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
   a.download =
@@ -1029,10 +1106,13 @@ function download(bytes) {
         : mode === 'filament'
           ? new Set(brush.painted ?? palette()).size + 'col'
           : mode,
+      ...(printing() && $('cutouts').checked ? ['cutouts'] : []),
+      ...(pieces.excluded ? ['selection'] : []),
+      ...(split ? [format, 'pieces'] : []),
       $('length').value + 'mm',
     ].join('_') +
     '.' +
-    format;
+    (split ? 'zip' : format);
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   block('');
@@ -1041,7 +1121,14 @@ $('export').onclick = async () => {
   block('Encoding ' + format.toUpperCase() + '…');
   try {
     if (format === 'glb') download(await view.glb());
-    else worker.postMessage({ format, mode, palette: palette(), painted: brush.painted });
+    else
+      worker.postMessage({
+        format,
+        mode,
+        split: pieces.exports(format),
+        palette: palette(),
+        painted: brush.painted,
+      });
   } catch (e) {
     fail(e);
   }
@@ -1092,6 +1179,7 @@ function switchSource() {
   drawParts();
   $('variant').hidden = true;
   $('check').hidden = true;
+  pieces.reset();
   $('view').hidden = true;
   $('legend').hidden = true;
   show('bounds', '—');

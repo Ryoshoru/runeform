@@ -1,5 +1,5 @@
 // The same controls and worker state survive rotations, folds and window resizing.
-export function mobileLayout($, stopPainting) {
+export function mobileLayout($, stopPainting, leavePrint) {
   const compact = matchMedia('(max-width: 1023px), (max-height: 540px)');
   const root = document.body;
   const buttons = Array.from($('dock').querySelectorAll('button'));
@@ -21,6 +21,7 @@ export function mobileLayout($, stopPainting) {
   }
   function change(id) {
     const old = root.dataset.panel;
+    if (old === 'print' && id !== 'print') leavePrint();
     if (old) offsets[old] = scroller(old).scrollTop;
     if (id) {
       stopPainting();

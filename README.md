@@ -63,8 +63,28 @@ The viewport and GLB show flat faces so you can judge the triangles that go to t
 Select **Original → Full colour** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
 
 - A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
-- **3MF** uses sampled face colours. **STL** contains the triangles only. Transparent pixels do not cut physical holes in either print file.
+- **3MF** uses sampled face colours. **STL** contains the triangles only. In Original and Clean, transparent pixels leave the underlying triangles intact.
 - Filaments, Clean, FDM solid and SLA resin show the printable triangles. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
+
+## Physical texture cutouts (beta)
+
+For the King Black Dragon, select **FDM solid → Advanced settings → Physical texture cutouts** and look at the wings from **Top**. This option is also available for SLA. It appears on models with suitable material types. It starts off and resets when you choose a new preset or replace the assembly.
+
+Runeform samples the source UVs and texture alpha, removes small details and cuts a shallow opening through the sealed surface before local reinforcement, base fusion and hollowing. The extra edges inherit the originating face colour. You can export the result as STL, 3MF or GLB. The mesh remains independent of the selected colour mode.
+
+This is an approximation. The filter suppresses small holes, thick areas can end up with recesses, and a nearby surface can be cut. Smoothing changes the surface relative to the original UVs. Check both sides, look for loose fragments and inspect the sliced layers. At 120 mm with 0.5 mm sheets and no smoothing, NPC 50 on snapshot 2798 went from 12,198 to 17,142 faces. The Fine detail mesh stayed in one shell with zero open edges and edge conflicts. It still had intersections.
+
+## Review and export loose pieces
+
+After setting the pose, assembly and print settings, open **Print setup → Review loose pieces**. It appears on meshes with multiple vertex-connected shells. On mobile you can also open it from the mesh report in Export.
+
+1. Choose an entry or tap the model. The teal box locates small and hidden details. **Main** is the group with the most surface area. Orange identifies other groups. Everything stays included by default.
+2. **Exclude** removes the selection from the preview and all exports. **Include** brings it back. **Keep only** isolates one group and **Restore all** resets the selection. Close the panel for normal colours. Original coordinates, scale, texture alignment and paint remain intact. Removing a part can leave another above Z = 0.
+3. For two or more measured groups, select **3MF** or **STL** and enable **Separate files** in Export for a ZIP. Every included group keeps its assembly coordinates. 3MF preserves the assigned face colours. Existing holes in Original or Clean are not sealed by this operation.
+
+The scan groups touching or intersecting surfaces. It reports approximate distances to the nearest other surface in the full model. A gap can also belong to a nested shell or an intentional accessory. Contact alone does not establish a strong joint. Above 128 shells or 300,000 triangles, review uses vertex connectivity only and separate-file export is disabled. Geometry rebuilds clear exclusions so a changed model cannot inherit another part's selection. Recheck the pieces after changing print settings.
+
+The current split follows existing separations. It does not slice through a connected body or create connectors. See [research on automatic cuts and connectors](docs/printability.md#automatic-cuts-and-connectors).
 
 ## Print presets
 
@@ -201,6 +221,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
 - `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.
+- `ui/pieces.js` groups surfaces and writes per-piece files. `ui/pieceControls.js` manages review and reversible exclusion. `ui/cutouts.js` builds cutters from texture masks.
 - `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
 - For the optional touch browser check, install Python Playwright and its Chromium browser, start `npm run web` and run `python tests/mobile.py` in another terminal. You can also pass the hosted app URL as the first argument. This loads NPC 50, checks the compact and desktop layouts and downloads a 3MF into the temporary browser session.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.

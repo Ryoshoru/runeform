@@ -8,9 +8,22 @@ test('FDM starts balanced and offers minimal edits or thicker sheets', () => {
     target: 0.45,
     fix: true,
     reinforce: true,
+    cutouts: false,
   });
-  assert.deepEqual(defaults('solid', 'detail'), { wall: 0.5, target: 0.45, fix: false, reinforce: false });
-  assert.deepEqual(defaults('solid', 'sturdy'), { wall: 0.8, target: 0.8, fix: true, reinforce: true });
+  assert.deepEqual(defaults('solid', 'detail'), {
+    wall: 0.5,
+    target: 0.45,
+    fix: false,
+    reinforce: false,
+    cutouts: false,
+  });
+  assert.deepEqual(defaults('solid', 'sturdy'), {
+    wall: 0.8,
+    target: 0.8,
+    fix: true,
+    reinforce: true,
+    cutouts: false,
+  });
 });
 
 test('each nozzle provides usable sheet and reinforcement targets', () => {
@@ -32,12 +45,13 @@ test('each nozzle provides usable sheet and reinforcement targets', () => {
 test('manual changes survive nozzle switches and reset leaves the nozzle alone', () => {
   const manual = { ...defaults('solid', 'balanced'), target: 0.77, reinforce: false };
   const changed = changeNozzle('balanced', manual, 0.4, 0.6);
-  assert.deepEqual(changed, { wall: 0.65, target: 0.77, fix: true, reinforce: false });
+  assert.deepEqual(changed, { wall: 0.65, target: 0.77, fix: true, reinforce: false, cutouts: false });
   assert.deepEqual(defaults('solid', 'balanced', 0.6), {
     wall: 0.65,
     target: 0.65,
     fix: true,
     reinforce: true,
+    cutouts: false,
   });
   assert.doesNotMatch(summary(changed), /reinforce/);
 });

@@ -1,3 +1,4 @@
+import { carve } from './cutouts.js';
 import { getKernel } from './base.js';
 import { fit, inspect } from './geometry.js';
 import { Vector3 } from 'three';
@@ -158,9 +159,10 @@ function seal({ vertices: v, tri: f, paint }, thickness) {
   };
 }
 
-export async function repair(mesh, length, thickness) {
+export async function repair(mesh, length, thickness, masks = []) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
-  const { Manifold, Mesh } = await getKernel();
+  const kernel = await getKernel();
+  const { Manifold, Mesh } = kernel;
   const objects = [],
     colors = [];
   try {
@@ -183,7 +185,14 @@ export async function repair(mesh, length, thickness) {
     }
     const whole = Manifold.union(objects);
     objects.push(whole);
-    const out = whole.getMesh();
+    const { body, tints } = carve(kernel, whole, masks, objects, thickness);
+    const out = body.getMesh();
+    const cutColors = new Map();
+    for (let k = 0; k < out.runOriginalID.length; k++) {
+      const color = tints.get(out.runOriginalID[k]);
+      if (color != null)
+        for (let f = out.runIndex[k] / 3; f < out.runIndex[k + 1] / 3; f++) cutColors.set(f, color);
+    }
     // Manifold groups cavities with their outer shell. Split by actual
     // triangle connectivity and omit only closed, inward-facing walls.
     const keep = exteriorFaces(out);
@@ -201,9 +210,14 @@ export async function repair(mesh, length, thickness) {
     const result = inspect(
       fit(xyz, length),
       false,
-      Uint32Array.from(keep, (i) => colors[out.faceID[i]]),
+      Uint32Array.from(keep, (i) => cutColors.get(i) ?? colors[out.faceID[i]]),
     );
     result.removed = mesh.removed;
+    if (masks.length) {
+      if (result.open || result.bad)
+        throw Error('Cutouts left invalid edges. Disable texture cutouts or change the sheet thickness.');
+      result.cutFaces = cutColors.size;
+    }
     return result;
   } finally {
     for (const body of objects) body.delete();

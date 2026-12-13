@@ -18,7 +18,7 @@ export const recommended = { solid: 'balanced', sla: 'solid' };
 export function defaults(mode, name, nozzle = 0.4) {
   const width = widths[nozzle];
   if (!profiles[mode]?.[name] || !width) throw Error('Unknown print preset or nozzle.');
-  const settings = { wall: 0.5, target: 0.5, fix: false, reinforce: false };
+  const settings = { wall: 0.5, target: 0.5, fix: false, reinforce: false, cutouts: false };
   if (mode === 'sla') {
     if (name === 'reinforced')
       Object.assign(settings, { wall: 0.7, target: 0.7, fix: true, reinforce: true });
@@ -47,6 +47,7 @@ export function changeNozzle(name, settings, from, to) {
 
 export function summary(s) {
   const actions = [];
+  if (s.cutouts) actions.push('texture cutouts');
   if (s.fix) actions.push('repair crossings');
   if (s.reinforce) actions.push('reinforce below ' + s.target + ' mm');
   if (s.hollow) actions.push(s.shellWall + ' mm shell with two ' + s.drain + ' mm holes');

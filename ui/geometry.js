@@ -37,6 +37,25 @@ export function fit(data, length) {
   return Float32Array.from(data, (x, i) => (x - origin[i % 3]) * k);
 }
 
+export function connectedVertices(count, faces, flatten = true) {
+  const roots = new Int32Array(count).fill(-1);
+  function root(i) {
+    if (roots[i] === -1) roots[i] = i;
+    while (roots[i] !== i) {
+      roots[i] = roots[roots[i]];
+      i = roots[i];
+    }
+    return i;
+  }
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = root(faces[i]);
+    roots[root(faces[i + 1])] = a;
+    roots[root(faces[i + 2])] = a;
+  }
+  if (flatten) for (let i = 0; i < roots.length; i++) if (roots[i] !== -1) roots[i] = root(i);
+  return roots;
+}
+
 export function inspect(xyz, clean = false, paint) {
   if (paint && paint.length !== xyz.length / 9) throw Error('Missing face colours.');
   const colors = paint && new Uint32Array(paint.length);
@@ -94,20 +113,7 @@ export function inspect(xyz, clean = false, paint) {
     edge(c, a);
   }
   if (!faces.length) throw Error('No triangles remain. Select a different model or preset.');
-  const roots = new Int32Array(verts.length / 3).fill(-1);
-  function root(i) {
-    if (roots[i] === -1) roots[i] = i;
-    while (roots[i] !== i) {
-      roots[i] = roots[roots[i]];
-      i = roots[i];
-    }
-    return i;
-  }
-  for (let i = 0; i < faces.length; i += 3) {
-    const a = root(faces[i]);
-    roots[root(faces[i + 1])] = a;
-    roots[root(faces[i + 2])] = a;
-  }
+  const roots = connectedVertices(verts.length / 3, faces, false);
   let shells = 0;
   roots.forEach((v, i) => {
     if (v === i) shells++;

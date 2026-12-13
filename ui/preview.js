@@ -48,6 +48,13 @@ export function preview(host) {
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
+  const marker = new T.Box3Helper(new T.Box3(), 0x6ef4d4);
+  marker.material.depthTest = false;
+  marker.material.transparent = true;
+  marker.renderOrder = 10;
+  marker.visible = false;
+  scene.add(marker);
+  let sourceFaces, renderFaces;
   let topology,
     tree,
     textured,
@@ -146,6 +153,18 @@ export function preview(host) {
   }).observe(host);
   return {
     frame,
+    mark(piece) {
+      marker.visible = !!piece;
+      if (piece) {
+        marker.box.min.fromArray(piece.min);
+        marker.box.max.fromArray(piece.max);
+        marker.box.expandByScalar(Math.max(...size) * 0.008);
+      }
+      render();
+    },
+    sourceFace(index) {
+      return sourceFaces?.[index] ?? index;
+    },
     grid() {
       ground.visible = grid.visible = !grid.visible;
       render();
@@ -157,7 +176,7 @@ export function preview(host) {
     },
     textures(parts, hideMarkers, levels) {
       textured?.dispose();
-      textured = parts ? textureGeometry(display, parts, hideMarkers, levels) : null;
+      textured = parts ? textureGeometry(display, parts, hideMarkers, levels, sourceFaces) : null;
       updateSurface();
     },
     diagnostic(colors) {
@@ -201,8 +220,10 @@ export function preview(host) {
       const attr = display.getAttribute('color'),
         c = new T.Color();
       for (const i of indices) {
+        const index = renderFaces ? renderFaces[i] : i;
+        if (index == null || index < 0) continue;
         c.setHex(colors[i]);
-        for (let j = 0; j < 3; j++) attr.setXYZ(3 * i + j, c.r, c.g, c.b);
+        for (let j = 0; j < 3; j++) attr.setXYZ(3 * index + j, c.r, c.g, c.b);
       }
       attr.needsUpdate = true;
       render();
@@ -230,6 +251,13 @@ export function preview(host) {
       render();
     },
     show(data, reset) {
+      marker.visible = false;
+      sourceFaces = data.sourceFaces;
+      renderFaces = null;
+      if (sourceFaces) {
+        renderFaces = new Int32Array(sourceFaces.at(-1) + 1).fill(-1);
+        sourceFaces.forEach((face, i) => (renderFaces[face] = i));
+      }
       display.dispose();
       textured?.dispose();
       diagnostics?.dispose();

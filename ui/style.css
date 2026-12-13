@@ -660,7 +660,7 @@ dialog p {
   font-size: 11px;
   margin: 6px 0;
 }
-#analysis:not([hidden]) + #check {
+#analysis:not([hidden]) ~ #check {
   margin-top: 10px;
 }
 #advanced .row + .row {
@@ -1274,6 +1274,9 @@ body.compact {
   &[data-panel='save'] {
     --sheet: min(56%, 305px);
   }
+  &[data-panel='save']:has(#reviewPieces:not([hidden]), #splitRow:not([hidden])) {
+    --sheet: min(64%, 377px);
+  }
   &.expanded {
     --sheet: calc(100% - var(--rail) - clamp(48px, 40dvh - 154px, 180px));
   }
@@ -1802,4 +1805,58 @@ body.compact {
   body.compact .search svg {
     display: none;
   }
+}
+
+#pieceList {
+  width: 100%;
+  margin-top: 7px;
+}
+#pieces[open] {
+  padding-bottom: 8px;
+}
+#pieces .caption {
+  margin-top: 12px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
+}
+#reviewPieces {
+  padding: 6px 0 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 11px;
+}
+body:not(.compact) #reviewPieces {
+  display: none;
+}
+#pieceInfo {
+  color: #b4c6cf;
+  font-variant-numeric: tabular-nums;
+}
+.pieceActions {
+  display: flex;
+  gap: 5px;
+  margin: 10px 0;
+}
+.pieceActions button {
+  background: #223139;
+  flex: 1;
+  min-height: 36px;
+  font-size: 11px;
+  padding: 4px;
+  color: #c0d0da;
+}
+.pieceActions #omitPiece {
+  background: var(--active);
+  color: var(--accent);
+}
+#splitRow {
+  margin: 9px 0 0;
+}
+body.compact .pieceActions button,
+body.compact #reviewPieces {
+  min-height: 40px;
+}
+body.compact:not([data-panel='save']) #reviewPieces {
+  display: none;
 }
