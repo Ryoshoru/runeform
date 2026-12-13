@@ -314,6 +314,10 @@
                   <label for="pieceList" class="caption">Select a piece or tap it on the model</label>
                   <select id="pieceList"></select>
                   <p id="pieceInfo" class="helper" role="status"></p>
+                  <div id="supportActions" class="pieceActions" hidden>
+                    <button id="attachPiece">Attach to body</button>
+                    <button id="attachAll">Attach all</button>
+                  </div>
                   <div class="pieceActions">
                     <button id="omitPiece">Exclude</button>
                     <button id="onlyPiece">Keep only</button>
@@ -321,7 +325,7 @@
                   </div>
                   <p class="helper">
                     Teal marks the selection. Orange marks other loose pieces. Close to see normal colours.
-                    Geometry edits reset exclusions.
+                    Geometry edits reset the selection and bridges.
                   </p>
                 </div>
               </details>
@@ -345,6 +349,14 @@
             <label class="toggle" id="splitRow" hidden
               ><input id="separateFiles" type="checkbox" /> <span id="splitHint"></span
             ></label>
+            <button id="suggestSplit" hidden>Preview automatic split</button>
+            <div id="splitPlan" hidden>
+              <div class="row">
+                <select id="plane" aria-label="Suggested cut"></select
+                ><button id="whole">Keep whole</button>
+              </div>
+              <p id="pinInfo" class="helper" role="status"></p>
+            </div>
             <p id="fileHint" hidden></p>
             <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
@@ -472,7 +484,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.8</h2>
+      <h2>Runeform 0.9</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -506,7 +518,9 @@
       <p>
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
-        Use Inspect print to check thickness, intersections and resin risks.
+        FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
+        permanent bridges. In Export, preview a two-part split with a matching pin and socket. Use Inspect
+        print to check thickness, intersections and resin risks.
       </p>
       <p>
         SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print

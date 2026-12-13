@@ -1,11 +1,11 @@
-import { Box3, BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
+import { Ray, DoubleSide, Box3, BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { zipSync } from 'fflate';
 import { connectedVertices, inspect, threeMF, stl } from './geometry.js';
 
 // The cache often has overlapping armour, teeth and wings with no shared
 // vertices. Group actual surface contacts before suggesting detached pieces.
-export function findPieces({ verts, faces }) {
+export function findPieces({ verts, faces }, checkInside = false) {
   const roots = connectedVertices(verts.length / 3, faces);
   const groups = new Map();
   const a = new Vector3(),
@@ -94,10 +94,29 @@ export function findPieces({ verts, faces }) {
     const id = pieces.get(root(i)).id;
     for (const face of s.indices) labels[face] = id;
   });
+  // A sealed figure can contain tiny redundant inner shells. A bridge to
+  // one would run through solid material. Require agreement across rays.
+  if (checkInside && measured && ordered.length > 1) {
+    const main = shells.filter((_, i) => pieces.get(root(i)).id === 0);
+    const directions = [
+      [1, 0.213, 0.517],
+      [-0.371, 1, 0.181],
+      [0.107, -0.419, 1],
+    ].map((d) => new Vector3(...d).normalize());
+    for (const piece of ordered.slice(1)) {
+      if (!ordered[0].box.containsBox(piece.box)) continue;
+      const point = new Vector3().fromArray(verts, 3 * faces[3 * labels.indexOf(piece.id)]);
+      piece.internal = directions.every((direction) => {
+        const ray = new Ray(point, direction);
+        return main.some((s) => s.geometry.boundsTree.raycast(ray, DoubleSide).length % 2 === 1);
+      });
+    }
+  }
   return {
     labels,
     measured,
-    items: ordered.map(({ id, count, box, gap, shells }) => ({
+    items: ordered.map(({ id, count, box, gap, shells, internal }) => ({
+      internal,
       id,
       count,
       shells,

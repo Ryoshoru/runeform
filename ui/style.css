@@ -1860,3 +1860,36 @@ body.compact #reviewPieces {
 body.compact:not([data-panel='save']) #reviewPieces {
   display: none;
 }
+#supportActions button,
+#suggestSplit,
+#whole {
+  background: var(--active);
+  color: var(--accent);
+  border-radius: 6px;
+  min-height: 36px;
+  font-size: 12px;
+}
+#suggestSplit,
+#splitPlan {
+  margin-top: 10px;
+  width: 100%;
+}
+#splitPlan .row {
+  gap: 8px;
+}
+#plane {
+  min-width: 0;
+  flex: 1;
+}
+#whole {
+  padding: 0 9px;
+}
+#pinInfo {
+  margin: 7px 0 0;
+}
+body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
+  --sheet: min(60%, 398px);
+}
+#suggestSplit {
+  justify-content: center;
+}

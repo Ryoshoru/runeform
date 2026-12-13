@@ -1,3 +1,5 @@
+import { planSplit, previewSplit, exportSplit } from './split.js';
+import { attachPieces } from './joints.js';
 import { makeMasks } from './cutouts.js';
 import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
@@ -10,24 +12,41 @@ import { addBase } from './base.js';
 import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
 
-let result, separation, active, review, excluded;
+let result, separation, active, review, excluded, attached, profile, plans, partBounds;
 function palette({ limit, threshold }) {
   separation = limit ? printPalette(result, limit, threshold) : null;
   return separation;
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.plan != null) {
+      plans ??= await planSplit(active, result.colors, profile, partBounds);
+      const preview = previewSplit(plans[data.plan]);
+      self.postMessage({
+        preview,
+        plan: data.plan,
+        options: plans.map(({ axis, t, diameter, clearance }) => ({ axis, t, diameter, clearance })),
+      });
+      return;
+    }
     if (data.review) {
       review ??= findPieces(result);
       self.postMessage({ review });
       return;
     }
     if (data.excluded) {
-      const next = selectPieces(result, review, data.excluded);
+      const supports = (data.attached ?? attached).filter(
+        (i) => !data.excluded.includes(i) && !data.excluded.includes(0),
+      );
+      const next = supports.length
+        ? await attachPieces(result, review, data.excluded, supports, profile)
+        : selectPieces(result, review, data.excluded);
+      attached = supports;
       if (next !== result && 'crossing' in result) next.crossing = crosses(next);
       active = next;
+      plans = null;
       excluded = data.excluded;
-      self.postMessage({ ...active, filtered: true, excluded, size: bounds(active.verts).size });
+      self.postMessage({ ...active, filtered: true, excluded, attached, size: bounds(active.verts).size });
       return;
     }
     if (data.scan) {
@@ -42,11 +61,22 @@ self.onmessage = async ({ data }) => {
           : data.mode === 'full'
             ? result.colors
             : paintSlots(separation.slots, data.palette));
-      const bytes = data.split
-        ? splitFiles(result, review, excluded, colors, data.format)
-        : data.format === '3mf'
-          ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) })
-          : stl(active);
+      const bytes =
+        data.planExport != null
+          ? exportSplit(plans[data.planExport], colors, data.format)
+          : data.split && attached.length
+            ? splitFiles(
+                active,
+                findPieces(active),
+                [],
+                keptColors(colors, active.sourceFaces),
+                data.format,
+              )
+            : data.split
+              ? splitFiles(result, review, excluded, colors, data.format)
+              : data.format === '3mf'
+                ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) })
+                : stl(active);
       self.postMessage({ bytes, split: data.split }, [bytes.buffer || bytes]);
       return;
     }
@@ -61,10 +91,14 @@ self.onmessage = async ({ data }) => {
     const solid = preset === 'solid' || preset === 'sla';
     const input = new Uint32Array(xyz.length / 9);
     let offset = 0;
+    plans = null;
+    partBounds = [];
     for (const part of visible) {
       const { colors, override } = part;
       if (override != null) input.fill(override, offset, offset + colors.length);
       else input.set(colors, offset);
+      if (colors.length && solid && !data.base)
+        partBounds.push(bounds(xyz.subarray(offset * 9, (offset + colors.length) * 9)));
       offset += colors.length;
     }
     result = inspect(xyz, preset === 'clean' || solid, input);
@@ -109,7 +143,26 @@ self.onmessage = async ({ data }) => {
     active = result;
     excluded = [];
     review = null;
-    self.postMessage({ ...result, changes, size: bounds(result.verts).size, ...palette(data) });
+    attached = [];
+    profile = solid ? { sla: preset === 'sla', wall: data.wall } : null;
+    if (solid && result.shells > 1) {
+      if (result.shells <= 128 && result.faces.length <= 900000) {
+        review = findPieces(result, true);
+        excluded = review.items.slice(1).map((p) => p.id);
+        active = selectPieces(result, review, excluded);
+        if (active !== result) active.crossing = crosses(active);
+      } else changes.push('Large mesh · loose pieces kept for review');
+    }
+    self.postMessage({
+      ...result,
+      ...active,
+      pieceReview: review,
+      excluded,
+      sourceMesh: active === result ? null : result,
+      changes,
+      size: bounds(active.verts).size,
+      ...palette(data),
+    });
   } catch (e) {
     self.postMessage({ error: e.message });
   }

@@ -109,11 +109,12 @@ const mobile = mobileLayout(
   () => brush?.stop(),
   () => pieces.stop(),
 );
-let sourceFaces;
+let sourceFaces, currentMesh, planIndex;
 const pieces = pieceControls($, {
   mobile,
   view: () => view,
   clearInspection() {
+    closePlan();
     brush.stop();
     $('analysis').open = false;
     $('section').value = 100;
@@ -122,7 +123,13 @@ const pieces = pieceControls($, {
     updateReport(null);
   },
   request(data) {
-    block(data.review ? 'Finding separate pieces…' : 'Updating selection…');
+    block(
+      data.review
+        ? 'Finding separate pieces…'
+        : data.attached?.length
+          ? 'Joining loose pieces…'
+          : 'Updating selection…',
+    );
     $('cancel').hidden = false;
     worker.postMessage(data);
   },
@@ -131,12 +138,86 @@ const pieces = pieceControls($, {
   },
 });
 function updateExport() {
-  const split = pieces.exports(format);
+  const split = pieces.exports(format) || planIndex != null;
+  $('suggestSplit').hidden =
+    !printing() ||
+    format === 'glb' ||
+    planIndex != null ||
+    pieces.multiple ||
+    !currentMesh ||
+    !!currentMesh.open ||
+    !!currentMesh.bad ||
+    currentMesh.faces.length > 900000;
+  $('splitPlan').hidden = planIndex == null;
   $('export').querySelector('span').textContent = split
     ? 'Export ' + format.toUpperCase() + ' files · ZIP'
     : 'Export ' + format.toUpperCase();
 }
 $('separateFiles').onchange = updateExport;
+
+function requestPlan(plan) {
+  pieces.stop();
+  $('analysis').open = false;
+  $('section').value = 100;
+  $('overlay').value = 'off';
+  updateCut();
+  updateReport(null);
+  block('Checking cuts and pin fit…');
+  $('cancel').hidden = false;
+  worker.postMessage({ plan });
+}
+function showPlan(r) {
+  planIndex = r.plan;
+  $('plane').replaceChildren(
+    ...r.options.map(
+      ({ axis, t }, i) =>
+        new Option(
+          (i === 0 ? 'Best' : 'Cut ' + (i + 1)) +
+            ' · ' +
+            ['X', 'Y', 'Z'][axis] +
+            ' at ' +
+            Math.round(t * 100) +
+            '%',
+          i,
+        ),
+    ),
+  );
+  $('plane').value = r.plan;
+  const { diameter, clearance } = r.options[r.plan];
+  show(
+    'pinInfo',
+    diameter + ' mm pin · ' + clearance + ' mm radial clearance. Gap shown for preview only.',
+  );
+  sourceFaces = r.preview.sourceFaces;
+  view.show(r.preview, true);
+  show('mode', 'Split preview · 2 parts');
+  show('triangles', fmt(r.preview.faces.length / 3));
+  applyColors();
+  updateExport();
+  block('');
+  $('export').scrollIntoView({ block: 'nearest' });
+}
+function closePlan() {
+  if (planIndex == null) return;
+  planIndex = null;
+  sourceFaces = currentMesh.sourceFaces;
+  view.show(currentMesh, true);
+  show('triangles', fmt(currentMesh.faces.length / 3));
+  show('mode', presets[preset] + (currentMesh.crossing ? ' · Check intersections' : ''));
+  applyColors();
+  updateExport();
+  if (!busy) block('');
+}
+$('suggestSplit').onclick = () => requestPlan(0);
+$('plane').onchange = () => requestPlan(Number($('plane').value));
+$('whole').onclick = closePlan;
+$('dock').addEventListener(
+  'click',
+  (e) => {
+    if (e.target.closest('[data-panel="print"],[data-panel="colour"]')) closePlan();
+  },
+  true,
+);
 
 const limit = () => (mode === 'filament' ? Number($('limit').value) : 0);
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
@@ -264,7 +345,8 @@ function block(text) {
   busy = !!text;
   if (busy) brush?.stop();
   if (!busy) $('cancel').hidden = true;
-  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive() || pieces.highlighting();
+  $('brush').disabled =
+    busy || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
   $('source').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
@@ -701,7 +783,8 @@ function updateCut() {
   $('inspectPrint').classList.toggle('on', inspectionActive());
   show('cut', value === 100 ? 'Off' : ((height * value) / 100).toFixed(1) + ' mm');
   if (inspectionActive()) brush.stop();
-  $('brush').disabled = busy || !ready || mode === 'mono' || inspectionActive() || pieces.highlighting();
+  $('brush').disabled =
+    busy || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
 }
 let measured;
 const probe = el('strong');
@@ -791,6 +874,7 @@ function scan() {
 $('section').oninput = updateCut;
 $('overlay').onchange = scan;
 $('inspectPrint').onclick = () => {
+  closePlan();
   const clear = inspectionActive();
   pieces.stop();
   if (!clear) mobile.open('print');
@@ -802,6 +886,7 @@ $('inspectPrint').onclick = () => {
 };
 $('analysis').ontoggle = () => {
   if ($('analysis').open) {
+    closePlan();
     pieces.stop();
     $('analysis').scrollIntoView({ block: 'nearest' });
   } else if (inspectionActive()) {
@@ -837,6 +922,7 @@ $('cancel').onclick = () => {
 
 function processMesh(reset = false) {
   worker?.terminate();
+  planIndex = currentMesh = null;
   pieces.reset();
   sourceFaces = null;
   updateExport();
@@ -930,6 +1016,10 @@ function processMesh(reset = false) {
       fail(Error(r.error));
       return;
     }
+    if (r.preview) {
+      showPlan(r);
+      return;
+    }
     if (r.review) {
       pieces.receive(r);
       updateExport();
@@ -956,10 +1046,20 @@ function processMesh(reset = false) {
       return;
     }
     if (!r.filtered) {
-      sourceColors = r.colors;
-      brush.mesh(r);
+      const original = r.sourceMesh ?? r;
+      sourceColors = original.colors;
+      brush.mesh(original);
       height = r.size[2];
     }
+    currentMesh = {
+      verts: r.verts,
+      faces: r.faces,
+      sourceFaces: r.sourceFaces,
+      size: r.size,
+      open: r.open,
+      bad: r.bad,
+      crossing: r.crossing,
+    };
     sourceFaces = r.sourceFaces;
     view.show(r, !r.filtered && reset);
     pieces.receive(r);
@@ -1011,6 +1111,7 @@ function processMesh(reset = false) {
       'detail',
       [
         pieces.excluded ? pieces.excluded + ' excluded' : '',
+        pieces.attached ? pieces.attached + ' attached' : '',
         r.open + ' open edges',
         r.bad + ' edge conflicts',
         r.shells + ' shell' + (r.shells === 1 ? '' : 's'),
@@ -1084,6 +1185,7 @@ $('presets').onclick = (e) => {
 };
 $('formats').onclick = (e) => {
   if (!e.target.value) return;
+  if (e.target.value === 'glb') closePlan();
   format = e.target.value;
   fileHint();
   select('formats', e.target);
@@ -1108,7 +1210,8 @@ function download(bytes, split = false) {
           : mode,
       ...(printing() && $('cutouts').checked ? ['cutouts'] : []),
       ...(pieces.excluded ? ['selection'] : []),
-      ...(split ? [format, 'pieces'] : []),
+      ...(pieces.attached ? ['bridged'] : []),
+      ...(split ? [format, planIndex != null ? 'split' : 'pieces'] : []),
       $('length').value + 'mm',
     ].join('_') +
     '.' +
@@ -1125,7 +1228,8 @@ $('export').onclick = async () => {
       worker.postMessage({
         format,
         mode,
-        split: pieces.exports(format),
+        split: planIndex != null || pieces.exports(format),
+        planExport: planIndex,
         palette: palette(),
         painted: brush.painted,
       });
@@ -1179,6 +1283,7 @@ function switchSource() {
   drawParts();
   $('variant').hidden = true;
   $('check').hidden = true;
+  planIndex = currentMesh = null;
   pieces.reset();
   $('view').hidden = true;
   $('legend').hidden = true;

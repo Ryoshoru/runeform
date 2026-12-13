@@ -86,6 +86,13 @@ def exercise(page, url):
     find("#dock").wait_for(state="hidden")
     assert find("#query").is_visible() and find("#printProfile").is_visible()
     assert find("#printProfile").input_value() == "detail"
+    original = find("#triangles").inner_text()
+    find("#suggestSplit").click()
+    ready()
+    assert "pin" in find("#pinInfo").inner_text()
+    assert "ZIP" in find("#export").inner_text()
+    find("#whole").click()
+    assert find("#triangles").inner_text() == original
     assert not errors, errors
 
 

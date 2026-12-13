@@ -54,7 +54,21 @@ export function preview(host) {
   marker.renderOrder = 10;
   marker.visible = false;
   scene.add(marker);
-  let sourceFaces, renderFaces;
+  const ghost = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshBasicMaterial({
+      color: 0x46dfbd,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      depthTest: false,
+      side: T.DoubleSide,
+    }),
+  );
+  ghost.visible = false;
+  ghost.renderOrder = 9;
+  scene.add(ghost);
+  let sourceFaces, renderFaces, duplicates;
   let topology,
     tree,
     textured,
@@ -153,7 +167,18 @@ export function preview(host) {
   }).observe(host);
   return {
     frame,
-    mark(piece) {
+    mark(piece, original, labels) {
+      ghost.visible = !!original;
+      if (original) {
+        const index = [];
+        labels.forEach((id, i) => {
+          if (id === piece.id) for (let k = 0; k < 3; k++) index.push(original.faces[3 * i + k]);
+        });
+        ghost.geometry.dispose();
+        ghost.geometry = new T.BufferGeometry();
+        ghost.geometry.setAttribute('position', new T.BufferAttribute(original.verts, 3));
+        ghost.geometry.setIndex(index);
+      }
       marker.visible = !!piece;
       if (piece) {
         marker.box.min.fromArray(piece.min);
@@ -223,7 +248,8 @@ export function preview(host) {
         const index = renderFaces ? renderFaces[i] : i;
         if (index == null || index < 0) continue;
         c.setHex(colors[i]);
-        for (let j = 0; j < 3; j++) attr.setXYZ(3 * index + j, c.r, c.g, c.b);
+        for (const target of duplicates?.get(i) ?? [index])
+          for (let j = 0; j < 3; j++) attr.setXYZ(3 * target + j, c.r, c.g, c.b);
       }
       attr.needsUpdate = true;
       render();
@@ -251,12 +277,19 @@ export function preview(host) {
       render();
     },
     show(data, reset) {
-      marker.visible = false;
+      ghost.visible = marker.visible = false;
       sourceFaces = data.sourceFaces;
-      renderFaces = null;
+      duplicates = renderFaces = null;
       if (sourceFaces) {
-        renderFaces = new Int32Array(sourceFaces.at(-1) + 1).fill(-1);
-        sourceFaces.forEach((face, i) => (renderFaces[face] = i));
+        renderFaces = new Int32Array(sourceFaces.reduce((a, b) => Math.max(a, b), 0) + 1).fill(-1);
+        duplicates = new Map();
+        sourceFaces.forEach((face, i) => {
+          if (renderFaces[face] === -1) renderFaces[face] = i;
+          else {
+            if (!duplicates.has(face)) duplicates.set(face, [renderFaces[face]]);
+            duplicates.get(face).push(i);
+          }
+        });
       }
       display.dispose();
       textured?.dispose();

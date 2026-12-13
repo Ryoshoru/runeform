@@ -78,13 +78,19 @@ This is an approximation. The filter suppresses small holes, thick areas can end
 
 After setting the pose, assembly and print settings, open **Print setup → Review loose pieces**. It appears on meshes with multiple vertex-connected shells. On mobile you can also open it from the mesh report in Export.
 
-1. Choose an entry or tap the model. The teal box locates small and hidden details. **Main** is the group with the most surface area. Orange identifies other groups. Everything stays included by default.
+1. Choose an entry or tap the model. The teal box locates small and hidden details. **Main** is the group with the most surface area. Orange identifies other groups. FDM and SLA keep Main by default. Original and Clean keep all pieces. Teal ghosts of excluded pieces are visible only during review.
 2. **Exclude** removes the selection from the preview and all exports. **Include** brings it back. **Keep only** isolates one group and **Restore all** resets the selection. Close the panel for normal colours. Original coordinates, scale, texture alignment and paint remain intact. Removing a part can leave another above Z = 0.
 3. For two or more measured groups, select **3MF** or **STL** and enable **Separate files** in Export for a ZIP. Every included group keeps its assembly coordinates. 3MF preserves the assigned face colours. Existing holes in Original or Clean are not sealed by this operation.
 
 The scan groups touching or intersecting surfaces. It reports approximate distances to the nearest other surface in the full model. A gap can also belong to a nested shell or an intentional accessory. Contact alone does not establish a strong joint. Above 128 shells or 300,000 triangles, review uses vertex connectivity only and separate-file export is disabled. Geometry rebuilds clear exclusions so a changed model cannot inherit another part's selection. Recheck the pieces after changing print settings.
 
-The current split follows existing separations. It does not slice through a connected body or create connectors. See [research on automatic cuts and connectors](docs/printability.md#automatic-cuts-and-connectors).
+Use **Attach to body** to restore a detail with a permanent bridge to the nearest point of the main body. **Attach all** tries all exterior pieces together. Enclosed fragments stay excluded unless restored explicitly. Check the bridge thickness and path, especially on thin details. **Remove bridge** keeps the loose piece. Excluding either end drops its bridge. Geometry changes reapply the preset defaults. Large models with an incomplete contact scan keep all pieces.
+
+## Split a connected print
+
+Choose FDM or SLA, keep one connected group and select **Preview automatic split** in Export. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
+
+The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut. See [research on cuts and connectors](docs/printability.md#automatic-cuts-and-connectors).
 
 ## Print presets
 

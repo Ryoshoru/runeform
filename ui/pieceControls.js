@@ -3,7 +3,9 @@
 export function pieceControls($, { view, request, clearInspection, refresh, mobile }) {
   const panel = $('pieces'),
     list = $('pieceList');
-  let review, sourceFaces;
+  let review, sourceFaces, full;
+  let attached = [];
+  const external = () => review.items.filter((p) => p.id && !p.internal).map((p) => p.id);
   let excluded = [];
   const selected = () => Number(list.value);
   const included = () => review.items.length - excluded.length;
@@ -16,11 +18,12 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     $('separateFiles').checked = false;
     $('pieceNote').textContent = '';
     $('pieceTitle').textContent = 'Review loose pieces';
-    review = sourceFaces = null;
+    review = sourceFaces = full = null;
+    attached = [];
     excluded = [];
   }
   function exports(format) {
-    const count = review ? included() : 0;
+    const count = review ? included() - attached.length : 0;
     $('splitRow').hidden = count < 2 || count > 128 || format === 'glb' || !review?.measured;
     $('splitHint').textContent = 'Separate files · ' + count + ' pieces (ZIP)';
     return !$('splitRow').hidden && $('separateFiles').checked;
@@ -37,7 +40,14 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       colors[i] = id === piece.id ? 0x46dfbd : id === 0 ? 0x697684 : 0xff9f42;
     }
     view().diagnostic(colors);
-    view().mark(piece);
+    view().mark(piece, omitted ? full : null, review.labels);
+    const joined = attached.includes(piece.id);
+    const valid = full && review.measured && !excluded.includes(0);
+    $('supportActions').hidden = !valid || !external().length;
+    $('attachPiece').hidden = !piece.id || !!piece.internal;
+    $('attachPiece').textContent = joined ? 'Remove bridge' : 'Attach to body';
+    $('attachAll').hidden = external().length <= 1 || attached.length === external().length;
+    $('supportActions').hidden ||= $('attachAll').hidden && $('attachPiece').hidden;
     const dims = piece.max.map((x, i) => (x - piece.min[i]).toFixed(2)).join(' × ');
     const gap =
       piece.gap == null
@@ -49,7 +59,8 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       faceLabel(piece.count) +
       gap +
       (piece.min[2] <= 0.001 ? ' · on bed' : '') +
-      (omitted ? ' · excluded' : '');
+      (piece.internal ? ' · inside body' : '') +
+      (joined ? ' · attached' : omitted ? ' · excluded' : '');
     $('omitPiece').textContent = omitted ? 'Include' : piece.id === 0 ? 'Exclude main' : 'Exclude';
     $('omitPiece').disabled = !omitted && included() === 1;
     $('onlyPiece').disabled = !omitted && included() === 1;
@@ -62,25 +73,35 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       ? 'Large mesh. Showing vertex connectivity only. Parts may overlap.'
       : count === 1
         ? 'All shells touch or intersect. No separate pieces found.'
-        : 'Touching surfaces grouped. Main has the largest surface area. Gap estimates use the complete model, including excluded pieces.';
+        : full
+          ? 'Only the main body is kept by default. Include restores a piece. Attach adds a permanent bridge to the body.'
+          : 'Touching surfaces grouped. Main has the largest surface area. Gaps use the complete model.';
     $('pieceTitle').textContent =
-      count === 1 ? 'No loose pieces' : 'Loose pieces · ' + included() + ' of ' + count + ' kept';
+      count === 1
+        ? 'No loose pieces'
+        : 'Loose pieces · ' +
+          (excluded.length
+            ? excluded.length + ' excluded'
+            : attached.length
+              ? attached.length + ' attached'
+              : 'all kept');
     $('reviewPieces').textContent = excluded.length ? 'Change selection' : 'Review loose pieces';
     if (count > 1) {
       const previous = list.value;
       list.replaceChildren(
         ...review.items.map(
-          ({ id, count }) =>
+          ({ id, count, internal }) =>
             new Option(
               (id ? 'Piece ' + id : 'Main') +
                 ' · ' +
                 faceLabel(count) +
-                (excluded.includes(id) ? ' · excluded' : ''),
+                (internal ? ' · inside' : '') +
+                (attached.includes(id) ? ' · attached' : excluded.includes(id) ? ' · excluded' : ''),
               id,
             ),
         ),
       );
-      list.value = previous || '1';
+      list.value = previous || String(external()[0] ?? 1);
     }
   }
   function stop() {
@@ -108,6 +129,15 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     panel.scrollIntoView({ block: 'nearest' });
   };
   list.onchange = highlight;
+  $('attachPiece').onclick = () => {
+    const id = selected();
+    request({
+      excluded: excluded.filter((i) => i !== id),
+      attached: attached.includes(id) ? attached.filter((i) => i !== id) : [...attached, id],
+    });
+  };
+  $('attachAll').onclick = () =>
+    request({ excluded: excluded.filter((i) => review.items[i].internal), attached: external() });
   $('omitPiece').onclick = () => {
     const id = selected();
     request({ excluded: excluded.includes(id) ? excluded.filter((i) => i !== id) : [...excluded, id] });
@@ -138,17 +168,31 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     highlighting,
     highlight,
     exports,
+    get multiple() {
+      return !!review && included() - attached.length > 1;
+    },
+    get attached() {
+      return attached.length;
+    },
     get excluded() {
       return excluded.length;
     },
     receive(r) {
-      if (r.review) {
+      if (r.pieceReview) {
+        full = r.sourceMesh;
+        review = r.pieceReview;
+        excluded = r.excluded;
+        sourceFaces = r.sourceFaces;
+        panel.hidden = $('reviewPieces').hidden = review.items.length <= 1;
+        draw();
+      } else if (r.review) {
         review = r.review;
         draw();
         panel.scrollIntoView({ block: 'nearest' });
       } else if (r.filtered) {
         sourceFaces = r.sourceFaces;
         excluded = r.excluded;
+        attached = r.attached;
         draw();
       } else {
         panel.hidden = $('reviewPieces').hidden = r.shells <= 1;
