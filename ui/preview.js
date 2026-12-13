@@ -1,3 +1,4 @@
+import { movingBody } from './motionPreview.js';
 import { textureGeometry } from './textures.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import * as T from 'three';
@@ -165,7 +166,25 @@ export function preview(host) {
     controls.update();
     render();
   }).observe(host);
+  let moving;
   return {
+    animate(frame, parts, length, hideMarkers, mono, withTextures) {
+      if (!moving) {
+        moving = movingBody(parts, length, hideMarkers, mono, withTextures, mat.wireframe);
+        scene.add(moving.mesh);
+        mesh.visible = marker.visible = ghost.visible = false;
+      }
+      moving.update(frame);
+      render();
+    },
+    endMotion(redraw = true) {
+      if (!moving) return;
+      scene.remove(moving.mesh);
+      moving.dispose();
+      moving = null;
+      mesh.visible = true;
+      if (redraw) render();
+    },
     frame,
     snapshot() {
       render();
@@ -306,6 +325,7 @@ export function preview(host) {
       render();
     },
     show(data, reset) {
+      this.endMotion(false);
       ghost.visible = marker.visible = false;
       sourceFaces = data.sourceFaces;
       duplicates = renderFaces = null;

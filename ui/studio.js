@@ -1,3 +1,5 @@
+import { timeline } from './timeline.js';
+import { createElement, ArrowLeft, Check } from 'lucide';
 import { poseView } from './poseView.js';
 export const field = (id) => document.getElementById(id);
 export function create(tag, text, cls) {
@@ -104,8 +106,46 @@ export function thumbnail(parts, source, width = 140, height = 120) {
   return canvas;
 }
 
-export function posing(model, state, query, apply) {
-  const { content, box, notice, active } = dialog('Pose studio');
+function poseWorkspace(model) {
+  const box = document.querySelector('main');
+  const content = create('div', null, 'ikStudio');
+  const notice = create('p', null, 'helper studioNotice');
+  notice.setAttribute('role', 'status');
+  const bar = create('div', null, 'row ikBar');
+  const back = action('Cancel', () => close());
+  back.prepend(createElement(ArrowLeft));
+  const heading = create('div', null, 'ikHeading');
+  heading.append(create('div', 'Pose studio', 'caption'), create('h2', model.name));
+  bar.append(heading, back);
+  content.append(bar);
+  const stage = create('div', null, 'ikStage');
+  stage.tabIndex = -1;
+  field('right').append(content);
+  field('stage').append(stage);
+  document.body.classList.add('poseEditing');
+  const active = () => content.isConnected;
+  const escape = (e) => {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) close();
+  };
+  document.addEventListener('keydown', escape);
+  stage.focus();
+  function close() {
+    if (!active()) return;
+    document.removeEventListener('keydown', escape);
+    content.dispatchEvent(new Event('leave'));
+    stage.remove();
+    content.remove();
+    document.body.classList.remove('poseEditing');
+    field('poseStudio').focus({ preventScroll: true });
+  }
+  return { box, content, notice, active, stage, close };
+}
+
+export function posing(model, state, apply, options, getClip) {
+  const desktop = !document.body.classList.contains('compact');
+  const workspace = desktop ? poseWorkspace(model) : dialog('Pose studio');
+  const { content, box, notice, active } = workspace;
+  const close = desktop ? workspace.close : () => box.close();
   const key =
     'poses.' +
     field('source').value +
@@ -120,17 +160,49 @@ export function posing(model, state, query, apply) {
   const editor = create('div', null, 'rigEditor');
   const library = create('div', null, 'toolRow');
   const tools = create('div', null, 'toolRow');
-  const desktop = matchMedia('(min-width: 900px) and (min-height: 520px)').matches;
-  let view, again;
+  let view, again, player;
   const panel = create('div', null, 'ikPanel');
-  const stage = create('div', null, 'ikStage');
+  const stage = workspace.stage ?? create('div');
   if (desktop) {
-    content.classList.add('ikStudio');
-    content.append(stage, panel);
-    panel.append(create('h3', 'Animation'), selector, strip);
-    const bar = box.querySelector('.studioBar');
-    bar.insertBefore(tools, bar.lastChild);
+    const row = create('div', null, 'poseTimeline');
+    const play = create('button', null, 'icon');
+    const input = create('input');
+    input.type = 'range';
+    input.min = 0;
+    input.max = 100;
+    input.step = 0.1;
+    input.setAttribute('aria-label', 'Animation position');
+    const output = create('output', '35%');
+    row.append(play, input, output);
+    player = timeline({
+      play,
+      input,
+      output,
+      preview(clip, time) {
+        previewing(true);
+        view.showFrame(clip.sample(time, edits));
+      },
+      finish(percent) {
+        frame = percent;
+        draw();
+      },
+      error(e) {
+        previewing(false);
+        notice.textContent = e.message;
+        draw();
+      },
+    });
+    content.append(panel, notice, tools);
+    tools.classList.add('ikActions');
+    panel.append(create('h3', 'Animation'), selector, row, strip);
+    row.inert = true;
   } else content.append(selector, strip, editor, tools, library);
+  function previewing(on) {
+    if (!desktop) return;
+    for (const element of [tools, selector, strip, library, panel.querySelector('.ikControls')])
+      element.inert = on;
+    stage.classList.toggle('ikPlaying', on);
+  }
   let frame = state.percent,
     edits = structuredClone(state.edit ?? {}),
     selection,
@@ -144,44 +216,58 @@ export function posing(model, state, query, apply) {
       view = poseView(stage, panel, box, create, action, (studio) => {
         edits.studio = studio;
       });
-      box.addEventListener('close', () => view.dispose(), { once: true });
+      content.addEventListener(
+        'leave',
+        () => {
+          player.cancel();
+          view.dispose();
+        },
+        { once: true },
+      );
       panel.append(library);
     } catch (error) {
       notice.textContent = 'Cannot start the 3D editor. ' + error.message;
       return;
     }
   }
-  async function sample(percent, edit = {}, live = false) {
-    return query('pose', {
-      kind: model.kind,
-      id: model.id,
-      sequence,
-      percent,
-      live: live ? 1 : 0,
-      edit: JSON.stringify(edit),
-    });
+  async function sample(percent, edit = {}, live = false, includeJoints = false) {
+    const clip = await getClip(model, sequence);
+    // Detached thumbnails and the editor retain positions across subsequent
+    // samples, while playback reuses one scratch buffer per part.
+    const data = clip.sample(percent, edit, live, includeJoints);
+    return { ...data, parts: data.parts.map((p) => ({ ...p, xyz: p.xyz.slice() })) };
   }
   async function draw() {
     const seq = ++version;
+    if (desktop) {
+      player.cancel();
+      previewing(false);
+      panel.querySelector('.poseTimeline').inert = true;
+    }
     tools.inert = true;
     stage.inert = true;
     panel.querySelector('.ikControls')?.setAttribute('inert', '');
     notice.textContent = 'Sampling pose…';
     try {
-      const data = await sample(frame, edits, desktop);
+      const data = await sample(frame, edits, desktop, !desktop);
       if (!active() || seq !== version) return;
       if (desktop) {
+        const track = await getClip(model, sequence);
+        if (!active() || seq !== version) return;
         view.load({ ...data, frame }, model.parts, edits.studio);
+        player.set(track, frame);
+        panel.querySelector('.poseTimeline').inert = false;
         again.hidden = !edits.rotations && !edits.goal;
         stage.inert = false;
         panel.querySelector('.ikControls').inert = false;
+        const roots = data.controlRig.nodes.filter((n) => n.parent == null).length;
         notice.textContent =
           data.controlRig.type +
           ' · ' +
           data.controlRig.nodes.length +
-          ' joints · Frame ' +
-          frame +
-          '% · Source body before print processing';
+          ' joints · ' +
+          roots +
+          (roots === 1 ? ' root' : ' roots');
         tools.inert = false;
         for (const b of strip.children) b.classList.toggle('chosen', Number(b.value) === frame);
         return;
@@ -333,6 +419,7 @@ export function posing(model, state, query, apply) {
     editor.replaceChildren();
     await draw();
     for (const f of [0, 20, 40, 60, 80, 100]) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
       if (!active() || token !== series) return;
       try {
         const id = sequence + '/' + f;
@@ -374,7 +461,7 @@ export function posing(model, state, query, apply) {
     action(
       'Use pose',
       () => {
-        box.close();
+        close();
         apply({ sequence, percent: frame, edit: edits }, [...selector.options]);
       },
       'tool primary',
@@ -388,6 +475,7 @@ export function posing(model, state, query, apply) {
     }),
   );
   if (desktop) {
+    tools.firstElementChild.prepend(createElement(Check));
     again = action('Clear mobile rotations', () => {
       edits = { studio: edits.studio };
       draw();
@@ -398,14 +486,9 @@ export function posing(model, state, query, apply) {
   selector.onchange = () => load(selector.value);
   tools.inert = true;
   notice.textContent = 'Reading pose list…';
-  query('poses', { kind: model.kind, id: model.id })
-    .then((list) => {
-      if (!list.length) throw Error('No poses available for this body.');
-      selector.append(...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)));
-      favorites();
-      load(state.sequence || list[0].id, state.percent, state.edit);
-    })
-    .catch((e) => (notice.textContent = e.message));
+  selector.append(...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)));
+  favorites();
+  load(state.sequence || options[0].id, state.percent, state.edit);
 }
 
 export function wardrobe(model, wear, query) {

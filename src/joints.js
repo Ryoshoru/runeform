@@ -16,6 +16,8 @@ export function editRig(bones, edit, modern, scaleXZ, scaleY) {
     );
   }
   const pos = (b) => b.getWorldPosition(new Vector3());
+  // Stop the compact editor's two-link solve at shared body pivots.
+  const shared = (b) => b.children.filter((c) => index.has(c)).length >= 4;
   if (goal) {
     const end = bones[goal.id];
     if (!modern || !Number.isInteger(goal.id) || !end || !valid(goal.xyz, 1e7))
@@ -26,6 +28,7 @@ export function editRig(bones, edit, modern, scaleXZ, scaleY) {
     for (let i = 0; i < 12 && pos(end).distanceToSquared(target) > 0.01; i++) {
       let parent = end.parent;
       for (let j = 0; j < 2 && index.has(parent) && index.has(parent.parent); j++, parent = parent.parent) {
+        if (shared(parent)) break;
         const local = (point) => parent.parent.worldToLocal(point).sub(parent.position).normalize();
         const from = local(pos(end)),
           to = local(target.clone());
@@ -42,7 +45,7 @@ export function editRig(bones, edit, modern, scaleXZ, scaleY) {
       {
         id,
         parent,
-        ik: parent != null && index.has(b.parent.parent),
+        ik: parent != null && index.has(b.parent.parent) && !shared(b.parent),
         xyz: [p.x * scaleXZ, p.z * scaleXZ, p.y * scaleY],
       },
     ];

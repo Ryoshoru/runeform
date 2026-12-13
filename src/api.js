@@ -54,7 +54,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       if (endpoint === 'poses') return await listPoses(source, avatar || +id);
       const seq = p.get('sequence'),
         percent = p.get('percent');
-      if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}$/.test(percent) || Number(percent) > 100)
+      if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}(?:\.\d)?$/.test(percent) || Number(percent) > 100)
         throw Error('Invalid pose selection.');
       try {
         return await pose(
@@ -64,6 +64,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
           +percent,
           JSON.parse(p.get('edit') || '{}'),
           p.get('live') === '1',
+          p.get('timeline') === '1',
         );
       } catch (e) {
         console.warn(e.message);

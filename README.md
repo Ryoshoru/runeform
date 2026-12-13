@@ -26,15 +26,19 @@ Use **Gallery** above the search results to preview six models at a time. Each p
 
 ## Pose studio and scenes
 
-Open an NPC or player body and click **Pose studio**. On desktop, choose a starting frame and drag a turquoise joint in the viewport. The selected joint turns orange. For a first try, open Amaskitty (NPC 32217), enable **Mirror** and drag the left hand upwards.
+Open an NPC or player body. The **Pose** menu loads automatically. Pick an animation and press **Play**, or drag the slider to find a frame. Pause or release the slider to prepare that frame for export.
 
-![Pose studio with mirrored arms, pinned feet and the rotation rings on Amaskitty’s left hand](docs/pose-studio.png)
+On desktop, **Pose studio** expands the viewport and puts animation and joint controls in the right sidebar. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
 
-- Drag empty space to orbit, right-drag to pan and scroll to zoom. **Drag** (G) moves a joint in the screen plane. Orbit to change depth or use **Axes**. **Rotate** (R) gives you coloured rings and free rotation on the centre dot. **F** reframes the body.
+![Pose studio showing Amascut’s right knee, the floating rotation tool and the animation timeline in the sidebar](docs/pose-studio.png)
+
+- Drag empty space to orbit, right-drag to pan and scroll to zoom. The floating toolbar switches between **Drag** (G), **Axes** (T) and **Rotate** (R). Drag moves in the screen plane. Orbit to change depth or use an axis arrow. Rotate gives you coloured rings and free rotation on the centre dot. **F** reframes the body.
 - **Pin joint** and **Pin feet** hold the current position and orientation while you adjust the body. Drag **Hips** on mapped humanoids to lower the body. **Plant feet** appears for supported raised feet and tries to bring their lowest vertices to the floor. Blue squares mark pins. An unreachable pin can slip.
 - **Mirror** copies changes to a matched joint. **Bend direction** swivels a two-bone chain. **Bend limits** use the starting pose to guide recognised elbows and knees. Turn on **All joints** for detail work or use the joint list to select overlapping handles.
 - **Check overlaps** highlights faces involved in new triangle crossings in red after you release a control. It compares with the starting frame, including equipped items, up to 80,000 triangles. It can miss contact and coplanar surfaces. Review the final mesh and slicer preview.
-- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Close** discards unapplied changes.
+- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Cancel** or Escape discards unapplied changes on desktop.
+
+The status line reports the active joints and roots in the selected animation. The default view draws links through hidden helper joints. **All joints** exposes their handles. In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
 
 The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Narrow screens retain the front and side editor. Desktop edits are preserved there until you reset them.
 
@@ -179,7 +183,7 @@ See [wing measurements and other approaches to FDM and resin print preparation](
 
 This setup was tested on OpenRS2 snapshot **2798** with all four body parts visible and transparent faces hidden.
 
-1. Open **NPC 50 → Body → Choose a pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
+1. Open **NPC 50 → Body → Pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
 2. Set **120 mm → FDM solid → Fine detail** with **0.5 mm** sheets. Leave **Mesh smoothing** off.
 3. Choose a **Round** display base with a 5 mm rim, 3 mm height and 1 mm embed. Check the combined dimensions and the number of shells.
 4. Choose **Filaments → 9 · H3C**. Review the swatches and paint any local corrections. Export 3MF and inspect the colour count before accepting any simplification.
@@ -188,7 +192,7 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 ## Poses and display bases
 
-- **Choose a pose** reads the primary NPC or player body's movement and idle sequences on demand. **Position** samples a single instant on release. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
+- Runeform loads the list of poses with the body. The selected animation downloads once and plays locally. While moving, the preview shows the source mesh without print processing, bases or filament remapping. Export becomes available when the selected frame finishes processing. In Pose studio, only **Use pose** runs print processing. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
 - Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.
 - **Display base** is available in FDM solid and SLA resin. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
 - A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
@@ -261,7 +265,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
 - `src/player.js` decodes public avatar data using RSMV definitions and colour mappings from [Skillbert’s avatar implementation](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/3d/scene/avatar.ts). To test a real avatar, supply `RS3_APPEARANCE` together with `RS3_LIVE`. No personal appearance data is bundled.
 - `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
-- `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/base.js` uses Manifold WebAssembly for the base union.
+- `src/poses.js` uses RSMV and Three.js to decode animations. `src/motion.js` samples the indexed mesh locally for playback and export. `ui/base.js` uses Manifold WebAssembly for the base union.
 - `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, repair and STL/3MF encoding away from the viewport.
 - `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.

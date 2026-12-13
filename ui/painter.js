@@ -74,7 +74,13 @@ export function painter(view, refresh, beforePaint) {
   $('closeBrush').onclick = () => toggle(false);
   $('tool').onchange = tools;
   document.addEventListener('keydown', (e) => {
-    if ($('about').open || $('studio').open) return;
+    if (
+      $('about').open ||
+      $('studio').open ||
+      document.body.classList.contains('poseEditing') ||
+      document.body.classList.contains('animating')
+    )
+      return;
     if (active && e.key === 'Escape') {
       toggle(false);
       return;

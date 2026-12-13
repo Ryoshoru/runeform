@@ -30,16 +30,27 @@ export function skeleton(rig, saved) {
     order.push(n);
   }
   nodes.forEach(link);
+  // A pelvis or shared root is never a passive IK link. In particular,
+  // dragging a knee should rotate only the thigh, not all the other limbs.
+  const children = new Map();
+  for (const n of nodes) if (n.up) children.set(n.up, (children.get(n.up) ?? 0) + 1);
+  function shared(n) {
+    return n && (n.label === 'Hips' || (!n.up && children.get(n) > 1) || (!n.label && children.get(n) >= 4));
+  }
   for (const n of nodes) {
     const mid = n.up;
     n.translate = n.label === 'Hips';
     n.movable =
       n.translate ||
-      (!!mid && n.offset.length() > eps && !['Torso', 'Left hip', 'Right hip'].includes(n.label));
+      (!!mid &&
+        !shared(mid) &&
+        n.offset.length() > eps &&
+        !['Torso', 'Left hip', 'Right hip'].includes(n.label));
     n.two =
       !n.translate &&
       n.movable &&
       !!mid.up &&
+      !shared(mid.up) &&
       mid.offset.length() > eps &&
       !/knee|elbow|shoulder|hip|Head|^Cape$/.test(n.label ?? '');
   }

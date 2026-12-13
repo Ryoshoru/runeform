@@ -1,3 +1,4 @@
+import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
 import { arrangeScene } from './scene.js';
 import { spoolEditor, closestSpools } from './filaments.js';
@@ -114,6 +115,7 @@ let mode = 'filament',
 const mobile = mobileLayout(
   $,
   () => brush?.stop(),
+  () => playback.commit(),
   () => {
     pieces.stop();
     if ($('overlay').value === 'original' && !busy) {
@@ -222,10 +224,7 @@ function showPlan(r) {
   );
   $('plane').value = r.plan;
   const { diameter, clearance } = r.options[r.plan];
-  show(
-    'pinInfo',
-    diameter + ' mm pin · ' + clearance + ' mm radial clearance. Gap shown for preview only.',
-  );
+  show('pinInfo', diameter + ' mm pin · ' + clearance + ' mm radial clearance. Gap shown for preview only.');
   sourceFaces = r.preview.sourceFaces;
   view.show(r.preview, true);
   show('mode', 'Split preview · 2 parts');
@@ -405,13 +404,13 @@ function block(text) {
   if (!busy) {
     pieces.highlight();
     checkpoint();
-    if ($('overlay').value === 'original')
-      $('export').querySelector('span').textContent = 'Viewing original';
+    if ($('overlay').value === 'original') $('export').querySelector('span').textContent = 'Viewing original';
     else updateExport();
   }
   message(text);
 }
 function fail(err) {
+  view?.endMotion();
   block('');
   message(err.message || String(err), true);
 }
@@ -434,8 +433,7 @@ if (__PAGES__) {
 }
 async function api(endpoint, params = {}) {
   if (__PAGES__) return browserRequest(endpoint, { kind, source: $('source').value, ...params });
-  const url =
-    '/api/' + endpoint + '?' + new URLSearchParams({ kind, source: $('source').value, ...params });
+  const url = '/api/' + endpoint + '?' + new URLSearchParams({ kind, source: $('source').value, ...params });
   const r = await fetch(url);
   const data = await r.json();
   if (!r.ok) throw Error(data.error);
@@ -715,13 +713,14 @@ async function restoreProject(data) {
         override: p.override,
       };
     });
-    let options;
+    let options, restoredClip;
     if (data.pose?.sequence) {
       const { kind, id } = primary;
       const params = { kind, id, source: data.source };
       options = await api('poses', params);
       const { sequence, percent, edit } = data.pose;
-      const posed = await api('pose', { ...params, sequence, percent, edit: JSON.stringify(edit ?? {}) });
+      restoredClip = await getClip(primary, sequence, data.source);
+      const posed = restoredClip.sample(percent, edit);
       for (const p of next.filter((p) => p.group === 0)) {
         const part = posed.parts[p.index];
         if (part?.id !== p.id || part.xyz.length !== p.xyz.length)
@@ -744,14 +743,9 @@ async function restoreProject(data) {
     slicer = null;
     brush.clear();
     edits = new Map(data.edits);
-    setupPose();
+    setupPose(options);
     if (options) {
-      $('sequence').replaceChildren(
-        new Option('Original', ''),
-        ...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
-      );
-      $('findPoses').hidden = true;
-      $('poseChoice').hidden = false;
+      track = restoredClip;
       poseState = data.pose;
       showPose();
     }
@@ -798,9 +792,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
   const seq = ++modelIndex;
   if (!parts.length) append = false;
   block(
-    category === 'player'
-      ? 'Loading player and equipment…'
-      : 'Loading ' + names[category] + ' #' + id + '…',
+    category === 'player' ? 'Loading player and equipment…' : 'Loading ' + names[category] + ' #' + id + '…',
   );
   try {
     const data = await api('model', { id, variant, kind: category, ...extra, extra: append ? 1 : 0 });
@@ -836,69 +828,139 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
   }
 }
 $('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind, profile(model));
-let poseState;
-$('poseStudio').onclick = () =>
-  posing(model, poseState, api, (state, options) => {
-    $('sequence').replaceChildren(new Option('Original', ''), ...options);
-    $('findPoses').hidden = true;
-    $('poseChoice').hidden = false;
-    $('sequence').value = state.sequence;
-    $('percent').value = state.percent;
-    applyPose(state.edit);
-  });
+let poseState,
+  availablePoses = [],
+  track,
+  animating = false;
+const getClip = clips(api);
+function motionMode(on) {
+  if (animating === on) return;
+  animating = on;
+  if (on) brush.stop();
+  for (const id of [
+    'left',
+    'printSetup',
+    'save',
+    'parts',
+    'variant',
+    'equipment',
+    'sceneLayout',
+    'markers',
+    'poseChoice',
+    'poseStudio',
+    'projects',
+    'source',
+    'topview',
+  ]) {
+    $(id).inert = on;
+  }
+  $('export').disabled = on || !ready || $('overlay').value === 'original';
+  $('brush').disabled =
+    on || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
+  document.body.classList.toggle('animating', on);
+  show(
+    'mode',
+    on
+      ? 'Animation · Source mesh'
+      : presets[preset] + (currentMesh?.crossing ? ' · Check intersections' : ''),
+  );
+}
+const playback = timeline({
+  play: $('playPose'),
+  input: $('percent'),
+  output: $('poseLabel'),
+  preview(clip, percent) {
+    motionMode(true);
+    view.animate(
+      clip.sample(percent, poseState.edit),
+      parts,
+      reading('length'),
+      $('hideMarkers').checked,
+      mode === 'mono',
+      usingTextures,
+    );
+  },
+  finish(value) {
+    motionMode(false);
+    if (value !== poseState.percent) applyPose(poseState.edit);
+    else {
+      view.endMotion();
+      showPose();
+    }
+  },
+  error(e) {
+    motionMode(false);
+    showPose();
+    fail(e);
+  },
+});
+$('poseStudio').onclick = () => {
+  brush.stop();
+  posing(
+    model,
+    poseState,
+    (state) => {
+      $('sequence').value = state.sequence;
+      $('percent').value = state.percent;
+      applyPose(state.edit);
+    },
+    availablePoses,
+    getClip,
+  );
+};
 $('equipment').onclick = () =>
   wardrobe(
     model,
     (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
     api,
   );
-function setupPose() {
+function setupPose(options) {
   $('equipment').hidden = model.kind !== 'player' || model.variant !== 0;
+  track = null;
+  playback.set(null, 35);
+  availablePoses = [];
   poseState = { sequence: '', percent: 35 };
   $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
-  $('findPoses').hidden = false;
-  $('findPoses').textContent = 'Choose a pose';
-  $('poseChoice').hidden = $('poseTime').hidden = true;
-  $('percent').value = 35;
+  $('findPoses').hidden = $('poseStudio').hidden = $('poseChoice').hidden = $('poseTime').hidden = true;
+  if (!$('posing').hidden) readPoses(options);
 }
-$('findPoses').onclick = async () => {
-  block('Reading pose list…');
+async function readPoses(options) {
+  const body = model;
+  $('findPoses').hidden = true;
+  $('poseLoading').hidden = false;
+  show('poseLoading', 'Loading poses…');
   try {
-    const list = await api('poses', { kind: model.kind, id: model.id });
-    if (list.length) {
-      $('sequence').replaceChildren(
-        new Option('Original', ''),
-        ...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
-      );
-      $('findPoses').hidden = true;
-      $('poseChoice').hidden = false;
-    } else $('findPoses').textContent = 'No poses in this cache';
-    block('');
-  } catch (e) {
-    fail(e);
+    const list = options ?? (await api('poses', { kind: body.kind, id: body.id }));
+    if (model !== body) return;
+    availablePoses = list;
+    $('sequence').replaceChildren(
+      new Option('Original', ''),
+      ...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
+    );
+    $('poseChoice').hidden = $('poseStudio').hidden = !list.length;
+    $('poseLoading').hidden = !!list.length;
+    if (!list.length) show('poseLoading', 'No animation for this body');
+  } catch {
+    if (model !== body) return;
+    $('poseLoading').hidden = true;
+    $('findPoses').hidden = false;
   }
-};
+}
+$('findPoses').onclick = () => readPoses();
 function showPose() {
   $('sequence').value = poseState.sequence;
-  $('percent').value = poseState.percent;
+  playback.set(track, poseState.percent);
   $('poseTime').hidden = !poseState.sequence;
-  show('poseLabel', poseState.percent + '%');
 }
 async function applyPose(edit) {
   if (busy) return;
   const sequence = $('sequence').value,
     percent = Number($('percent').value);
-  block('Preparing static pose…');
+  const switching = sequence !== poseState.sequence;
+  if (switching) block('Loading animation…');
   try {
-    const posed = sequence
-      ? await api('pose', {
-          kind: model.kind,
-          id: model.id,
-          sequence,
-          percent,
-          edit: JSON.stringify(edit ?? {}),
-        })
-      : model;
+    const next = sequence ? await getClip(model, sequence) : null;
+    const posed = next ? next.sample(percent, edit) : model;
     const body = parts.filter((p) => p.primary != null);
     if (
       body.some(
@@ -908,16 +970,15 @@ async function applyPose(edit) {
       throw Error('Pose does not match these parts.');
     for (const p of body) p.xyz = new Float32Array(posed.parts[p.primary].xyz);
     poseState = { sequence, percent, edit };
+    track = next;
     showPose();
-    processMesh(true);
+    processMesh(switching, !switching);
   } catch (e) {
     showPose();
     fail(e);
   }
 }
-$('percent').oninput = () => show('poseLabel', $('percent').value + '%');
 $('sequence').onchange = () => applyPose();
-$('percent').onchange = () => applyPose(poseState.edit);
 function drawParts() {
   $('sceneLayout').hidden = new Set(parts.filter((p) => p.visible).map((p) => p.group)).size < 2;
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
@@ -1218,7 +1279,7 @@ $('cancel').onclick = () => {
   $('presets').querySelector('[value=raw]').click();
 };
 
-function processMesh(reset = false) {
+function processMesh(reset = false, quiet = false) {
   worker?.terminate();
   planIndex = currentMesh = null;
   pieces.reset();
@@ -1295,6 +1356,7 @@ function processMesh(reset = false) {
   }
   $('view').hidden = false;
   block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…');
+  if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
   worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
@@ -1384,9 +1446,7 @@ function processMesh(reset = false) {
           'cavity',
           (r.saved / 1000).toFixed(2) +
             ' mL removed · Hole centres (X, Y, Z in mm) ' +
-            r.drains
-              .map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', '))
-              .join(' / '),
+            r.drains.map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ')).join(' / '),
         );
       }
       if (r.baseSize)
@@ -1576,9 +1636,14 @@ document.addEventListener('keydown', (e) => {
     ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) ||
     $('avatarDialog').open ||
     $('studio').open ||
+    document.body.classList.contains('poseEditing') ||
     $('about').open
   )
     return;
+  if (animating) {
+    if (e.key === 'Escape') playback.commit();
+    return;
+  }
   if (busy) return;
   if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
@@ -1630,9 +1695,7 @@ async function boot() {
     });
     const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
-    $('source').replaceChildren(
-      ...list.map((s) => new Option('OpenRS2 · ' + s.date + ' · #' + s.id, s.id)),
-    );
+    $('source').replaceChildren(...list.map((s) => new Option('OpenRS2 · ' + s.date + ' · #' + s.id, s.id)));
     if (hasLocal) $('source').add(new Option('Local NXT cache', 'local'));
     $('source').onchange = switchSource;
     if (location.hash.startsWith('#runeform=')) {

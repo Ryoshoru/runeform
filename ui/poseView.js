@@ -1,3 +1,4 @@
+import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -113,7 +114,22 @@ export function poseView(host, panel, box, create, action, changed) {
   const move = button('Drag', () => setMode('move')),
     axes = button('Axes', () => setMode('translate')),
     rotate = button('Rotate', () => setMode('rotate'));
+  function icon(b, symbol, title) {
+    b.title = title;
+    b.setAttribute('aria-label', b.textContent);
+    b.replaceChildren(createElement(symbol));
+    b.classList.add('icon');
+  }
+  icon(move, Hand, 'Drag in view plane (G)');
+  icon(axes, Move3d, 'Move along an axis (T)');
+  icon(rotate, Rotate3d, 'Rotate (R)');
+  icon(undo, Undo2, 'Undo (Ctrl+Z)');
+  icon(redo, Redo2, 'Redo (Ctrl+Y)');
+  modes.className = 'ikModes toolbar';
+  modes.setAttribute('role', 'toolbar');
+  modes.setAttribute('aria-label', 'Pose tools');
   modes.append(move, axes, rotate);
+  host.append(modes);
   tools.append(pin, feet, plant);
   history.append(undo, redo, reset);
   top.append(history);
@@ -126,7 +142,7 @@ export function poseView(host, panel, box, create, action, changed) {
     viewButtons.append(button(label, () => frame(d)));
   }
   const control = create('section', null, 'ikControls');
-  control.append(create('h3', 'Joint controls'), select, modes, tools, opts, pole, explain, checks, report);
+  control.append(create('h3', 'Joint controls'), select, tools, opts, pole, explain, checks, report);
   panel.append(control);
   let sampleFrame,
     rig,
@@ -168,22 +184,31 @@ export function poseView(host, panel, box, create, action, changed) {
   function render() {
     if (!rig || !chosen || disposed) return;
     renderer.render(scene, camera);
+    if (host.classList.contains('ikPlaying')) return;
     chain.clearRect(0, 0, host.clientWidth, host.clientHeight);
     const active = new Set([chosen, chosen.up, chosen.two ? chosen.up?.up : null]);
+    // Keep the real path through helper bones without adding their
+    // handles. Stop at each actual root, including multi-root legacy rigs.
+    const edges = new Set();
+    for (const n of rig.nodes) {
+      if (show.checked && (main.has(n) || all.checked || n.pin || n === chosen)) {
+        for (let child = n; child?.up && !edges.has(child); child = child.up) edges.add(child);
+      }
+    }
     for (const n of rig.nodes) {
       const [x, y, z] = project(n.pos);
       const visible = show.checked && (main.has(n) || all.checked || n.pin || n === chosen);
       const dot = n.dot;
       dot.hidden = !visible || Math.abs(z) > 1;
-      if (dot.hidden) continue;
-      dot.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
-      dot.className =
-        'ikDot' +
-        (n === chosen ? ' selected' : '') +
-        (n.pin ? ' pinned' : '') +
-        (n === chosen.twin && symmetry.checked ? ' twin' : '');
-      if (!n.up) continue;
-      if (!all.checked && !active.has(n) && !main.has(n.up)) continue;
+      if (!dot.hidden) {
+        dot.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+        dot.className =
+          'ikDot' +
+          (n === chosen ? ' selected' : '') +
+          (n.pin ? ' pinned' : '') +
+          (n === chosen.twin && symmetry.checked ? ' twin' : '');
+      }
+      if (!edges.has(n)) continue;
       const [a, b] = project(n.up.pos);
       const lit = active.has(n) && active.has(n.up);
       chain.strokeStyle = lit ? '#ffbf68' : all.checked ? '#93ebda60' : '#a0e9db85';
@@ -232,8 +257,10 @@ export function poseView(host, panel, box, create, action, changed) {
       [move, 'move'],
       [axes, 'translate'],
       [rotate, 'rotate'],
-    ])
+    ]) {
       b.classList.toggle('chosen', mode === key);
+      b.setAttribute('aria-pressed', String(mode === key));
+    }
     pole.hidden = !chosen.two || !!chosen.pin;
     explain.textContent = chosen.pin
       ? 'Pinned in place. Unpin to move.'
@@ -494,14 +521,23 @@ export function poseView(host, panel, box, create, action, changed) {
     handles.append(dot);
   }
   function key(e) {
-    if (!rig || drag || host.inert || e.target.matches('input,select')) return;
+    if (
+      !rig ||
+      drag ||
+      host.inert ||
+      host.classList.contains('ikPlaying') ||
+      e.target.matches('input,select')
+    )
+      return;
     if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
       e.preventDefault();
       travel(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1);
     } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'r') setMode('rotate');
-      if (e.key === 'g') setMode('move');
-      if (e.key === 'f') frame();
+      const key = e.key.toLowerCase();
+      if (key === 'r') setMode('rotate');
+      if (key === 't') setMode('translate');
+      if (key === 'g') setMode('move');
+      if (key === 'f') frame();
     }
   }
   box.addEventListener('keydown', key);
@@ -518,11 +554,16 @@ export function poseView(host, panel, box, create, action, changed) {
     positions = new Float32Array(length);
     colors = new Float32Array(length);
     let at = 0;
+    const visible = [];
+    const hideMarkers = document.getElementById('hideMarkers').checked;
     const color = new T.Color();
     parts = data.parts.map((p, i) => {
       const output = positions.subarray(at, at + p.xyz.length);
       output.set(p.xyz);
+      const skip = new Set(hideMarkers ? source[i]?.markers : []);
       for (let j = 0; j < p.xyz.length; j += 9) {
+        const corner = (at + j) / 3;
+        if (!skip.has(j / 9)) visible.push(corner, corner + 1, corner + 2);
         color.setHex(source[i]?.colors?.[j / 9] ?? 0x91acbc);
         for (let k = 0; k < 9; k += 3) color.toArray(colors, at + j + k);
       }
@@ -554,6 +595,7 @@ export function poseView(host, panel, box, create, action, changed) {
     mesh.geometry = new T.BufferGeometry();
     mesh.geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
     mesh.geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+    if (visible.length < length / 3) mesh.geometry.setIndex(visible);
     mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
@@ -573,7 +615,9 @@ export function poseView(host, panel, box, create, action, changed) {
     }
     rig.nodes.forEach(handle);
     const options = [...rig.nodes].sort((a, b) => Number(main.has(b)) - Number(main.has(a)) || a.id - b.id);
-    select.replaceChildren(...options.map((n) => new Option(name(n), n.id)));
+    select.replaceChildren(
+      ...options.map((n) => new Option(n.label ? n.label + ' · ' + n.id : name(n), n.id)),
+    );
     sampleFrame = data.frame;
     chosen = null;
     stack = [];
@@ -591,6 +635,19 @@ export function poseView(host, panel, box, create, action, changed) {
   }
   return {
     load,
+    showFrame(data) {
+      if (gizmo.object) gizmo.detach();
+      clearTimeout(timer);
+      if (checking) {
+        checking.terminate();
+        checking = null;
+      }
+      colors.set(baseColors);
+      mesh.geometry.attributes.color.needsUpdate = true;
+      for (const [i, p] of data.parts.entries()) parts[i].output.set(p.xyz);
+      mesh.geometry.attributes.position.needsUpdate = true;
+      render();
+    },
     dispose() {
       disposed = true;
       clearTimeout(timer);

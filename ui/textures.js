@@ -23,7 +23,7 @@ function diffuse(image, layer) {
 export function textureGeometry(original, parts, hideMarkers, levels, sourceFaces) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', original.attributes.position);
-  geometry.setAttribute('normal', original.attributes.normal);
+  if (original.attributes.normal) geometry.setAttribute('normal', original.attributes.normal);
   const count = original.attributes.position.count;
   const uv = new Float32Array(count * 2),
     tint = new Float32Array(count * 4);
@@ -108,12 +108,7 @@ export function textureGeometry(original, parts, hideMarkers, levels, sourceFace
       for (let j = 0; j < data.length; j += 18, index++)
         if (!skip.has(index) && included()) {
           translucent ||= Math.min(data[j + 3], data[j + 9], data[j + 15]) < 1;
-          face(
-            data.subarray(j, j + 6),
-            data.subarray(j + 6, j + 12),
-            data.subarray(j + 12, j + 18),
-            levels,
-          );
+          face(data.subarray(j, j + 6), data.subarray(j + 6, j + 12), data.subarray(j + 12, j + 18), levels);
         }
       group(start, layer, part.maps[layer.id], translucent);
     }

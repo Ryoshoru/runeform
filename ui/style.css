@@ -2109,43 +2109,218 @@ body.compact #gallery {
   }
 }
 
-/* The desktop editor owns the viewport while a pose is being edited. */
-#studio:has(.ikStudio) {
-  width: 97vw;
-  max-width: 97vw;
-  height: 94dvh;
-  max-height: 94dvh;
-  overflow: hidden;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-#studio[open]:has(.ikStudio) {
+/* Pose mode uses the main stage and replaces the normal inspector. */
+body.poseEditing main {
   display: grid;
-}
-#studio:has(.ikStudio) .studioBar {
-  gap: 10px;
-  justify-content: flex-start;
-}
-#studio:has(.ikStudio) h2 {
-  margin-right: auto;
-}
-#studio:has(.ikStudio) .tool.primary {
-  background: var(--accent);
-  color: #0a2722;
-  font-weight: 700;
-  order: 1;
-}
-#studio:has(.ikStudio) .studioNotice {
-  padding: 9px 16px;
-  border-top: 1px solid var(--border);
-}
-.ikStudio {
-  padding: 0;
-  gap: 0;
-  grid-template-columns: minmax(0, 1fr) clamp(292px, 24vw, 355px);
+  grid-template-columns: minmax(0, 1fr) clamp(304px, 24vw, 360px);
   grid-template-rows: minmax(0, 1fr);
 }
-.ikStage {
+body.poseEditing :is(#left, #scroll, #save, #projects, #source, #dock, #sheetBar, #focusView, header .source),
+body.poseEditing #stage > :not(.ikStage) {
+  display: none !important;
+}
+body.poseEditing #stage {
+  grid-column: 1;
+  grid-row: 1;
   position: relative;
+  inset: auto;
+}
+body.poseEditing #panels {
+  display: contents !important;
+}
+body.poseEditing #right {
+  display: flex !important;
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+.ikStudio {
+  display: grid;
+  min-height: 0;
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+.ikBar,
+.ikActions {
+  padding: 14px 16px;
+}
+.ikBar {
+  border-bottom: 1px solid var(--border);
+}
+.ikHeading {
+  min-width: 0;
+}
+.ikHeading h2 {
+  margin-top: 5px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ikBar button,
+.ikActions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.ikBar button svg,
+.ikActions button svg {
+  width: 15px;
+  height: 15px;
+}
+.ikActions {
+  border-top: 1px solid var(--border);
+  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+}
+.ikActions .primary {
+  background: var(--accent);
+  color: #08241f;
+  order: 1;
+  font-weight: 680;
+  min-height: 40px;
+}
+.ikActions .primary:hover {
+  color: #08241f;
+  background: #94f3d9;
+}
+.ikStudio .studioNotice {
+  line-height: 1.55;
+  padding: 9px 16px;
+}
+.ikStage .ikModes {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  left: 14px;
+  top: 66px;
+  gap: 4px;
+}
+.ikModes .tool,
+.ikTop .icon {
+  padding: 6px;
+  min-height: 34px;
+  width: 34px;
+  display: grid;
+  place-items: center;
+}
+.ikStage .icon svg {
+  width: 18px;
+  height: 18px;
+}
+.ikStage .ikModes .tool:not(.chosen) {
+  background: transparent;
+}
+.ikStage .ikModes .chosen {
+  background: #234c48;
+  color: var(--accent);
+}
+.ikStage .ikModes .tool:hover:not(:disabled) {
+  background: var(--active);
+  color: var(--accent);
+}
+.ikStage.ikPlaying :is(.ikHandles, .ikLines, .ikStatus, .ikModes, .ikTop, .ikGoal) {
+  display: none;
+}
+.ikPanel select {
+  width: 100%;
+  flex-shrink: 0;
+}
+.ikPanel canvas {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  background: var(--well);
+}
+.ikPanel .poseStrip {
+  flex-shrink: 0;
+}
+.ikPanel h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.ikPanel .helper {
+  font-size: 12px;
+}
+#posing {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#posing .tool {
+  margin: 0;
+}
+#poseChoice {
+  gap: 12px;
+}
+#sequence {
+  flex: 1;
+  max-width: none;
+}
+.poseTimeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+.poseTimeline input {
+  flex: 1;
+  min-width: 40px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.poseTimeline .icon {
+  display: grid;
+  place-items: center;
+  background: var(--active);
+  color: var(--accent);
+}
+.poseTimeline .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.poseTimeline output {
+  min-width: 46px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+body.animating #bottomview .readout,
+body.animating #legend {
+  visibility: hidden;
+}
+body.animating #mode {
+  color: var(--accent);
+}
+@media (max-width: 800px) {
+  body.poseEditing main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) min(45dvh, 350px);
+  }
+  body.poseEditing #right {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  body.poseEditing .ikBar,
+  body.poseEditing .ikActions {
+    padding: 6px 12px;
+  }
+  body.poseEditing .ikStudio .studioNotice {
+    display: none;
+  }
+  body.poseEditing .ikStage .ikStatus {
+    display: none;
+  }
+}
+.ikStage {
+  position: absolute;
+  inset: 0;
+  outline: none;
   overflow: hidden;
   background: radial-gradient(ellipse at 48% 46%, #34424e, #141c24 85%);
   isolation: isolate;
@@ -2256,7 +2431,7 @@ body.compact #gallery {
   overflow: auto;
   min-width: 0;
   padding: 16px;
-  border-left: 1px solid var(--border);
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: 12px;

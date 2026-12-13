@@ -128,3 +128,23 @@ test('planting a raised foot lowers the hips and pins the sole without stretchin
   close(foot.pos, foot.pin);
   close(s.nodes[0].pos, new Vector3(0, 0, 2.6));
 });
+
+test('dragging a knee leaves an unmapped shared pelvis and sibling limbs fixed', () => {
+  const rig = skeleton({
+    key: 'unknown',
+    nodes: [
+      { id: 0, xyz: [0, 0, 0] },
+      { id: 1, parent: 0, xyz: [0, 0, 2] },
+      { id: 2, parent: 1, xyz: [0, 0, 3] },
+      { id: 3, parent: 1, xyz: [-1, 0, 2] },
+      { id: 4, parent: 1, xyz: [0, 1, 2] },
+      { id: 29, parent: 1, xyz: [1, 0, 2] },
+      { id: 30, parent: 29, xyz: [1, 0, 1] },
+    ],
+  });
+  const knee = rig.index.get(30);
+  assert.equal(knee.two, false);
+  rig.reach(knee, new Vector3(1, 1, 2));
+  close(knee.pos, new Vector3(1, 1, 2));
+  for (const id of [1, 2, 3, 4, 29]) close(rig.index.get(id).pos, rig.index.get(id).start);
+});

@@ -60,6 +60,8 @@ const known = {
     77: 'Tail tip',
   },
 };
+// Amascut and Amaskitty use the same limb hierarchy at different scales.
+known['skin-5286'] = known['skin-5287'];
 const dragon = {
   9: 'Right head',
   37: 'Centre head',
@@ -190,15 +192,12 @@ export function limbBlend(rig) {
     seams.set(root.id, seam);
   }
   const rel = new Vector3();
-  return (weights, start, xyz) => {
+  return (weights, start, xyz, offset = xyz.length - 3) => {
     if (weights[start] !== 1) return;
     const seam = seams.get(weights[start + 1]);
     if (!seam) return;
     const { p, axis, length, lo, hi } = seam;
-    rel
-      .fromArray(xyz, xyz.length - 3)
-      .sub(p)
-      .divideScalar(length);
+    rel.fromArray(xyz, offset).sub(p).divideScalar(length);
     const distance = rel.length();
     if (distance > 0.54) return;
     const f = Math.max(0, Math.min(1, 0.5 + rel.dot(axis) / 0.62));

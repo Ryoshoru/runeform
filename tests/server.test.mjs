@@ -1,4 +1,5 @@
 import { skeleton, deform } from '../src/kinematics.js';
+import { motion } from '../src/motion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { start } from '../dist/server.cjs';
@@ -14,10 +15,14 @@ async function verifyPose(get, label) {
   const studio = { ...rig.save(), frame: 35 };
   rig.load(studio);
   const baked = await get({ edit: JSON.stringify({ studio }) });
+  const track = motion(await get({ timeline: 1 }));
+  track.sample(100);
+  const local = track.sample(35, { studio });
   let changed = false;
   for (const [i, p] of live.parts.entries()) {
     const expected = deform(p.xyz, p.weights, rig.index);
     assert.deepEqual(new Float32Array(baked.parts[i].xyz), expected);
+    assert.deepEqual(local.parts[i].xyz, expected);
     assert.ok(!baked.parts[i].weights);
     if (expected.some((x, j) => Math.abs(x - p.xyz[j]) > 0.01)) changed = true;
   }
@@ -118,6 +123,27 @@ test(
       }
     }
     if (source === '2798') {
+      for (const [id, sequence, count] of [
+        [32060, 36857, 157],
+        [32217, 36881, 157],
+        [5917, 22417, 68],
+      ]) {
+        const packet = await api(
+          'pose?' + new URLSearchParams({ source, kind: 'npc', id, sequence, percent: 35, timeline: 1 }),
+        );
+        const track = motion(packet);
+        const rig = skeleton(track.sample(35, {}, true).controlRig);
+        assert.equal(rig.nodes.length, count);
+        assert.equal(rig.nodes.filter((n) => !n.up).length, 1);
+        if (id === 5917) continue;
+        const knee = rig.index.get(30);
+        assert.equal(knee.label, 'Right knee');
+        assert.equal(knee.two, false);
+        rig.reach(knee, knee.pos.clone().add({ x: 100, y: 50, z: 0 }));
+        assert.ok(knee.pos.distanceTo(knee.start) > 1);
+        for (const other of rig.nodes.filter((n) => ['Head', 'Hips', 'Left knee'].includes(n.label)))
+          assert.ok(other.pos.distanceTo(other.start) < 1e-6);
+      }
       for (const [id, sequence, rig] of [
         [50, 17776, 'bone'],
         [5917, 22417, 'skin'],

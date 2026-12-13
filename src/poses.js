@@ -1,3 +1,4 @@
+import { packMotion, packHierarchy } from './motion.js';
 import { controls, limbBlend } from './controls.js';
 import { deform, skeleton } from './kinematics.js';
 import { editRig } from './joints.js';
@@ -115,8 +116,12 @@ async function rig(source, npc, seqId) {
           new Vector3().setFromMatrixPosition(m.clone().invert()).toArray(),
         )
     : null;
+  // Save the bind transforms before the first sample changes untracked bones.
+  const hierarchy = packHierarchy(bones);
+  const packet = () =>
+    packMotion({ clip, parts, ids, posed, hierarchy, used, frameMap, frameId, rest, type, scaleXZ, scaleY });
   let previous;
-  return (percent, edits, live) => {
+  const sample = (percent, edits, live) => {
     if (previous) bones.forEach((b, i) => b.quaternion.copy(previous[i]));
     action.reset().play();
     mixer.setTime((clip.duration * percent) / 100);
@@ -174,13 +179,16 @@ async function rig(source, npc, seqId) {
       duration: clip.duration,
     };
   };
+  return { sample, packet };
 }
-export async function pose(source, npc, seqId, percent, edits, live = false) {
+export async function pose(source, npc, seqId, percent, edits, live = false, timeline = false) {
   const key = (typeof npc === 'object' ? npc.models.join(',') : npc) + '/' + seqId;
   if (source.lastRig?.key !== key) source.lastRig = { key, build: rig(source, npc, seqId) };
   const current = source.lastRig;
   try {
-    return (await current.build)(percent, edits, live);
+    const built = await current.build;
+    if (timeline) return built.packet();
+    return built.sample(percent, edits, live);
   } catch (err) {
     if (current === source.lastRig) source.lastRig = null;
     throw err;
