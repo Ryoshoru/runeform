@@ -26,7 +26,7 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
     groups = byte();
   const hasTextures = extended && byte(),
     skin = byte();
-  if (weighted) byte(); // Extra weights share a block with the vertex groups.
+  const hasWeights = weighted && byte();
   const xBytes = short(),
     yBytes = short(),
     zBytes = short(),
@@ -100,6 +100,25 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
     extra.textures = [];
     if (extra.motion) {
       extra.groups = skin ? Array.from(vertexGroups.subarray(0, points)) : [];
+      if (hasWeights && extra.skeletal) {
+        let k = skin * points;
+        const weights = [];
+        for (let i = 0; i < points; i++) {
+          const n = vertexGroups[k++];
+          if (k + n * 2 > vertexGroups.length) throw error();
+          weights.push(n || -1);
+          let total = 0;
+          for (let j = 0; j < n; j++) {
+            const joint = vertexGroups[k++],
+              w = vertexGroups[k++];
+            weights.push(joint, w / 255);
+            total += w;
+          }
+          if (n && total !== 255) throw error();
+        }
+        if (k !== vertexGroups.length) throw error();
+        extra.weights = weights;
+      }
       extra.indices = [];
       extra.vertices = vertices.flat();
     }
@@ -135,12 +154,17 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
     const hsl = replacements.get(packed) ?? packed;
     if (flags[i] & 2 || (hasTextures && materials.readUInt16BE(i * 2))) {
       // Texture indices are not packed colours. Never present them as such.
-      if (extra) {
+      if (extra && !extra.motion) {
         const tex = extended ? materials.readUInt16BE(i * 2) - 1 : packed;
         const ref = extended ? (mapping[textureIndex++] ?? 0) - 1 : flags[i] >> 2;
-        const uv = projection(vertices, [a, b, c], triangles, ref, extended ? data : null);
-        if (uv)
-          extra.textures.push({ face: i, id: swaps.get(tex) ?? tex, uv, opacity: 1 - (alpha[i] ?? 0) / 255 });
+        const uv = projection(
+          vertices,
+          [a, b, c],
+          triangles,
+          ref,
+          extended ? data.subarray(0, textures) : null,
+        );
+        extra.textures.push({ face: i, id: swaps.get(tex) ?? tex, uv, opacity: 1 - (alpha[i] ?? 0) / 255 });
       }
       colors.push(0x92979c);
       fallback++;
@@ -159,7 +183,7 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
 // can be shared by arbitrarily many faces, including mirrored UVs outside 0..1.
 function projection(vertices, face, triangles, ref, types) {
   if (ref < 0) return [0, 0, 1, 0, 0, 1];
-  if (types?.[ref]) return null;
+  if (types && (ref >= types.length || types[ref])) return null;
   let offset = ref * 6;
   if (types) for (let k = 0; k < ref; k++) if (types[k]) offset -= 6;
   if (offset + 6 > triangles.length) return null;

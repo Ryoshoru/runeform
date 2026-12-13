@@ -32,7 +32,15 @@ async function verifyPose(get, label) {
 test('local app serves UI, rejects off-origin requests and unknown files', async (t) => {
   const { server, url } = await start();
   t.after(() => server.close());
-  for (const path of ['/', '/app.js', '/work.js', '/manifold.wasm', '/style.css', '/inter.woff2'])
+  for (const path of [
+    '/',
+    '/app.js',
+    '/work.js',
+    '/manifold.wasm',
+    '/style.css',
+    '/inter.woff2',
+    '/launcher.webp',
+  ])
     assert.equal((await fetch(url + path)).status, 200);
   for (const file of ['license.txt', 'notices.txt']) {
     const response = await fetch(url + '/' + file);
@@ -259,6 +267,47 @@ test(
       if (!res.ok) assert.fail(await res.text());
       return res.json();
     }
+    if (source === '2796') {
+      for (const [id, sequence, parts] of [
+        [6609, 10011, 1],
+        [7221, 10687, 4],
+      ]) {
+        const args = { id, sequence, percent: 35 };
+        const choices = await get('poses', 'npc', { id });
+        assert.ok(choices.some((p) => p.id === sequence));
+        const packet = await get('pose', 'npc', { ...args, timeline: 1 });
+        assert.equal(packet.type, 'osrs-skin');
+        const clip = motion(packet);
+        const first = clip.sample(0).parts[0].xyz.slice();
+        const live = clip.sample(35, {}, true);
+        assert.equal(live.parts.length, parts);
+        assert.ok(live.parts[0].xyz.some((x, i) => Math.abs(x - first[i]) > 1));
+        const rig = skeleton(live.controlRig);
+        assert.ok(rig.nodes.length > 40);
+        const limb =
+          id === 6609
+            ? rig.nodes.find((n) => n.label === 'Left front paw')
+            : rig.nodes.find((n) => n.movable && n.two);
+        assert.ok(limb?.movable);
+        if (id === 6609) {
+          assert.equal(limb.twin?.label, 'Right front paw');
+          // Wrong rotation order can make an intact bear explode even
+          // when every vertex is finite and live and baked frames agree.
+          const z = first.filter((_, k) => k % 3 === 2);
+          assert.ok(Math.abs(Math.min(...z)) < 1 && Math.abs(Math.max(...z) - 274) < 2);
+        }
+        rig.reach(limb, limb.pos.clone().add({ x: 8, y: 5, z: 10 }));
+        const edit = { studio: { ...rig.save(), frame: 35 } };
+        rig.load(edit.studio);
+        const baked = await get('pose', 'npc', { ...args, edit: JSON.stringify(edit) });
+        for (const [i, p] of live.parts.entries()) {
+          assert.deepEqual(new Float32Array(baked.parts[i].xyz), deform(p.xyz, p.weights, rig.index));
+        }
+        assert.ok(
+          baked.parts.some((p, i) => p.xyz.some((v, j) => Math.abs(v - live.parts[i].xyz[j]) > 0.001)),
+        );
+      }
+    }
     assert.ok((await get('search', 'npc', { q: 'King Black Dragon' })).some((n) => n.id === 239));
     for (const [kind, id] of [
       ['npc', 239],
@@ -287,7 +336,8 @@ test(
         const clip = motion(await get('pose', 'npc', { ...args, timeline: 1 }));
         const live = clip.sample(35, {}, true);
         const rig = skeleton(live.controlRig);
-        const joint = rig.nodes.find((n) => n.movable);
+        const joint = rig.nodes.find((n) => n.label === 'Left front foot');
+        assert.equal(joint?.twin?.label, 'Right front foot');
         assert.ok(joint);
         rig.reach(joint, joint.pos.clone().add({ x: 10, y: 15, z: 5 }));
         const edit = { studio: { ...rig.save(), frame: 35 } };

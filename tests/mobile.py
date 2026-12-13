@@ -35,6 +35,29 @@ def exercise(page, url):
     ready()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
+    if os.getenv("OSRS_LIVE") and find("#game button").count() == 2:
+        panel("browse")
+        original = find("#query").bounding_box()
+        for game in ["osrs", "rs3"]:
+            find(f'#game button[value="{game}"]').tap()
+            ready()
+            assert find("#query").bounding_box() == original
+            assert find("#player").is_disabled() == (game == "osrs")
+        panel("browse")
+        layout(1270, 900)
+
+        def positions():
+            find("#poseStudio").wait_for()
+            ids = ["query", "game", "paint", "view", "modelHeader", "poseChoice",
+                   "poseStudio", "presets", "formats", "export"]
+            return {key: find("#" + key).bounding_box() for key in ids}
+
+        original = positions()
+        for game in ["osrs", "rs3"]:
+            find(f'#game button[value="{game}"]').click()
+            ready()
+            assert positions() == original
+        layout(344, 818)
     panel("save")
     find('#formats button[value="stl"]').tap()
     find("#previewFile").tap()

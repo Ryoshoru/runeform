@@ -26,6 +26,26 @@ const body = {
 // These labels belong to specific cache frame maps. Other skeletons retain
 // their real joint numbers, hierarchy and bind-pose symmetry.
 const known = {
+  // OSRS Callisto and cub. Keep these out of the RS3 frame ID space.
+  'skin-osrs-2109': {
+    23: 'Head',
+    26: 'Jaw',
+    29: 'Neck',
+    39: 'Chest',
+    56: 'Hips',
+    5: 'Right front shoulder',
+    4: 'Right front elbow',
+    2: 'Right front paw',
+    36: 'Left front shoulder',
+    35: 'Left front elbow',
+    33: 'Left front paw',
+    55: 'Left hip',
+    54: 'Left hock',
+    52: 'Left hind paw',
+    50: 'Right hip',
+    49: 'Right hock',
+    47: 'Right hind paw',
+  },
   'skin-5287': {
     1: 'Hips',
     12: 'Left hip',
@@ -82,7 +102,30 @@ const dragon = {
   225: 'Tail',
   233: 'Tail tip',
 };
-function legacy(joints, map) {
+const oldDragon = {
+  12: 'Left front foot',
+  21: 'Right front foot',
+  32: 'Left hind foot',
+  43: 'Right hind foot',
+  8: 'Left front elbow',
+  17: 'Right front elbow',
+  28: 'Left hock',
+  39: 'Right hock',
+  52: 'Centre neck',
+  133: 'Right neck',
+  150: 'Left neck',
+  64: 'Centre head',
+  145: 'Right head',
+  162: 'Left head',
+  84: 'Left wing',
+  96: 'Right wing',
+  86: 'Left wing joint',
+  98: 'Right wing joint',
+  68: 'Tail',
+  82: 'Tail tip',
+};
+function legacy(joints, map, key) {
+  const labels = key === 'osrs-1080' ? oldDragon : map?.$fileid === 3618 ? dragon : null;
   const points = new Map(joints.map((j) => [j.id, j.xyz]));
   const names = map?.$fileid === 0 && map.data[22]?.type === 2 && map.data[21].data.includes(25);
   const groups = [];
@@ -103,7 +146,7 @@ function legacy(joints, map) {
       .reduce((v, k) => v.add(vec(points.get(k))), new Vector3())
       .divideScalar(pivot.length)
       .toArray();
-    const label = names ? body[id][0] : map.$fileid === 3618 ? dragon[id] : undefined;
+    const label = names ? body[id][0] : labels?.[id];
     groups.push({ id, xyz, label, members: new Set(ids), pivot });
   }
   if (!groups.length) {
@@ -168,7 +211,7 @@ export function controls(joints, map, rest, key) {
     }
     return { nodes, key, type: 'Skeletal rig', owner: Object.fromEntries(nodes.map((n) => [n.id, n.id])) };
   }
-  return { ...legacy(joints, map), key };
+  return { ...legacy(joints, map, key), key };
 }
 
 // Legacy player limbs have a hard assignment on either side of the hinge.

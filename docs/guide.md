@@ -68,7 +68,7 @@ In **Colour → Filaments → Filament tools → My filaments**, add named spool
 
 ## Workspace controls
 
-- The **RS** and **OS** buttons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
+- The **RuneScape** and **Old School** icons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
 - The gear next to Help opens **Settings**. Choose **Runeform**, **Gielinor** or **Moonstone** and adjust interface scale. These choices stay on this device.
 - Drag a dotted handle to move the paint, camera, view, comparison or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
 - **Print setup → Figure size** sets the longest side before adding a base. Click the viewport dimensions to jump to this field. The dimensions show the current result including any base.
@@ -97,11 +97,11 @@ For a locally hosted session with desktop cache access, run `npm run web` and op
 
 ## Old School RuneScape beta
 
-Choose **OS** beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
+Choose the **Old School** icon beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
 
 - Search NPCs, items and scenery by name or ID, or use **Raw IDs** for individual models. Open **Assembly** to inspect the parts of a model. Use the variant menu for alternate shapes, heads or worn items where available.
-- Use the existing colour, base and print tools, then export a 3MF, STL or GLB. **Original** and **Clean** can show sprite textures in **Full colour**. Try scenery `1276` for transparent foliage. GLB embeds the images. 3MF uses sampled face colours. Unsupported texture projections and missing sprites fall back to grey with a face count. Some objects depend on game state or use unsupported definitions and may be absent from search.
-- On supported NPC bodies, pick **Idle** or **Walk**, drag the timeline and open **Pose studio**. The rig is reconstructed from vertex groups. Some joints can only rotate. Try King Black Dragon `239`, Nex `11278` or Zulrah `2042`. Newer skeletal animations, animated transparency and scrolling materials are outside the current beta.
+- Use the existing colour, base and print tools, then export a 3MF, STL or GLB. **Original** and **Clean** can show sprite textures in **Full colour**. Try scenery `1276` for transparent foliage. GLB embeds the images. 3MF uses sampled face colours. For unsupported projections Runeform uses the average visible sprite colour. Missing sprites use grey. Both show a face count. Scrolling textures stay at their starting position in the preview and export. Some objects depend on game state or use unsupported definitions and may be absent from search.
+- On supported NPC bodies, pick **Idle** or **Walk**, drag the timeline and open **Pose studio**. Try Callisto `6609` or Scurrius `7221` for newer skeletal animations. The editor uses the cached bone hierarchy and vertex weights. On older models like King Black Dragon `239`, Nex `11278` or Zulrah `2042` it reconstructs pivots from vertex groups. Callisto and the dragon have named controls for common adjustments. Some joints can only rotate. Unusual curve encodings and animated transparency remain unsupported.
 - OSRS uses live English OpenRS2 snapshots from build 230 onward. Try snapshot **#2796** if a newer one fails. Local NXT cache access and player imports require RS3.
 
 ## Try a first print
@@ -328,7 +328,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `src/api.js` and `src/archive.js` share lookup and decoding between the desktop server and the Pages worker. `browser/cache.js` handles IndexedDB. `src/cache.js` provides disk caching and local NXT SQLite access. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
-- `src/oldschool.js` reads OSRS groups, definitions and sequences. `src/osrsMesh.js` projects UVs from cache triangles, `src/osrsTexture.js` decodes sprite maps and `src/osrsMotion.js` samples frame-based animations.
+- `src/oldschool.js` reads OSRS groups, definitions and sequences. `src/osrsMesh.js` projects UVs from cache triangles, `src/osrsTexture.js` decodes sprite maps and `src/osrsMotion.js` samples frame-based animations. `src/osrsSkeleton.js` reads skeletal curves and shares the skinning code in `src/motion.js` with RS3.
 - `src/player.js` decodes public avatar data using RSMV definitions and colour mappings from [Skillbert’s avatar implementation](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/3d/scene/avatar.ts). To test a real avatar, supply `RS3_APPEARANCE` together with `RS3_LIVE`. No personal appearance data is bundled.
 - `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
 - `src/poses.js` uses RSMV and Three.js to decode animations. `src/motion.js` samples the indexed mesh locally for playback and export. `ui/base.js` uses Manifold WebAssembly for the base union.
@@ -346,7 +346,7 @@ npm test
 Remove-Item Env:RS3_LIVE
 ```
 
-Set `OSRS_LIVE` to `2796` for the optional Old School tests. They check name search, all five parts of NPC 239 (2,639 triangles), item 4151, scenery 1276, raw model 1570, texture layers, NPC animations and edited pose coordinates.
+Set `OSRS_LIVE` to `2796` for the optional Old School tests. They check name search, all five parts of NPC 239 (2,639 triangles), item 4151, scenery 1276, raw model 1570, texture layers and saved pose coordinates for legacy and skeletal clips. The optional mobile browser check also compares control positions before and after switching games when this variable is set.
 
 Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers repeatable poses for NPCs 50 and 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
 

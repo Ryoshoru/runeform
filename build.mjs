@@ -80,7 +80,9 @@ await bundle({
   minify: pages,
   outdir,
 });
-await Promise.all(['index.html', 'style.css'].map((name) => copyFile('ui/' + name, outdir + '/' + name)));
+await Promise.all(
+  ['index.html', 'style.css', 'launcher.webp'].map((name) => copyFile('ui/' + name, outdir + '/' + name)),
+);
 await copyFile(
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   outdir + '/inter.woff2',
@@ -97,6 +99,7 @@ const notices = [
     'Original Runeform code: ' + license + '. See license.txt. No warranty.',
     'Source and build instructions: ' + source + (/^[a-f0-9]{40}$/.test(revision) ? '/tree/' + revision : ''),
     'Game assets and third-party software retain their own terms.',
+    'RuneScape and Old School game icons from the Jagex Launcher © Jagex Ltd.',
   ].join('\n'),
 ];
 for (const name of [...packages].sort()) {
@@ -225,6 +228,7 @@ if (pages) {
     'index.html',
     'style.css',
     'inter.woff2',
+    'launcher.webp',
     'notices.txt',
     'license.txt',
     'manifold.wasm',

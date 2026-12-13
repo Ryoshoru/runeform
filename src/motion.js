@@ -1,3 +1,4 @@
+import { prepareSkeleton } from './osrsSkeleton.js';
 import { oldSchoolMotion } from './osrsMotion.js';
 import { AnimationClip, AnimationMixer, Bone, LoopOnce, Matrix4, Object3D } from 'three';
 import { editRig } from './joints.js';
@@ -95,9 +96,8 @@ export function packMotion({
 
 // The decoder and print worker are never in the pointer-move path. Animate
 // the indexed vertices once per frame, then gather corners into reused buffers.
-export function motion(packet) {
-  if (packet.type === 'oldschool') return oldSchoolMotion(packet);
-  const { nodes, boneNodes, inverse, meshes, scaleXZ, scaleY, rest, frameMap, type, frameId } = packet;
+function prepareClip(packet) {
+  const { nodes, boneNodes, inverse } = packet;
   const root = new Object3D(),
     objects = [];
   for (const info of nodes) {
@@ -110,15 +110,26 @@ export function motion(packet) {
     objects.push(b);
   }
   const bones = boneNodes.map((i) => objects[i]),
-    inv = inverse.map((m) => new Matrix4().fromArray(m)),
-    matrices = bones.map(() => new Matrix4());
+    inv = inverse.map((m) => new Matrix4().fromArray(m));
   const clip = AnimationClip.parse(packet.clip),
     mixer = new AnimationMixer(root);
+  const { duration } = clip;
   if (!Number.isFinite(clip.duration) || clip.duration <= 0)
     throw Error('The animation has no playable duration.');
   const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
   action.clampWhenFinished = true;
-  const used = new Set(packet.used);
+  function seek(percent) {
+    action.reset().play();
+    mixer.setTime((duration * percent) / 100);
+  }
+  return { ...packet, root, bones, inv, seek, duration, used: new Set(packet.used) };
+}
+
+export function motion(packet) {
+  if (packet.type === 'oldschool') return oldSchoolMotion(packet);
+  const { root, bones, inv, meshes, scaleXZ, scaleY, rest, frameMap, type, frameId, seek, duration, used } =
+    packet.type === 'osrs-skin' ? prepareSkeleton(packet) : prepareClip(packet);
+  const matrices = bones.map(() => new Matrix4());
   const buffers = meshes.map(({ id, xyz, weights, indices }) => {
     const starts = new Uint32Array(xyz.length / 3);
     for (let i = 0, k = 0; i < starts.length; i++) {
@@ -140,8 +151,7 @@ export function motion(packet) {
   function sample(percent, edits = {}, live = false, includeJoints = false) {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw Error('Invalid pose position.');
     if (previous) bones.forEach((b, i) => b.quaternion.copy(previous[i]));
-    action.reset().play();
-    mixer.setTime((clip.duration * percent) / 100);
+    seek(percent);
     const manual = edits?.rotations || edits?.goal;
     previous = manual ? bones.map((b) => b.quaternion.clone()) : null;
     const joints =
@@ -215,7 +225,7 @@ export function motion(packet) {
         ...(live ? { weights: links } : {}),
       };
     });
-    return { parts, controlRig: rig, rig: type, joints, duration: clip.duration };
+    return { parts, controlRig: rig, rig: type, joints, duration };
   }
-  return { duration: clip.duration, sample };
+  return { duration, sample };
 }

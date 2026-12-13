@@ -2,7 +2,9 @@ import { Reader, NPC, Item, Obj, Animation } from '@abextm/cache2';
 import { unpackBufferArchive } from 'alt1cache/src/cache/index';
 import { texturePart, textureSprite, spriteMap } from './osrsTexture.js';
 import { osrsMesh } from './osrsMesh.js';
-import { readBase, readFrame, oldSchoolMotion } from './osrsMotion.js';
+import { motion } from './motion.js';
+import { readSkeleton } from './osrsSkeleton.js';
+import { readBase, readFrame } from './osrsMotion.js';
 
 const definitions = { npc: NPC, item: Item, loc: Obj, sequence: Animation };
 export const oldPicks = {
@@ -10,6 +12,8 @@ export const oldPicks = {
     [239, 'King Black Dragon'],
     [2042, 'Zulrah'],
     [11278, 'Nex'],
+    [6609, 'Callisto'],
+    [7221, 'Scurrius'],
     [0, 'Tool Leprechaun'],
   ],
   item: [
@@ -49,7 +53,7 @@ function index(data, major) {
   if (flags & 4) r.array(length * 8);
   for (const entry of entries) entry.version = r.i32();
   // Definitions, frames and textures are multi-file groups.
-  if ([0, 2, 9].includes(major)) {
+  if ([0, 2, 9, 22].includes(major)) {
     for (const entry of entries) entry.count = size();
     for (const entry of entries) {
       if (entry.count > data.length / 2) throw Error('Invalid Old School file count.');
@@ -129,7 +133,11 @@ export class OldSchool {
       const record = (await this.files(9, 0)).get(id);
       if (!record) throw Error('No texture definition.');
       const sprite = textureSprite(record);
-      return spriteMap(await this.source.getFile(8, sprite), sprite);
+      const map = spriteMap(await this.source.getFile(8, sprite), sprite);
+      // Both record layouts end with scroll direction and speed. Keep
+      // the same phase in the preview, printable colours and GLB.
+      map.scrolling = !!(record.at(-2) && record.at(-1));
+      return map;
     });
   }
   definition(kind, id, files, version) {
@@ -176,7 +184,8 @@ export class OldSchool {
       if (!files.has(sequence) || choices.some((p) => p.id === sequence)) continue;
       try {
         const anim = this.definition('sequence', sequence, files, version);
-        if (anim.frameIDs?.length && anim.animMayaID == null) choices.push({ id: sequence, label });
+        if (anim.animMayaID != null ? anim.animMayaID >= 0 : anim.frameIDs?.length)
+          choices.push({ id: sequence, label });
       } catch {
         /* Skip newer animation encodings while keeping other choices. */
       }
@@ -189,30 +198,50 @@ export class OldSchool {
     const version = await this.version();
     const d = this.definition('npc', id, await this.configs('npc'), version);
     const anim = this.definition('sequence', sequence, await this.configs('sequence'), version);
-    const files = await Promise.all(
-      anim.frameIDs.map(async ([group, file]) => (await this.files(0, group)).get(file)),
-    );
-    const base = files[0].readUInt16BE();
-    const ops = readBase(await this.source.getFile(1, base));
-    const frames = files.map((bytes) => readFrame(bytes, base, ops));
+    const skeletal = anim.animMayaID != null;
     const meshes = await Promise.all(
       d.models.map(async (model) => {
-        const extra = { motion: true };
+        const extra = { motion: true, skeletal };
         osrsMesh(await this.source.getFile(7, model), model, {}, undefined, extra);
-        return { id: model, vertices: extra.vertices, indices: extra.indices, labels: extra.groups };
+        const { vertices, indices, weights, groups } = extra;
+        if (!skeletal) return { id: model, vertices, indices, labels: groups };
+        if (!weights) throw Error('Missing OSRS skeletal weights.');
+        for (let i = 0; i < vertices.length; i += 3) {
+          const z = vertices[i + 1];
+          vertices[i + 1] = vertices[i + 2];
+          vertices[i + 2] = -z;
+        }
+        return { id: model, xyz: vertices, indices, weights };
       }),
     );
-    const packet = {
-      type: 'oldschool',
-      base,
-      ops,
-      frames,
-      meshes,
-      ticks: anim.frameLengths.map((t) => Math.max(1, t)),
-      scale: [d.widthScale / 128, d.heightScale / 128],
-    };
+    const scale = [d.widthScale / 128, d.heightScale / 128];
+    let packet;
+    if (skeletal) {
+      const key = anim.animMayaID;
+      const clip = (await this.files(22, key >>> 16)).get(key & 65535);
+      if (!clip) throw Error('No OSRS skeletal clip.');
+      const base = clip.readUInt16BE(1);
+      const skeleton = readSkeleton(await this.source.getFile(1, base), clip, anim);
+      packet = { type: 'osrs-skin', base, skeleton, meshes, scale };
+    } else {
+      const files = await Promise.all(
+        anim.frameIDs.map(async ([group, file]) => (await this.files(0, group)).get(file)),
+      );
+      const base = files[0].readUInt16BE();
+      const ops = readBase(await this.source.getFile(1, base));
+      const frames = files.map((bytes) => readFrame(bytes, base, ops));
+      packet = {
+        type: 'oldschool',
+        base,
+        ops,
+        frames,
+        meshes,
+        ticks: anim.frameLengths.map((t) => Math.max(1, t)),
+        scale,
+      };
+    }
     if (timeline) return packet;
-    const result = oldSchoolMotion(packet).sample(percent, edit, live, true);
+    const result = motion(packet).sample(percent, edit, live, true);
     for (const part of result.parts) part.xyz = Array.from(part.xyz);
     return result;
   }

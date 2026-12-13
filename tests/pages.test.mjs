@@ -10,6 +10,7 @@ test('Pages output is restricted to public files and works under a repository pa
     'icon-512.png',
     'index.html',
     'inter.woff2',
+    'launcher.webp',
     'license.txt',
     'manifest.webmanifest',
     'manifold.wasm',
@@ -28,6 +29,7 @@ test('Pages output is restricted to public files and works under a repository pa
     assert.ok(target.href.startsWith(base.href) && names.includes(target.href.slice(base.href.length)), link);
   }
   assert.ok(css.includes('./inter.woff2'));
+  assert.ok(css.includes('./launcher.webp'));
   assert.ok(app.includes('./cache.js') && app.includes('./work.js'));
   assert.ok(!app.includes('/api/'));
   assert.ok(geometry.includes('manifold.wasm'));
@@ -50,6 +52,7 @@ test('both builds include GPLv3 and the licences of bundled dependencies', async
     }
   }
   const sw = await readFile('site/offline.js', 'utf8');
+  assert.ok(sw.includes('launcher.webp'));
   assert.ok(sw.includes('license.txt') && sw.includes('notices.txt'));
 });
 

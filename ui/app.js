@@ -386,7 +386,8 @@ function fileHint() {
       : format === 'stl' && mode !== 'mono'
         ? 'STL drops colour.'
         : '';
-  show('fileHint', format.toUpperCase() + ' · ' + detail + (note ? ' · ' + note : ''));
+  $('fileHint').replaceChildren(detail);
+  if (note) $('fileHint').append(el('br'), note);
   $('previewFile').hidden =
     planIndex != null || !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures));
 }
@@ -395,22 +396,20 @@ function applyColors(reference) {
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
   const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
   const display = painted && sourceFaces ? Uint32Array.from(sourceFaces, (i) => painted[i]) : painted;
-  const eligible =
-    (preset === 'raw' || preset === 'clean') &&
-    mode === 'full' &&
-    parts.some((p) => p.visible && p.override == null && p.layers?.length);
-  $('textureControls').hidden = !eligible;
+  const showMaps = (preset === 'raw' || preset === 'clean') && mode === 'full';
+  const eligible = showMaps && parts.some((p) => p.visible && p.override == null && p.layers?.length);
+  $('textureControls').hidden = !showMaps;
+  $('textureControls').classList.toggle('unavailable', !eligible);
   const painting = !$('paintTools').hidden;
-  $('textures').disabled = painting || !!brush.painted;
+  $('textures').disabled = !eligible || painting || !!brush.painted;
+  $('textures').indeterminate = !eligible;
   usingTextures = eligible && $('textures').checked && !brush.painted && !painting;
-  $('textureNote').hidden = !$('textures').checked && !brush.painted;
+  $('textureNote').hidden = !brush.painted && !painting;
   show(
     'textureNote',
-    painting && !brush.painted
-      ? 'Painting uses face colours. Finish painting to return to textures.'
-      : brush.painted
-        ? 'Custom paint uses face colours. Clear it to restore textures.'
-        : 'GLB keeps texture cutouts. Turn textures off to see the printable surface.',
+    brush.painted
+      ? 'Custom paint uses face colours. Clear it to restore textures.'
+      : 'Painting uses face colours. Finish painting to return to textures.',
   );
   view.color(display);
   view.textures(
@@ -418,7 +417,21 @@ function applyColors(reference) {
     $('hideMarkers').checked,
     $('smoothMethod').value === 'taubin' ? 0 : Number($('levels').value),
   );
-  if (eligible) show('paintHint', usingTextures ? 'Original diffuse maps' : 'Sampled face colours');
+  if (showMaps) {
+    const scrolling =
+      usingTextures &&
+      parts.some((p) => p.visible && p.override == null && p.layers?.some((l) => l.scrolling));
+    show(
+      'paintHint',
+      !eligible
+        ? 'This model uses face colours.'
+        : scrolling
+          ? 'Scrolling textures use the first frame.'
+          : usingTextures
+            ? 'GLB keeps textures. 3MF uses face colours.'
+            : 'Showing printable face colours.',
+    );
+  }
 
   $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
   const count = display ? new Set(display).size : 0;
@@ -470,11 +483,17 @@ function drawPaint(reference) {
     }[mode],
   );
   const missing = parts.reduce((n, p) => n + (p.visible && p.override == null ? p.fallback : 0), 0);
+  const averaged = parts.reduce((n, p) => n + (p.visible && p.override == null ? p.averaged : 0), 0);
   $('missing').hidden = !missing || mode === 'mono';
   show(
     'missing',
     model?.oldschool
-      ? fmt(missing) + ' faces use grey because their OSRS textures are unavailable.'
+      ? [
+          averaged ? fmt(averaged) + ' faces use average texture colours.' : '',
+          missing > averaged ? fmt(missing - averaged) + ' faces use grey for missing textures.' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
       : 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.',
   );
   applyColors(reference);
@@ -549,6 +568,18 @@ function block(text, interruptible = false) {
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
     field.disabled = busy && !(frameBuild && (field.id === 'playPose' || field.id === 'percent'));
   if (!busy) {
+    if (document.body.classList.contains('switchingSource')) {
+      document.body.classList.remove('switchingSource');
+      if (!model) {
+        $('view').hidden = true;
+        drawParts();
+        $('variant').hidden = $('equipment').hidden = $('posing').hidden = true;
+        $('check').hidden = $('outputSummary').hidden = $('paint').hidden = true;
+        show('name', 'Select a model');
+        show('mobileName', 'Runeform');
+        show('identity', 'Selection');
+      }
+    }
     pieces.highlight();
     checkpoint();
     if ($('overlay').value === 'original') $('export').querySelector('span').textContent = 'Viewing original';
@@ -664,6 +695,7 @@ $('gallery').onclick = () => {
   });
 };
 async function search() {
+  $('query').placeholder = kind === 'model' ? 'Model ID' : 'Name or ID';
   const seq = ++searchIndex,
     q = $('query').value.trim();
   show('resultsLabel', q ? 'Search results' : 'Quick picks');
@@ -803,6 +835,7 @@ function modelParts(data, group) {
     xyz: new Float32Array(p.xyz),
     colors: new Uint32Array(p.colors),
     fallback: p.fallback,
+    averaged: p.averaged ?? 0,
     markers: p.markers,
     maps: p.maps,
     layers: p.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
@@ -1070,7 +1103,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     parts.push(...modelParts(data, sources.length));
     sources.push({ kind: data.kind, id: data.id, variant: data.variant, ...profile(data) });
     showAssembly();
-    if (!append) mobile.closeBrowser();
+    if (!append && !document.body.classList.contains('switchingSource')) mobile.closeBrowser();
     processMesh(true);
   } catch (e) {
     if (seq === modelIndex) {
@@ -1195,6 +1228,7 @@ async function readPoses(options) {
   const body = model;
   $('findPoses').hidden = true;
   $('poseLoading').hidden = false;
+  $('posing').classList.add('loading');
   show('poseLoading', 'Loading poses…');
   try {
     const list = options ?? (await api('poses', { kind: body.kind, id: body.id }));
@@ -1211,6 +1245,8 @@ async function readPoses(options) {
     if (model !== body) return;
     $('poseLoading').hidden = true;
     $('findPoses').hidden = false;
+  } finally {
+    if (model === body) $('posing').classList.remove('loading');
   }
 }
 $('findPoses').onclick = () => readPoses();
@@ -2036,10 +2072,10 @@ function syncGame() {
   $('activeGame').title = choice.title;
   $('activeGame').setAttribute('aria-label', choice.title);
   for (const opt of source.options) opt.disabled = opt.hidden = gameFor(opt) !== game;
-  $('player').hidden = game === 'osrs';
-  $('osrsNote').hidden = game !== 'osrs';
+  $('player').disabled = game === 'osrs';
+  $('player').title = game === 'osrs' ? 'Player import is available in RS3 only' : 'Import a player';
+  $('player').setAttribute('aria-label', $('player').title);
   document.body.classList.toggle('oldschool', game === 'osrs');
-  $('query').placeholder = game === 'osrs' && kind === 'model' ? 'Enter model ID' : 'Search name or ID';
   return game === 'osrs';
 }
 function switchSource(recent) {
@@ -2055,23 +2091,17 @@ function switchSource(recent) {
   ready = false;
   worker?.terminate();
   parts = [];
-  drawParts();
-  $('variant').hidden = $('equipment').hidden = $('posing').hidden = true;
-  $('check').hidden = true;
-  $('outputSummary').hidden = true;
+  // Keep the sidebars in place while the new cache resolves. The old
+  // controls are inert until the replacement model has been prepared.
+  document.body.classList.toggle('switchingSource', !!model);
   planIndex = currentMesh = null;
   pieces.reset();
   closeCompare();
-  $('view').hidden = true;
   $('legend').hidden = true;
   show('bounds', '—');
   show('triangles', '—');
-  $('paint').hidden = true;
   const previous = model;
   model = null;
-  show('name', 'Select a model');
-  show('mobileName', 'Runeform');
-  show('identity', 'Selection');
   search();
   if (recent?.kind) return load(recent.id, false, recent.variant, recent.kind);
   if (switchingGames || !previous) return load(osrs ? 239 : 50, false, 0, 'npc');

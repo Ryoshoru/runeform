@@ -994,6 +994,7 @@ input[type='color']::-moz-color-swatch {
 }
 #presets button {
   padding-inline: 3px;
+  flex: 1 1 auto;
 }
 
 #profilePanel {
@@ -2204,6 +2205,10 @@ body.poseEditing #right {
   gap: 10px;
   grid-template-columns: minmax(0, 1fr);
 }
+#posing.loading {
+  min-height: 81px;
+  align-content: center;
+}
 #posing .tool {
   margin: 0;
 }
@@ -3076,7 +3081,7 @@ body.compact dialog {
 
 /* Keep identity separate from scrollable setup and the fixed export action. */
 #modelHeader {
-  padding: 16px 18px 12px;
+  padding: 9px 18px 12px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -3087,8 +3092,50 @@ body.compact dialog {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#modelHeader select {
-  margin-top: 10px;
+.modelMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+}
+.modelMeta #variant {
+  width: auto;
+  max-width: 58%;
+  padding: 4px 6px;
+  height: 30px;
+}
+#player:disabled,
+#textureControls.unavailable .toggle {
+  opacity: 0.58;
+  cursor: default;
+}
+body.switchingSource :is(#view, #paint, #assembly, #modelHeader, #outputSummary) {
+  pointer-events: none;
+  opacity: 0.52;
+}
+body:not(.compact) #paint:has(#textureControls:not([hidden])) #paintHint {
+  line-height: 1.5;
+  min-height: 3em;
+}
+.exportInfo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: space-between;
+  min-height: 38px;
+}
+.exportInfo #fileHint {
+  margin: 0;
+}
+#save .exportInfo #previewFile {
+  flex: none;
+  margin: 0;
+}
+body:not(.compact) #save #meshAlert {
+  min-height: 47px;
+}
+body.compact.largeUI .exportInfo {
+  flex-wrap: wrap;
 }
 body:not(.compact) #modelHeader {
   position: sticky;
@@ -3269,22 +3316,11 @@ body.compact #save #meshAlert {
 #cacheSource #source {
   max-width: 100%;
 }
-#osrsNote {
-  font-size: 11px;
-  margin: 0 0 10px;
-  color: var(--muted);
-}
 body.compact #cacheSource {
   width: 100%;
   gap: 5px;
 }
 
-body.compact.oldschool #browserTools .search {
-  margin-right: 0;
-}
-body.compact #osrsNote {
-  display: none;
-}
 body.largeUI .subtitle {
   display: none;
 }
@@ -3303,8 +3339,8 @@ body.largeUI .subtitle {
   position: relative;
   display: grid;
   place-items: center;
-  min-width: 45px;
-  height: 36px;
+  min-width: 48px;
+  height: 38px;
   padding: 0;
 }
 #game button[aria-pressed='true'] {
@@ -3312,56 +3348,45 @@ body.largeUI .subtitle {
   box-shadow: inset 0 -2px var(--accent);
 }
 #game button[aria-pressed='false']:not(:hover) {
-  opacity: 0.7;
+  opacity: 0.92;
 }
+/* The supplied Launcher strip is a single local sprite. Clip out the
+   tab chrome and keep both marks in the same square at every UI scale. */
 .gameMark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding-right: 0.12em;
-  font:
-    bold 24px/1 Georgia,
-    serif;
-  color: #f0dfab;
-  letter-spacing: -0.13em;
-  filter: drop-shadow(0 1px 1px #000b);
+  display: block;
+  width: 34px;
+  height: 34px;
+  background: url('./launcher.webp') no-repeat;
+  background-size: 4.06em 1.6em;
+  font-size: 34px;
+  background-position: -0.58em -0.24em;
   user-select: none;
-}
-.gameMark.rs {
-  background: linear-gradient(#fffde7, #eee0ad 42%, #c0975a 65%, #ffe4a0);
-  background-clip: text;
-  color: transparent;
-  transform: skew(-6deg);
+  border-radius: 6px;
+  clip-path: polygon(3% 15%, 50% 15%, 95% 11%, 96% 79%, 65% 90%, 43% 79%, 8% 79%);
 }
 .gameMark.os {
-  border-radius: 8px 7px 5px 5px;
-  color: #221f21;
-  background: linear-gradient(
-    100deg,
-    #a5a099,
-    #f0ede6 24%,
-    #948e84 48%,
-    #534d47 49%,
-    #aaa69e 51%,
-    #e0d9ce 72%,
-    #958d81
+  background-position: -2.5em -0.24em;
+  clip-path: polygon(
+    4% 91%,
+    12% 60%,
+    7% 29%,
+    14% 12%,
+    32% 5%,
+    53% 11%,
+    73% 4%,
+    86% 9%,
+    91% 25%,
+    86% 56%,
+    97% 90%,
+    57% 87%
   );
-  font-size: 16px;
-  text-shadow: 0 1px #fff7;
-  letter-spacing: 0.14em;
-  padding: 3px 1px 1px 3px;
-  border-bottom: 4px solid #984733;
-  transform: rotate(-4deg);
 }
 #activeGame {
-  padding: 0 5px;
-  border: 0;
+  padding: 0;
+  border: none;
   background: none;
   pointer-events: none;
-  opacity: 0.85;
-}
-#activeGame .gameMark.rs {
-  font-size: 30px;
+  filter: drop-shadow(0 1px 2px #000b);
 }
 body.compact #mobileTitle {
   display: flex;
@@ -3373,10 +3398,9 @@ body.compact #mobileTitle #activeGame {
   flex: none;
 }
 body.compact #mobileTitle .gameMark {
-  font-size: 20px;
-}
-body.compact #mobileTitle .gameMark.os {
-  font-size: 12px;
+  width: 28px;
+  height: 28px;
+  font-size: 28px;
 }
 body.compact #game button {
   min-width: 41px;
@@ -3562,16 +3586,16 @@ body.compact #editSize {
 :root[data-theme='gielinor'],
 [value='gielinor'] + .sample {
   --key: #efca80;
-  --pane: #27231f;
-  --scene: #655848;
+  --pane: #242323;
+  --scene: #515354;
   --bg: var(--pane);
-  --well: #171512;
+  --well: #151617;
   --fg: #f4ead6;
-  --border: #504538;
+  --border: #48443f;
   --accent: var(--key);
   --active: #483924;
   --muted: #c0ae98;
-  --raised: #342f29;
+  --raised: #302f2e;
 }
 :root[data-theme='moonstone'],
 [value='moonstone'] + .sample {
@@ -3704,33 +3728,32 @@ body.compact #editSize {
   }
 }
 :root[data-theme='gielinor'] {
-  --stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.22' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23fff' opacity='.11' filter='url(%23grain)' d='M0 0h164v164H0z'/%3E%3C/svg%3E");
-  & :is(header, #left, #right, #save, #paint, #modelHeader, dialog, .ikPanel) {
-    background-image: var(--stone), linear-gradient(130deg, #ffffff04, #0001);
+  /* Broad mineral shading on the frame. Keep working surfaces quiet. */
+  --slate:
+    radial-gradient(ellipse at 9% 0%, #a4947721, transparent 53%),
+    radial-gradient(ellipse at 95% 100%, #100e0b66, transparent 72%),
+    linear-gradient(117deg, #292827, #222223 52%, #2a2826);
+  & :is(header, #left, #right, dialog, .ikPanel) {
+    background-image: var(--slate);
+  }
+  & :is(#scroll, #paint) {
+    background: transparent;
+  }
+  & :is(#modelHeader, #save) {
+    background: linear-gradient(105deg, #302d29, #262526);
+    box-shadow: inset 0 1px #fff1;
   }
   & header {
-    position: relative;
-    border-bottom: 1px solid #b89860;
+    border-bottom: 1px solid #a48a56;
     box-shadow:
-      0 2px #150f09,
-      0 3px #716044;
-    z-index: 4;
+      inset 0 -3px #151310,
+      inset 0 -4px #78603d;
   }
-  & header:after {
-    content: '';
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    width: 10px;
-    height: 10px;
-    background: #302820;
-    border: solid #d2b178;
-    border-width: 0 2px 2px 0;
-    transform: translate(-50%, -6px) rotate(45deg);
-    pointer-events: none;
+  & #stage {
+    background: radial-gradient(ellipse at 50% 40%, var(--scene), #303131 65%, #1b1b1c);
   }
-  & body.compact header:after {
-    display: none;
+  & :is(.tool, .segment, select, .search, .toolbar) {
+    box-shadow: inset 0 1px 2px #0003;
   }
   & :is(.brand, h1, h2, dialog legend) {
     font-family: Georgia, serif;

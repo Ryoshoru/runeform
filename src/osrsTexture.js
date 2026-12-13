@@ -47,24 +47,32 @@ export function spriteMap(bytes, id) {
   };
 }
 
+function averageColour(image) {
+  return image.average.reduce((c, n) => 256 * c + Math.round(n), 0);
+}
+
+// A regular grid of four samples can land on the same texel four times
+// across repeated UVs. Stratify over the triangle with an irrational stride.
+const samples = Array.from({ length: 24 }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / 24),
+    t = (0.5 + i * 0.6180339887498949) % 1;
+  return [1 - r, r * (1 - t), r * t];
+});
+const texel = (n, w) => Math.floor((n - Math.floor(n)) * w);
 function sampled(image, uv) {
-  // Sample four subtriangles. Transparent texels should not darken a
-  // printed leaf to black when the export uses flat triangle colours.
   const { width, height, data } = image;
-  const sum = [0, 0, 0],
-    u = (uv[0] + uv[2] + uv[4]) / 3,
-    v = (uv[1] + uv[3] + uv[5]) / 3;
-  const texel = (n, w) => Math.floor((n - Math.floor(n)) * w);
+  const sum = [0, 0, 0];
   let count = 0;
-  for (let i = 0; i <= 6; i += 2) {
-    const x = texel(i === 6 ? u : (u + uv[i]) / 2, width),
-      y = texel(i === 6 ? v : (v + uv[i + 1]) / 2, height);
+  for (const [a, b, c] of samples) {
+    const x = texel(a * uv[0] + b * uv[2] + c * uv[4], width);
+    const y = texel(a * uv[1] + b * uv[3] + c * uv[5], height);
     const at = 4 * (y * width + x);
+    // Ignore transparent texels when choosing printable face colours.
     if (!data[at + 3]) continue;
     count++;
     for (let k = 0; k < 3; k++) sum[k] += data[at + k];
   }
-  return sum.reduce((c, n, i) => 256 * c + Math.round(count ? n / count : image.average[i]), 0);
+  return count ? sum.reduce((c, n) => 256 * c + Math.round(n / count), 0) : averageColour(image);
 }
 export async function texturePart(part, faces, load) {
   const images = new Map();
@@ -81,9 +89,16 @@ export async function texturePart(part, faces, load) {
   for (const { face, id, uv, opacity } of faces) {
     const image = images.get(id);
     if (!image) continue;
+    if (!uv) {
+      // Preserve the material's colour without inventing UVs or holes.
+      part.colors[face] = averageColour(image);
+      part.averaged = (part.averaged ?? 0) + 1;
+      continue;
+    }
     part.maps[id] = image.packed;
     if (!layer || layer.id !== id || layer.first + layer.corners.length / 18 !== face) {
       layer = { first: face, id, wrap: ['repeat', 'repeat'], alpha: image.alpha, cutoff: 0.5, corners: [] };
+      if (image.scrolling) layer.scrolling = true;
       part.layers.push(layer);
     }
     for (let i = 0; i < 6; i += 2) layer.corners.push(1, 1, 1, opacity, uv[i], uv[i + 1]);

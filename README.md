@@ -2,7 +2,7 @@
 
 Turn your RS3 character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
 
-**Old School RuneScape beta** · Choose **OS** to pose supported NPCs and export textured models, items and scenery. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
+**Old School RuneScape beta** · Choose the **Old School** icon to pose NPCs like Callisto and Scurrius and export textured models, items and scenery. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
 
 **[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 

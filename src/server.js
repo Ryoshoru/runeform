@@ -12,6 +12,7 @@ const files = {
   '/': 'index.html',
   '/app.js': 'app.js',
   '/work.js': 'work.js',
+  '/launcher.webp': 'launcher.webp',
   '/style.css': 'style.css',
 };
 const mime = {
@@ -21,6 +22,7 @@ const mime = {
   html: 'text/html',
   js: 'application/javascript',
   css: 'text/css',
+  webp: 'image/webp',
 };
 const local =
   process.env.RS3_CACHE || join(process.env.ProgramData || 'C:/ProgramData', 'Jagex', 'RuneScape');
