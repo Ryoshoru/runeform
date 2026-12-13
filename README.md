@@ -2,15 +2,15 @@
 
 Turn your RS3 character or a favourite NPC into a 3D-printable miniature. No installation or game login required.
 
-**Old School RuneScape beta** · Switch games to browse static NPCs, items, scenery and raw models. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
+**Old School RuneScape beta** · Choose **OS** to pose supported NPCs and export textured models, items and scenery. [What works in OSRS](docs/guide.md#old-school-runescape-beta)
 
 **[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import your player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
 
 [![Amaskitty on a cobblestone base with a raised nameplate, nine filament colours and 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 
-## Pose your RS3 character
+## Pose your model
 
-Pause an in-game animation on the frame you like. In **Pose studio**, drag a hand, pin the feet or rotate a joint in 3D. Try **Mirror** on Amaskitty (NPC `32217`) to pose both arms together.
+Pause an in-game animation on the frame you like. In **Pose studio**, drag a hand, pin the feet or rotate a joint in 3D. Try **Mirror** on RS3 Amaskitty (NPC `32217`) or capture the OSRS King Black Dragon (NPC `239`) mid-stride.
 
 ![Pose studio with Amascut’s right knee selected, rotation rings and an animation timeline](docs/pose-studio.png)
 

@@ -44,8 +44,8 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       active = open(snapshot);
     }
     const source = active;
-    if (snapshot.oldschool && (kind === 'player' || endpoint === 'poses' || endpoint === 'pose'))
-      throw Error('Player imports and posing are currently available in RS3 only.');
+    if (snapshot.oldschool && kind === 'player')
+      throw Error('Player imports are currently available in RS3 only.');
     if (kind === 'player' && endpoint === 'model') {
       const name = (p.get('name') || '').trim();
       const v = p.get('variant') || '0';
@@ -81,12 +81,22 @@ export function createApi(open, snapshots, local = null, lookup = null) {
     if ((!avatar && !/^\d{1,7}$/.test(id)) || !/^\d{1,3}$/.test(v)) throw Error('Invalid ID or variant.');
     if (endpoint === 'poses' || endpoint === 'pose') {
       if (kind !== 'npc' && !avatar) throw Error('Pose selection is available for NPC bodies.');
-      if (endpoint === 'poses') return await listPoses(source, avatar || +id);
+      if (endpoint === 'poses')
+        return source.oldschool ? source.oldschool.poses(+id) : listPoses(source, avatar || +id);
       const seq = p.get('sequence'),
         percent = p.get('percent');
       if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}(?:\.\d)?$/.test(percent) || Number(percent) > 100)
         throw Error('Invalid pose selection.');
       try {
+        if (source.oldschool)
+          return await source.oldschool.pose(
+            +id,
+            +seq,
+            +percent,
+            JSON.parse(p.get('edit') || '{}'),
+            p.get('live') === '1',
+            p.get('timeline') === '1',
+          );
         return await pose(
           source,
           avatar || +id,

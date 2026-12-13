@@ -47,8 +47,20 @@ def exercise(page, url):
     find(".wipeLine").wait_for()
     find(".wipeHandle").press("ArrowRight")
     assert find(".wipeHandle").input_value() == "51"
-    find(".wipeControls button:last-child").tap()
+    panel("print")
+    find('#presets button[value="clean"]').tap()
+    ready()
+    assert find(".wipeHandle").input_value() == "51"
+    find('#presets button[value="raw"]').tap()
+    ready()
+    panel("print")
+    find(".wipeControls > button:last-child").tap()
     assert not find(".wipeLine").count()
+    find("#settingsButton").tap()
+    find('#themeOptions [value="gielinor"]').check(force=True)
+    assert find("html").get_attribute("data-theme") == "gielinor"
+    find('#themeOptions [value="runeform"]').check(force=True)
+    find("#settingsDialog form button").tap()
     find("#focusView").tap()
     assert not find("#dock").is_visible()
     layout(818, 344)

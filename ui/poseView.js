@@ -1,3 +1,4 @@
+import { movable } from './movable.js';
 import { measure, fitDistance } from './framing.js';
 import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
@@ -130,6 +131,8 @@ export function poseView(host, panel, box, create, action, changed) {
   modes.setAttribute('aria-label', 'Pose tools');
   modes.append(move, axes, rotate);
   host.append(modes);
+  const releaseModes = movable(modes, host, 'Pose');
+  const releaseHistory = movable(top, host, 'History');
   tools.append(pin, feet, plant);
   history.append(undo, redo, reset);
   top.append(history);
@@ -679,6 +682,8 @@ export function poseView(host, panel, box, create, action, changed) {
     },
     dispose() {
       disposed = true;
+      releaseModes();
+      releaseHistory();
       clearTimeout(timer);
       checking?.terminate();
       observer.disconnect();

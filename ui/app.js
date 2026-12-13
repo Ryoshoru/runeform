@@ -1,3 +1,4 @@
+import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
@@ -13,6 +14,8 @@ import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
   Columns2,
+  Settings,
+  Pencil,
   FolderOpen,
   Maximize2,
   Minimize2,
@@ -75,6 +78,8 @@ createIcons({
     User,
     Boxes,
     Columns2,
+    Settings,
+    Pencil,
     FolderOpen,
     Maximize2,
     Minimize2,
@@ -167,6 +172,20 @@ $('meshAlert').onclick = () => {
   if (expanded) $('check').scrollIntoView({ block: 'nearest' });
 };
 
+function comparisonState(original) {
+  const paint =
+    brush.painted ??
+    (mode === 'mono' ? undefined : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
+  const colors = paint && sourceFaces ? Uint32Array.from(sourceFaces, (i) => paint[i]) : paint;
+  return {
+    original,
+    parts,
+    current: { ...currentMesh, colors },
+    length: reading('length'),
+    hide: $('hideMarkers').checked,
+    textures: $('textures').checked,
+  };
+}
 function closeCompare() {
   stopCompare?.();
   stopCompare = null;
@@ -229,6 +248,7 @@ const pieces = pieceControls($, {
   mobile,
   view: () => view,
   clearInspection() {
+    closeCompare();
     closePlan();
     brush.stop();
     $('analysis').open = false;
@@ -288,6 +308,7 @@ function requestPlan(plan) {
   worker.postMessage({ plan });
 }
 function showPlan(r) {
+  closeCompare();
   planIndex = r.plan;
   $('plane').replaceChildren(
     ...r.options.map(
@@ -308,7 +329,6 @@ function showPlan(r) {
   show('pinInfo', diameter + ' mm pin · ' + clearance + ' mm radial clearance. Gap shown for preview only.');
   sourceFaces = r.preview.sourceFaces;
   view.show(r.preview, true);
-  show('mode', 'Split preview · 2 parts');
   show('triangles', fmt(r.preview.faces.length / 3));
   applyColors();
   updateExport();
@@ -321,7 +341,6 @@ function closePlan() {
   sourceFaces = currentMesh.sourceFaces;
   view.show(currentMesh, true);
   show('triangles', fmt(currentMesh.faces.length / 3));
-  show('mode', presets[preset] + (currentMesh.crossing ? ' · Check intersections' : ''));
   applyColors();
   updateExport();
   if (!busy) block('');
@@ -371,7 +390,7 @@ function fileHint() {
   $('previewFile').hidden =
     planIndex != null || !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures));
 }
-function applyColors() {
+function applyColors(reference) {
   previewFile(false);
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
   const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
@@ -381,14 +400,17 @@ function applyColors() {
     mode === 'full' &&
     parts.some((p) => p.visible && p.override == null && p.layers?.length);
   $('textureControls').hidden = !eligible;
-  $('textures').disabled = !!brush.painted;
-  usingTextures = eligible && $('textures').checked && !brush.painted;
+  const painting = !$('paintTools').hidden;
+  $('textures').disabled = painting || !!brush.painted;
+  usingTextures = eligible && $('textures').checked && !brush.painted && !painting;
   $('textureNote').hidden = !$('textures').checked && !brush.painted;
   show(
     'textureNote',
-    brush.painted
-      ? 'Custom paint uses face colours. Clear it to restore textures.'
-      : 'GLB keeps texture cutouts. Turn textures off to see the printable surface.',
+    painting && !brush.painted
+      ? 'Painting uses face colours. Finish painting to return to textures.'
+      : brush.painted
+        ? 'Custom paint uses face colours. Clear it to restore textures.'
+        : 'GLB keeps texture cutouts. Turn textures off to see the printable surface.',
   );
   view.color(display);
   view.textures(
@@ -409,6 +431,7 @@ function applyColors() {
         ? 'No colour data'
         : fmt(count) + (count === 1 ? ' colour' : ' colours'),
   );
+  if (stopCompare && currentMesh) stopCompare.update(comparisonState(reference));
   fileHint();
   checkpoint();
 }
@@ -424,7 +447,7 @@ function colorInput(c, label, change) {
   };
   return input;
 }
-function drawPaint() {
+function drawPaint(reference) {
   $('paint').hidden = false;
   $('separation').hidden = mode !== 'filament';
   show('palettes', protectedColors.length ? 'Protected · ' + protectedColors.length : 'Compare colours');
@@ -451,12 +474,12 @@ function drawPaint() {
   show(
     'missing',
     model?.oldschool
-      ? fmt(missing) + ' textured faces use grey in OSRS Beta.'
+      ? fmt(missing) + ' faces use grey because their OSRS textures are unavailable.'
       : 'Missing material data on ' + fmt(missing) + ' source faces. Using vertex tints.',
   );
-  applyColors();
+  applyColors(reference);
 }
-$('textures').onchange = applyColors;
+$('textures').onchange = () => applyColors();
 $('resetPaint').onclick = () => {
   edits.clear();
   $('slicerProject').checked = false;
@@ -491,7 +514,6 @@ $('modes').onclick = (e) => {
   else recolor();
 };
 const names = { player: 'Player', npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
-const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid', sla: 'SLA resin' };
 function message(text, error = false) {
   $('message').hidden = !text;
   $('message').classList.toggle('error', error);
@@ -505,13 +527,15 @@ function block(text, interruptible = false) {
   busy = !!text;
   if (busy) {
     previewFile(false);
-    closeCompare();
     brush?.stop();
   }
   if (!busy) $('cancel').hidden = true;
   $('brush').disabled =
     busy || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
-  $('source').disabled = $('game').disabled = busy;
+  $('source').disabled = busy;
+  $('game').inert = busy;
+  $('editSize').disabled = busy || !ready;
+  $('compare').disabled = busy;
   if (__PAGES__) $('clearCache').disabled = busy;
   $('left').inert = busy;
   $('analysis').querySelector('summary').inert = busy;
@@ -551,6 +575,28 @@ scale.onchange = () => {
   persist('interfaceScale', Number(scale.value));
 };
 $('help').onclick = () => $('about').showModal();
+$('settingsButton').onclick = () => $('settingsDialog').showModal();
+$('resetTools').onclick = resetTools;
+const themes = [...document.querySelectorAll('input[name=theme]')];
+const initialTheme = stored('theme', 'runeform');
+const theme = themes.find((input) => input.value === initialTheme) ?? themes[0];
+theme.checked = true;
+document.documentElement.dataset.theme = theme.value;
+for (const input of themes)
+  input.onchange = () => {
+    document.documentElement.dataset.theme = input.value;
+    persist('theme', input.value);
+  };
+movable($('paintTools'), $('stage'), 'Paint');
+movable($('topview').querySelector('.toolbar'), $('stage'), 'View');
+movable($('angles'), $('stage'), 'Camera');
+$('editSize').onclick = () => {
+  if (!ready || busy || animating) return;
+  mobile.open('print');
+  $('figureSize').scrollIntoView({ block: 'center' });
+  $('length').focus({ preventScroll: true });
+  $('length').select();
+};
 // Electron disables pop-ups. Read the same bundled files in Help on every platform.
 for (const link of $('licensing').querySelectorAll('a')) {
   link.onclick = async (event) => {
@@ -597,7 +643,7 @@ async function api(endpoint, params = {}) {
   return data;
 }
 function pickIcon(id) {
-  if (kind === 'npc' && $('game').value === 'osrs') return id === 239 ? Skull : Cat;
+  if (kind === 'npc' && document.body.classList.contains('oldschool')) return id === 239 ? Skull : Cat;
   if (kind !== 'npc') return { item: Package, loc: Trees, model: Boxes }[kind];
   return (
     { 50: Skull, 53: Flame, 5917: Dog, 89: Origami, 54: Flame, 0: User, 133: Gem, 1693: Shell }[id] || Cat
@@ -852,6 +898,7 @@ $('sceneLayout').onclick = () =>
   });
 async function restoreProject(data) {
   if (busy && ready) return;
+  closeCompare();
   block('Opening project…');
   try {
     checkProject(data);
@@ -965,6 +1012,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     message('Up to 32 models can share a scene.', true);
     return;
   }
+  closeCompare();
   const seq = ++modelIndex;
   if (!parts.length) append = false;
   block(
@@ -993,8 +1041,8 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       ) {
         mode = 'full';
         select('modes', $('modes').querySelector('[value=full]'));
-        $('textures').checked = true;
       }
+      $('textures').checked = true;
       model = data;
       protectedColors = [];
       if (data.kind !== 'player') {
@@ -1079,12 +1127,6 @@ function motionMode(on) {
   $('brush').disabled =
     on || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
   document.body.classList.toggle('animating', on);
-  show(
-    'mode',
-    on
-      ? 'Animation · Source mesh'
-      : presets[preset] + (currentMesh?.crossing ? ' · Check intersections' : ''),
-  );
 }
 const playback = timeline({
   play: $('playPose'),
@@ -1145,8 +1187,7 @@ function setupPose(options) {
   playback.set(null, 35);
   availablePoses = [];
   poseState = { sequence: '', percent: 35 };
-  $('posing').hidden =
-    !!model.oldschool || !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
+  $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
   $('findPoses').hidden = $('poseStudio').hidden = $('poseChoice').hidden = $('poseTime').hidden = true;
   if (!$('posing').hidden) readPoses(options);
 }
@@ -1165,7 +1206,7 @@ async function readPoses(options) {
     );
     $('poseChoice').hidden = $('poseStudio').hidden = !list.length;
     $('poseLoading').hidden = !!list.length;
-    if (!list.length) show('poseLoading', 'No animation for this body');
+    if (!list.length) show('poseLoading', 'No supported animation for this body');
   } catch {
     if (model !== body) return;
     $('poseLoading').hidden = true;
@@ -1358,7 +1399,7 @@ function inspectionActive() {
 }
 function updateCut() {
   previewFile(false);
-  if (stopCompare) closeCompare();
+  if (stopCompare && inspectionActive()) closeCompare();
   const value = Number($('section').value);
   view.section(value === 100 ? null : value / 100);
   probe.hidden = value !== 100;
@@ -1472,6 +1513,7 @@ function scan(allowPlayback = false) {
     block('');
     return;
   }
+  closeCompare();
   block('Inspecting print geometry…', allowPlayback === true);
   $('cancel').hidden = false;
   worker.postMessage({ scan, target: reading('target') });
@@ -1613,6 +1655,7 @@ function processMesh(reset = false, quiet = false) {
       }
     : null;
   if (!parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))) {
+    closeCompare();
     $('view').hidden = true;
     $('paint').hidden = true;
     show('bounds', '—');
@@ -1636,6 +1679,7 @@ function processMesh(reset = false, quiet = false) {
         fail(Error(r.error));
         return;
       }
+      closeCompare();
       $('view').hidden = true;
       $('paint').hidden = true;
       if (printing() && $('cutouts').checked) {
@@ -1662,24 +1706,16 @@ function processMesh(reset = false, quiet = false) {
     }
     if (r.comparison) {
       block('');
-      const paint =
-        brush.painted ??
-        (mode === 'mono' ? undefined : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
-      const colors = paint && sourceFaces ? Uint32Array.from(sourceFaces, (i) => paint[i]) : paint;
       $('compare').classList.add('on');
       $('compare').setAttribute('aria-pressed', 'true');
       stopCompare = compareModel({
+        ...comparisonState(r.comparison),
         view,
-        parts,
         close: closeCompare,
-        original: r.comparison,
-        current: { ...currentMesh, colors },
         model,
         source: $('source').value,
         options: [...$('source').options].filter((o) => !o.hidden),
         api,
-        length: reading('length'),
-        hide: $('hideMarkers').checked,
       });
       return;
     }
@@ -1747,10 +1783,8 @@ function processMesh(reset = false, quiet = false) {
           'Base ' + r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm · figure size unchanged',
         );
     }
-    drawPaint();
+    drawPaint(r.compareSource);
     ready = true;
-    show('mode', presets[preset] + (r.crossing ? ' · Check intersections' : ''));
-    $('mode').classList.toggle('caution', !!r.crossing);
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
     const warn = r.open || r.bad || r.shells > 1 || r.crossing || r.crossing === null;
@@ -1798,6 +1832,7 @@ function processMesh(reset = false, quiet = false) {
   };
   worker.postMessage({
     restore: restoring?.selection ? { ...restoring.selection, key: restoring.key } : null,
+    withReference: !!stopCompare,
     bakeEmblems: printing() || mode !== 'full',
     parts: parts.map(({ maps, layers, ...p }) =>
       p.visible &&
@@ -1924,6 +1959,7 @@ function download(bytes, split = false) {
   block('');
 }
 $('export').onclick = async () => {
+  brush.stop();
   block('Encoding ' + format.toUpperCase() + '…');
   try {
     if (format === 'glb') download(await view.glb());
@@ -1944,7 +1980,7 @@ $('export').onclick = async () => {
 const activeView = () => document.querySelector('.ikStage')?.cameraTools ?? view;
 $('frame').onclick = () => activeView().frame();
 $('angles').onclick = (e) => {
-  if (e.target.tagName === 'BUTTON') {
+  if (e.target.tagName === 'BUTTON' && !e.target.classList.contains('grip')) {
     select('angles', e.target);
     activeView().frame(e.target.textContent);
   }
@@ -1962,10 +1998,8 @@ document.addEventListener('keydown', (e) => {
     e.altKey ||
     e.metaKey ||
     ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) ||
-    $('avatarDialog').open ||
-    $('studio').open ||
-    document.body.classList.contains('poseEditing') ||
-    $('about').open
+    document.querySelector('dialog[open]') ||
+    document.body.classList.contains('poseEditing')
   )
     return;
   if (animating) {
@@ -1996,7 +2030,11 @@ function syncGame() {
     select('kinds', $('kinds').firstElementChild);
     clearTimeout(searchTimer);
   }
-  $('game').value = game;
+  const choice = $('game').querySelector('[value="' + game + '"]');
+  for (const button of $('game').children) button.setAttribute('aria-pressed', String(button === choice));
+  $('activeGame').replaceChildren(choice.firstElementChild.cloneNode(true));
+  $('activeGame').title = choice.title;
+  $('activeGame').setAttribute('aria-label', choice.title);
   for (const opt of source.options) opt.disabled = opt.hidden = gameFor(opt) !== game;
   $('player').hidden = game === 'osrs';
   $('osrsNote').hidden = game !== 'osrs';
@@ -2023,6 +2061,7 @@ function switchSource(recent) {
   $('outputSummary').hidden = true;
   planIndex = currentMesh = null;
   pieces.reset();
+  closeCompare();
   $('view').hidden = true;
   $('legend').hidden = true;
   show('bounds', '—');
@@ -2042,13 +2081,17 @@ async function boot() {
   block('Reading cache snapshots…');
   try {
     view = preview($('view'));
-    brush = painter(view, applyColors, () => {
-      mobile.close();
-      if (usingTextures) {
-        $('textures').checked = false;
-        applyColors();
-      }
-    });
+    brush = painter(
+      view,
+      () => {
+        if (ready && currentMesh && !busy) applyColors();
+      },
+      () => {
+        closeCompare();
+        mobile.close();
+        previewFile(false);
+      },
+    );
     const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
     $('source').replaceChildren(
@@ -2061,9 +2104,11 @@ async function boot() {
     );
     if (hasLocal) $('source').add(new Option('Local NXT cache', 'local'));
     $('game').hidden = !list.some((s) => s.oldschool);
-    $('game').options[0].disabled = !hasLocal && !list.some((s) => !s.oldschool);
-    $('game').onchange = () => {
-      const next = [...$('source').options].find((o) => gameFor(o) === $('game').value);
+    $('game').firstElementChild.disabled = !hasLocal && !list.some((s) => !s.oldschool);
+    $('game').onclick = (e) => {
+      const button = e.target.closest('button');
+      if (!button || busy || button.getAttribute('aria-pressed') === 'true') return;
+      const next = [...$('source').options].find((o) => gameFor(o) === button.value);
       $('source').value = next.value;
       switchSource();
     };

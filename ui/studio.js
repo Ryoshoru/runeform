@@ -514,8 +514,8 @@ export function browseGallery(kind, initial, query, open) {
       : 'No matches';
     if (!notice.textContent)
       notice.textContent = total
-        ? field('game').value === 'osrs'
-          ? 'OSRS Beta · Static models. Textured faces use grey.'
+        ? document.body.classList.contains('oldschool')
+          ? 'OSRS Beta · Open a model to see available textures and poses.'
           : 'Previews use sampled colours. Open a model to see its textures.'
         : 'Try fewer words or enter an ID.';
     const queue = entries.map((entry) => {

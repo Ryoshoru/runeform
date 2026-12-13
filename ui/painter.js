@@ -29,6 +29,7 @@ export function painter(view, refresh, beforePaint) {
   }
   function toggle(on) {
     if (on && ($('brush').disabled || !layer)) return;
+    if (active === on) return;
     if (on) beforePaint();
     if (drawing) finish();
     active = on;
@@ -36,6 +37,7 @@ export function painter(view, refresh, beforePaint) {
     $('brush').classList.toggle('on', active);
     $('paintTools').hidden = !active;
     $('view').classList.toggle('painting', active);
+    if ($('textures').checked && !$('textureControls').hidden) refresh();
     info();
   }
   function tools() {
@@ -75,8 +77,7 @@ export function painter(view, refresh, beforePaint) {
   $('tool').onchange = tools;
   document.addEventListener('keydown', (e) => {
     if (
-      $('about').open ||
-      $('studio').open ||
+      document.querySelector('dialog[open]') ||
       document.body.classList.contains('poseEditing') ||
       document.body.classList.contains('animating')
     )

@@ -14,7 +14,7 @@ Runeform runs in the browser or on desktop using [Skillbert’s RSMV](https://gi
 
 Use the launch link above in a current browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
 
-- Runeform uses IndexedDB to reuse downloads when available. Choose **Help → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
+- Runeform uses IndexedDB to reuse downloads when available. Choose **Settings → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
 - For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
 - The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
 
@@ -66,6 +66,13 @@ In **Colour → Filaments → Filament tools → My filaments**, add named spool
 
 **Use a slicer project** loads a small trusted Bambu Studio or OrcaSlicer 3MF as a settings template. Choose a project saved with the intended machine, process and filament slots. It matches to the first nine solid colours and enables **Painted slicer project** for a single 3MF. The file keeps project settings, including any custom machine code. It replaces the scene with your model and painted triangle assignments. Extra plates, embedded presets, thumbnails, supports and sliced toolpaths are not copied. Check printer, nozzle, material and slot choices after opening. Only use templates you trust. Clear the checkbox for standard 3MF. Separate ZIP exports always use standard files.
 
+## Workspace controls
+
+- The **RS** and **OS** buttons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
+- The gear next to Help opens **Settings**. Choose **Runeform**, **Gielinor** or **Moonstone** and adjust interface scale. These choices stay on this device.
+- Drag a dotted handle to move the paint, camera, view, comparison or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
+- **Print setup → Figure size** sets the longest side before adding a base. Click the viewport dimensions to jump to this field. The dimensions show the current result including any base.
+
 ## Phones and foldables
 
 Runeform switches to compact controls when the window is narrower than 1024 CSS pixels or at most 540 pixels tall. The model opens with the panels closed. **Parts → Pose studio** opens the same 3D rig, timeline, pins and joint tools as desktop. Switch between **Motion** and **Joints**. In portrait, tap the chevron to collapse the controls. Pinch to zoom before dragging a small handle, or select its name from the list. Tap the diagonal arrows for a canvas-only view, then tap the corner button to restore the controls.
@@ -90,16 +97,17 @@ For a locally hosted session with desktop cache access, run `npm run web` and op
 
 ## Old School RuneScape beta
 
-Choose **OSRS · Beta** beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
+Choose **OS** beside the cache snapshot in the header or at the bottom of **Browse** on a phone. Switching games opens that game's King Black Dragon. Save the current project first if you want to keep edits. IDs are specific to each game. Try NPC `239` in OSRS and NPC `50` in RS3.
 
 - Search NPCs, items and scenery by name or ID, or use **Raw IDs** for individual models. Open **Assembly** to inspect the parts of a model. Use the variant menu for alternate shapes, heads or worn items where available.
-- Use the existing colour, base and print tools, then export a 3MF, STL or GLB. The beta reads face colours and recolours. Textured OSRS faces use grey, including in GLB. Some objects depend on game state or use unsupported definitions and may be absent from search.
-- OSRS uses live English OpenRS2 snapshots from build 230 onward. Try snapshot **#2796** if a newer one fails. Local NXT cache access, player imports, poses, animations and original texture maps are RS3 features.
+- Use the existing colour, base and print tools, then export a 3MF, STL or GLB. **Original** and **Clean** can show sprite textures in **Full colour**. Try scenery `1276` for transparent foliage. GLB embeds the images. 3MF uses sampled face colours. Unsupported texture projections and missing sprites fall back to grey with a face count. Some objects depend on game state or use unsupported definitions and may be absent from search.
+- On supported NPC bodies, pick **Idle** or **Walk**, drag the timeline and open **Pose studio**. The rig is reconstructed from vertex groups. Some joints can only rotate. Try King Black Dragon `239`, Nex `11278` or Zulrah `2042`. Newer skeletal animations, animated transparency and scrolling materials are outside the current beta.
+- OSRS uses live English OpenRS2 snapshots from build 230 onward. Try snapshot **#2796** if a newer one fails. Local NXT cache access and player imports require RS3.
 
 ## Try a first print
 
 1. Open **NPCs → King Black Dragon**, or type **50** and press Enter. This is the default selection. Initial loading can take a little while as the indexes are downloaded and decoded.
-2. Use **Help → Interface scale** to resize controls on this device. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
+2. Use **Settings → Interface scale** to resize controls on this device. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
 3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
 4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **FDM solid → Balanced**, a **120 mm** longest side and **Mesh smoothing → Off**. Select the nozzle you plan to use. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
 5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
@@ -125,9 +133,9 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 | Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
 | Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
 
-Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Both share a camera. **Details** shows dimensions and triangle counts. **Done** closes comparison. **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
+Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Change presets or smoothing with the divider open. Both halves share the same camera and the result’s scale and position, including adjustments for a base. **Original textures** controls the source view too. **Details** shows dimensions and triangle counts. **Done** closes comparison. Under **Details**, **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
 
-For non-player models select another cache in the comparison to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
+For non-player models select another cache under **Details** to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
 
 ## Review an export
 
@@ -167,7 +175,7 @@ Use **Attach to body** to restore a detail with a permanent bridge to the neares
 
 Choose FDM or SLA, keep one connected group and select **Preview automatic split** in Export. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
 
-The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut. See [research on cuts and connectors](printability.md#automatic-cuts-and-connectors).
+The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut.
 
 ## Print presets
 
@@ -212,7 +220,23 @@ Use **Z section** and orbit underneath to check the result. A base, another body
 
 On snapshot **2798**, NPC 50 in its original pose at 120 mm with markers hidden starts with 9,082 faces. FDM solid → Fine detail with 0.5 mm sheets and smoothing off produced 12,198 faces, one shell, no open edges and unchanged bounding dimensions. The median sampled wing thickness was 0.548 mm. The mesh still has intersecting faces. Bambu Studio sliced the STL with a warning about floating regions. Check supports and thin features in the layer preview. No physical print was tested.
 
-See [wing measurements and other approaches to FDM and resin print preparation](printability.md).
+<details>
+<summary>Wing thickness by sheet setting</summary>
+
+| Sheet setting | Membrane median | 10th–90th percentile | Connected shells |
+| --- | --- | --- | --- |
+| 0.80 mm | 0.846 mm | 0.818–0.895 mm | 1 |
+| 0.60 mm | 0.647 mm | 0.619–0.710 mm | 1 |
+| **0.50 mm** | **0.548 mm** | **0.520–0.618 mm** | **1** |
+| 0.45 mm | 0.498 mm | 0.470–0.571 mm | 3 |
+| 0.40 mm | 0.448 mm | 0.421–0.529 mm | 1 |
+| 0.30 mm | 0.348 mm | 0.321–0.434 mm | 1 |
+
+The 0.45 mm result illustrates that small changes in the boolean union can affect connectivity. A smaller setting can produce a single shell again. Check each pose and size separately.
+
+Measurements sampled 1,000 points by area on each upward-facing wing patch. The results apply to this size, pose and snapshot.
+
+</details>
 
 ## Example · posed King Black Dragon
 
@@ -304,6 +328,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `src/api.js` and `src/archive.js` share lookup and decoding between the desktop server and the Pages worker. `browser/cache.js` handles IndexedDB. `src/cache.js` provides disk caching and local NXT SQLite access. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
+- `src/oldschool.js` reads OSRS groups, definitions and sequences. `src/osrsMesh.js` projects UVs from cache triangles, `src/osrsTexture.js` decodes sprite maps and `src/osrsMotion.js` samples frame-based animations.
 - `src/player.js` decodes public avatar data using RSMV definitions and colour mappings from [Skillbert’s avatar implementation](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/src/3d/scene/avatar.ts). To test a real avatar, supply `RS3_APPEARANCE` together with `RS3_LIVE`. No personal appearance data is bundled.
 - `ui/repair.js` seals and unions meshes. `ui/smooth.js` computes crease-aware normals and interpolating subdivision.
 - `src/poses.js` uses RSMV and Three.js to decode animations. `src/motion.js` samples the indexed mesh locally for playback and export. `ui/base.js` uses Manifold WebAssembly for the base union.
@@ -321,7 +346,7 @@ npm test
 Remove-Item Env:RS3_LIVE
 ```
 
-Set `OSRS_LIVE` to `2796` for the optional Old School tests. They check name search, all five parts of NPC 239 (2,639 triangles), item 4151, scenery 1276 and raw model 1570.
+Set `OSRS_LIVE` to `2796` for the optional Old School tests. They check name search, all five parts of NPC 239 (2,639 triangles), item 4151, scenery 1276, raw model 1570, texture layers, NPC animations and edited pose coordinates.
 
 Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers repeatable poses for NPCs 50 and 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
 

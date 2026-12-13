@@ -1,8 +1,10 @@
-import { Reader, NPC, Item, Obj } from '@abextm/cache2';
+import { Reader, NPC, Item, Obj, Animation } from '@abextm/cache2';
 import { unpackBufferArchive } from 'alt1cache/src/cache/index';
+import { texturePart, textureSprite, spriteMap } from './osrsTexture.js';
 import { osrsMesh } from './osrsMesh.js';
+import { readBase, readFrame, oldSchoolMotion } from './osrsMotion.js';
 
-const definitions = { npc: NPC, item: Item, loc: Obj };
+const definitions = { npc: NPC, item: Item, loc: Obj, sequence: Animation };
 export const oldPicks = {
   npc: [
     [239, 'King Black Dragon'],
@@ -46,8 +48,8 @@ function index(data, major) {
   for (const entry of entries) entry.crc = r.i32() >>> 0;
   if (flags & 4) r.array(length * 8);
   for (const entry of entries) entry.version = r.i32();
-  // Model groups each contain a single file. Only definitions need file IDs.
-  if (major === 2) {
+  // Definitions, frames and textures are multi-file groups.
+  if ([0, 2, 9].includes(major)) {
     for (const entry of entries) entry.count = size();
     for (const entry of entries) {
       if (entry.count > data.length / 2) throw Error('Invalid Old School file count.');
@@ -111,13 +113,23 @@ export class OldSchool {
     if (!group) throw Error('No Old School cache group ' + major + '.' + minor + ' in this snapshot.');
     return group;
   }
-  configs(kind) {
-    return this.once(kind, async () => {
-      const archive = definitions[kind].archive;
-      const group = await this.entry(2, archive);
-      const data = await this.source.getFile(2, archive);
+  files(major, archive) {
+    return this.once(major + '-' + archive, async () => {
+      const group = await this.entry(major, archive);
+      const data = await this.source.getFile(major, archive);
       const files = unpackBufferArchive(data, group.ids, null);
       return new Map(files.map((f) => [f.fileid, f.buffer]));
+    });
+  }
+  configs(kind) {
+    return this.files(2, definitions[kind].archive);
+  }
+  texture(id) {
+    return this.once('texture-' + id, async () => {
+      const record = (await this.files(9, 0)).get(id);
+      if (!record) throw Error('No texture definition.');
+      const sprite = textureSprite(record);
+      return spriteMap(await this.source.getFile(8, sprite), sprite);
     });
   }
   definition(kind, id, files, version) {
@@ -146,6 +158,64 @@ export class OldSchool {
       return names;
     });
   }
+  async poses(id) {
+    const version = await this.version();
+    const d = this.definition('npc', id, await this.configs('npc'), version);
+    const files = await this.configs('sequence');
+    const choices = [];
+    for (const [label, key] of [
+      ['Idle', 'standing'],
+      ['Walk', 'walking'],
+      ['Run', 'run'],
+      ['Turn left', 'rotateLeft'],
+      ['Turn right', 'rotateRight'],
+      ['Turn around', 'rotate180'],
+      ['Crawl', 'crawl'],
+    ]) {
+      const sequence = d[key + 'Animation'];
+      if (!files.has(sequence) || choices.some((p) => p.id === sequence)) continue;
+      try {
+        const anim = this.definition('sequence', sequence, files, version);
+        if (anim.frameIDs?.length && anim.animMayaID == null) choices.push({ id: sequence, label });
+      } catch {
+        /* Skip newer animation encodings while keeping other choices. */
+      }
+    }
+    return choices;
+  }
+  async pose(id, sequence, percent, edit, live, timeline) {
+    if (!(await this.poses(id)).some((p) => p.id === sequence))
+      throw Error('No compatible animation for this OSRS body.');
+    const version = await this.version();
+    const d = this.definition('npc', id, await this.configs('npc'), version);
+    const anim = this.definition('sequence', sequence, await this.configs('sequence'), version);
+    const files = await Promise.all(
+      anim.frameIDs.map(async ([group, file]) => (await this.files(0, group)).get(file)),
+    );
+    const base = files[0].readUInt16BE();
+    const ops = readBase(await this.source.getFile(1, base));
+    const frames = files.map((bytes) => readFrame(bytes, base, ops));
+    const meshes = await Promise.all(
+      d.models.map(async (model) => {
+        const extra = { motion: true };
+        osrsMesh(await this.source.getFile(7, model), model, {}, undefined, extra);
+        return { id: model, vertices: extra.vertices, indices: extra.indices, labels: extra.groups };
+      }),
+    );
+    const packet = {
+      type: 'oldschool',
+      base,
+      ops,
+      frames,
+      meshes,
+      ticks: anim.frameLengths.map((t) => Math.max(1, t)),
+      scale: [d.widthScale / 128, d.heightScale / 128],
+    };
+    if (timeline) return packet;
+    const result = oldSchoolMotion(packet).sample(percent, edit, live, true);
+    for (const part of result.parts) part.xyz = Array.from(part.xyz);
+    return result;
+  }
   async resolve(kind, id, variant) {
     const d =
       kind === 'model' ? {} : this.definition(kind, id, await this.configs(kind), await this.version());
@@ -161,7 +231,11 @@ export class OldSchool {
             ? [d.resizeX, d.resizeY, d.resizeZ]
             : undefined;
     const parts = await Promise.all(
-      choice.parts.map(async (model) => osrsMesh(await this.source.getFile(7, model), model, d, scale)),
+      choice.parts.map(async (model) => {
+        const extra = {};
+        const part = osrsMesh(await this.source.getFile(7, model), model, d, scale, extra);
+        return texturePart(part, extra.textures, (id) => this.texture(id));
+      }),
     );
     const name = d.name && d.name !== 'null' ? d.name : 'Model ' + id;
     return { kind, id, name, variant, choices: choices.map((o) => o.name), parts, oldschool: true };

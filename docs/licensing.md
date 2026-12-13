@@ -20,7 +20,7 @@ Runeform uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv/tree/a92b89
 
 **Upstream licence confirmation is pending.** The pinned [package metadata](https://github.com/skillbert/rsmv/blob/a92b8920b9b9842adde78822646ecad1a6f4fc15/package.json) says `GPL-4`. See [issue #18](https://github.com/skillbert/rsmv/issues/18). Record the maintainer’s clarification for the revision in use before relying on GPLv3 redistribution rights. Runeform’s licence cannot grant rights to RSMV.
 
-For Old School, Runeform uses [Abex’s cache2](https://github.com/abextm/cache2) for binary reads and NPC, item and scenery definitions. The build includes its [BSD 2-Clause licence](cache2.LICENSE) and the additional notice from its bzip2 source. Runeform decodes static model geometry in [osrsMesh.js](../src/osrsMesh.js).
+For Old School, Runeform uses [Abex’s cache2](https://github.com/abextm/cache2) for binary reads, sprite decoding, NPC, item, scenery and animation definitions. The build includes its [BSD 2-Clause licence](cache2.LICENSE) and the additional notice from its bzip2 source. Runeform handles mesh geometry, texture mapping and frame transforms in [osrsMesh.js](../src/osrsMesh.js), [osrsTexture.js](../src/osrsTexture.js) and [osrsMotion.js](../src/osrsMotion.js).
 
 The [build script](../build.mjs) generates `notices.txt` from the modules that contribute to each bundle, plus the Inter font and Manifold WebAssembly. Both builds include `license.txt` and expose both files in **Help → Software licence and notices**. Runeform uses seek-bzip for bzip2 data and its own mesh assembly for posing. The build rejects the legacy viewer, old RT2 and RT5 mesh decoders, Classic map reader, minimap shaders, procedural textures and RSMV’s bundled bzip2 implementations.
 

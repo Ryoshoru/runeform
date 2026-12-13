@@ -1,3 +1,4 @@
+import { oldSchoolMotion } from './osrsMotion.js';
 import { AnimationClip, AnimationMixer, Bone, LoopOnce, Matrix4, Object3D } from 'three';
 import { editRig } from './joints.js';
 import { controls, limbBlend } from './controls.js';
@@ -95,6 +96,7 @@ export function packMotion({
 // The decoder and print worker are never in the pointer-move path. Animate
 // the indexed vertices once per frame, then gather corners into reused buffers.
 export function motion(packet) {
+  if (packet.type === 'oldschool') return oldSchoolMotion(packet);
   const { nodes, boneNodes, inverse, meshes, scaleXZ, scaleY, rest, frameMap, type, frameId } = packet;
   const root = new Object3D(),
     objects = [];

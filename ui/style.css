@@ -233,7 +233,7 @@ kbd {
   border-bottom-color: currentColor;
 }
 .caption,
-.readout label {
+.readout :is(label, span) {
   font-size: 10px;
   letter-spacing: 1.25px;
   text-transform: uppercase;
@@ -974,9 +974,6 @@ input[type='color']::-moz-color-swatch {
   scrollbar-width: thin;
   scrollbar-color: #38424c transparent;
 }
-#mode.caution {
-  color: #f2bd78;
-}
 .toggle {
   display: flex;
   align-items: center;
@@ -1048,16 +1045,15 @@ input[type='color']::-moz-color-swatch {
   height: 34px;
   padding-inline: 7px;
 }
-#basicSettings:has(#fdmSettings[hidden]) #baseRow {
+#basicSettings:has(#fdmSettings[hidden]) #smoothingSetting,
+#basicSettings :is(#baseRow, #smoothRow) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   grid-column: span 2;
 }
-#basicSettings #baseRow select {
-  width: 100%;
-}
-#basicSettings:has(#fdmSettings[hidden]) #baseRow select {
+#basicSettings:has(#fdmSettings[hidden]) #smoothingSetting select,
+#basicSettings :is(#baseRow, #smoothRow) select {
   width: calc(50% - 6px);
   margin-top: 0;
 }
@@ -1234,7 +1230,7 @@ body.compact {
     flex: 1;
     gap: 2px;
   }
-  & :is(#mobileName, #mode) {
+  & #mobileName {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1362,7 +1358,7 @@ body.compact {
     text-align: center;
     text-shadow: 0 1px 5px #000;
   }
-  & .readout label {
+  & .readout :is(label, span) {
     font-size: 9px;
   }
   & .readout strong {
@@ -2252,9 +2248,6 @@ body.animating #bottomview .readout,
 body.animating #legend {
   visibility: hidden;
 }
-body.animating #mode {
-  color: var(--accent);
-}
 .ikStage {
   position: absolute;
   inset: 0;
@@ -2657,27 +2650,6 @@ body.compact.poseEditing .ikPanel .toggle {
     font-size: 11px;
   }
 }
-#basicSettings #smoothRow {
-  grid-column: span 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-#basicSettings #smoothMethod {
-  width: calc(50% - 6px);
-  margin-top: 0;
-}
-#basicSettings:not(:has(#fdmSettings[hidden])):has(#smoothRow:not([hidden])) #baseRow {
-  grid-column: span 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-#basicSettings:has(#smoothRow:not([hidden])) #baseRow select {
-  width: calc(50% - 6px);
-  margin-top: 0;
-}
-
 /* Scale the controls independently of the 3D surface and pointer coordinates. */
 :root {
   --ui: 1;
@@ -2948,106 +2920,96 @@ dialog#studio:has(.gallery) {
 .wipeLegend,
 .wipeInfo > div {
   position: absolute;
-  background: #111a23f5;
-  border: 1px solid #465864;
-  padding: 8px 12px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 .wipeLeft,
 .wipeRight {
-  top: 74px;
+  bottom: 72px;
+  padding: 6px 9px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .wipeLeft {
-  left: 16px;
+  right: calc(100% - var(--divide) + 10px);
 }
 .wipeRight {
-  right: 16px;
+  left: calc(var(--divide) + 10px);
   color: var(--accent);
 }
 .wipeControls,
 .wipeLegend {
-  bottom: 68px;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
-  gap: 6px;
-  max-width: calc(100% - 12px);
   align-items: center;
-  padding: 6px;
+  gap: 4px;
+  bottom: 18px;
+  left: 15px;
+  padding: 4px;
   pointer-events: auto;
-}
-.wipeControls select {
-  min-width: 0;
-  width: 130px;
 }
 .wipeControls button,
 .wipeInfo summary {
-  white-space: nowrap;
-  cursor: pointer;
   padding: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.wipeControls button {
+  color: var(--accent);
 }
 .wipeInfo > div {
   bottom: calc(100% + 6px);
   left: 0;
-  right: 0;
-  max-height: 50cqh;
+  padding: 13px;
+  width: min(310px, 86cqw);
+  max-height: 62cqh;
   overflow: auto;
   line-height: 1.55;
 }
+.wipeInfo select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
 .wipeLegend {
-  bottom: 124px;
-  width: max-content;
-  text-align: center;
+  top: 12px;
+  bottom: auto;
+  padding: 8px;
+  max-width: 45%;
   font-size: 11px;
+  pointer-events: none;
 }
-@container (max-width:430px) {
+@container (max-width:500px) {
+  #stage.comparing #bottomview {
+    display: none;
+  }
   .wipeControls {
-    width: max-content;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  .wipeControls select {
-    width: 100%;
-  }
-  .wipeLegend {
-    bottom: 165px;
-  }
-}
-@container (max-height:400px) {
-  .wipeControls {
-    bottom: 5px;
-    left: 5px;
-    transform: none;
+    bottom: 6px;
+    left: 8px;
   }
   .wipeLeft,
   .wipeRight {
-    top: 6px;
-  }
-  #stage.comparing #bottomview {
-    display: none;
-  }
-}
-@container (min-width:520px) and (min-height:401px) {
-  .wipeControls {
-    bottom: 14px;
-    left: 10px;
-    transform: none;
-    max-width: calc(100% - 214px);
+    bottom: 56px;
   }
   .wipeLegend {
-    bottom: 72px;
+    top: 64px;
+    max-width: 96%;
   }
 }
-@container (max-width:519px) and (min-height:401px) {
+@container (max-height:360px) {
   #stage.comparing #bottomview {
     display: none;
   }
   .wipeControls {
-    bottom: 8px;
+    bottom: 5px;
+    left: 6px;
+  }
+  .wipeLeft,
+  .wipeRight {
+    bottom: 55px;
   }
   .wipeLegend {
-    bottom: 104px;
+    display: none;
   }
 }
 /* Avoid squeezed preset labels at increased interface sizes. */
@@ -3307,9 +3269,6 @@ body.compact #save #meshAlert {
 #cacheSource #source {
   max-width: 100%;
 }
-#game {
-  font-weight: 550;
-}
 #osrsNote {
   font-size: 11px;
   margin: 0 0 10px;
@@ -3319,11 +3278,7 @@ body.compact #cacheSource {
   width: 100%;
   gap: 5px;
 }
-body.compact #game {
-  max-width: 43%;
-  flex: none;
-  padding-inline: 5px;
-}
+
 body.compact.oldschool #browserTools .search {
   margin-right: 0;
 }
@@ -3332,4 +3287,489 @@ body.compact #osrsNote {
 }
 body.largeUI .subtitle {
   display: none;
+}
+
+/* Game switcher and compact identity */
+#game {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--well);
+}
+#game button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 45px;
+  height: 36px;
+  padding: 0;
+}
+#game button[aria-pressed='true'] {
+  background: var(--active);
+  box-shadow: inset 0 -2px var(--accent);
+}
+#game button[aria-pressed='false']:not(:hover) {
+  opacity: 0.7;
+}
+.gameMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 0.12em;
+  font:
+    bold 24px/1 Georgia,
+    serif;
+  color: #f0dfab;
+  letter-spacing: -0.13em;
+  filter: drop-shadow(0 1px 1px #000b);
+  user-select: none;
+}
+.gameMark.rs {
+  background: linear-gradient(#fffde7, #eee0ad 42%, #c0975a 65%, #ffe4a0);
+  background-clip: text;
+  color: transparent;
+  transform: skew(-6deg);
+}
+.gameMark.os {
+  border-radius: 8px 7px 5px 5px;
+  color: #221f21;
+  background: linear-gradient(
+    100deg,
+    #a5a099,
+    #f0ede6 24%,
+    #948e84 48%,
+    #534d47 49%,
+    #aaa69e 51%,
+    #e0d9ce 72%,
+    #958d81
+  );
+  font-size: 16px;
+  text-shadow: 0 1px #fff7;
+  letter-spacing: 0.14em;
+  padding: 3px 1px 1px 3px;
+  border-bottom: 4px solid #984733;
+  transform: rotate(-4deg);
+}
+#activeGame {
+  padding: 0 5px;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  opacity: 0.85;
+}
+#activeGame .gameMark.rs {
+  font-size: 30px;
+}
+body.compact #mobileTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+body.compact #mobileTitle #activeGame {
+  order: -1;
+  flex: none;
+}
+body.compact #mobileTitle .gameMark {
+  font-size: 20px;
+}
+body.compact #mobileTitle .gameMark.os {
+  font-size: 12px;
+}
+body.compact #game button {
+  min-width: 41px;
+}
+body.compact header .icon {
+  width: 37px;
+  flex-shrink: 0;
+}
+@media (max-width: 380px) {
+  body.compact header .brand {
+    display: none;
+  }
+  body.compact header {
+    gap: 1px;
+    padding-left: 9px;
+  }
+}
+#figureSize {
+  margin: 12px 0;
+  gap: 5px;
+  font-weight: 550;
+}
+#figureSize small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+  font-weight: 400;
+}
+#figureSize .field {
+  width: calc(50% - 6px);
+}
+#figureSize .field:focus-within {
+  border-color: var(--accent);
+}
+#editSize {
+  pointer-events: auto;
+  color: var(--fg);
+  text-align: left;
+  padding: 4px;
+  margin: -4px;
+  white-space: nowrap;
+}
+#editSize:hover span {
+  color: var(--accent);
+}
+#editSize svg {
+  width: 11px;
+  height: 11px;
+  vertical-align: bottom;
+}
+body.compact #editSize {
+  text-align: center;
+}
+#message {
+  z-index: 4;
+}
+#stage button.grip {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  min-width: 17px;
+  height: 30px;
+  min-height: 0;
+  flex: none;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  pointer-events: auto;
+}
+#stage button.grip:active {
+  cursor: grabbing;
+  color: var(--accent);
+}
+.grip::before {
+  content: '';
+  width: 10px;
+  height: 16px;
+  background: radial-gradient(circle, currentColor 1.15px, transparent 1.5px) 0 0/5px 5px;
+}
+#stage .ikModes button.grip {
+  width: 100%;
+  height: 16px;
+}
+.ikModes .grip:before {
+  transform: rotate(90deg);
+}
+#paintTools {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 20px minmax(0, 1fr);
+  z-index: 3;
+}
+#paintTools .grip {
+  grid-row: 1/3;
+  align-self: stretch;
+}
+#stage #paintTools .grip {
+  height: 100%;
+}
+#paintTools #brushHint {
+  grid-column: 2;
+}
+#stage :is(.toolbar, #paintTools, .ikTop):has(.grip:active) {
+  z-index: 6;
+}
+#settingsDialog {
+  width: 420px;
+  padding: 22px;
+}
+#themeOptions {
+  padding: 0;
+  margin: 20px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  border: 0;
+}
+#themeOptions legend {
+  font-weight: 600;
+  margin-bottom: 9px;
+}
+#themeOptions label {
+  position: relative;
+  font-size: 12px;
+  text-align: center;
+  padding: 5px 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+#themeOptions label:has(input:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--active);
+}
+#themeOptions input {
+  position: absolute;
+  opacity: 0;
+}
+#themeOptions label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.sample {
+  display: block;
+  position: relative;
+  height: 51px;
+  border-radius: 5px;
+  background:
+    linear-gradient(90deg, var(--pane) 22%, transparent 22% 78%, var(--pane) 78%),
+    radial-gradient(ellipse, var(--scene), var(--pane));
+  margin-bottom: 8px;
+}
+.sample:after {
+  content: '';
+  position: absolute;
+  right: 4%;
+  bottom: 8%;
+  width: 15%;
+  height: 11%;
+  border-radius: 2px;
+  background: var(--key);
+}
+#resetTools {
+  margin: 16px 0 0;
+  width: 100%;
+}
+#browserInfo {
+  margin-top: 17px;
+  border-top: 1px solid var(--border);
+}
+#browserInfo p {
+  font-size: 12px;
+}
+:root,
+[value='runeform'] + .sample {
+  --key: #69e0c3;
+  --pane: #14191f;
+  --scene: #394956;
+}
+:root[data-theme='gielinor'],
+[value='gielinor'] + .sample {
+  --key: #efca80;
+  --pane: #27231f;
+  --scene: #655848;
+  --bg: var(--pane);
+  --well: #171512;
+  --fg: #f4ead6;
+  --border: #504538;
+  --accent: var(--key);
+  --active: #483924;
+  --muted: #c0ae98;
+  --raised: #342f29;
+}
+:root[data-theme='moonstone'],
+[value='moonstone'] + .sample {
+  --key: #cabbff;
+  --pane: #1b192a;
+  --scene: #474564;
+  --bg: var(--pane);
+  --well: #121121;
+  --fg: #f3f0ff;
+  --border: #3c3854;
+  --accent: var(--key);
+  --active: #393154;
+  --muted: #afacce;
+  --raised: #28263e;
+}
+:root:is([data-theme='gielinor'], [data-theme='moonstone']) {
+  & #stage {
+    background: radial-gradient(ellipse at 50% 43%, var(--scene), var(--well));
+  }
+  &
+    :is(
+      header,
+      aside,
+      #scroll,
+      #save,
+      #paint,
+      #left,
+      #right,
+      #sheetBar,
+      #panels,
+      #modelHeader,
+      #dock,
+      .ikPanel,
+      dialog
+    ) {
+    background-color: var(--bg);
+    border-color: var(--border);
+  }
+  &
+    :is(
+      .toolbar,
+      .chip:not(#activeGame),
+      #paintTools,
+      #message,
+      .ikHint,
+      .ikStatus,
+      footer,
+      .field,
+      .search,
+      .segment,
+      input[type='number']:not(.field input),
+      .studioBody input[type='text']
+    ) {
+    background: var(--well);
+    border-color: var(--border);
+    color: var(--fg);
+  }
+  &
+    :is(
+      select,
+      .tool,
+      .glyph,
+      #profilePanel,
+      .result.on .glyph,
+      #gallery,
+      #player,
+      #suggestSplit,
+      .edit input,
+      .ikStage .ikTop,
+      .ikPanel .tool,
+      .studioBody select
+    ) {
+    background: var(--raised);
+    border-color: var(--border);
+    color: var(--fg);
+  }
+  & :is(.pick small, .part small) {
+    color: var(--muted);
+  }
+  &
+    :is(
+      .result .pick,
+      .field input,
+      .part,
+      #fileHint,
+      #profileSummary,
+      .result .pick b,
+      .row,
+      .readout strong,
+      .helper
+    ) {
+    color: var(--fg);
+  }
+  &
+    :is(
+      .segment .on,
+      .toolbar .on,
+      .result.on,
+      .tool:hover,
+      .tool.chosen,
+      .icon.on,
+      #dock .on,
+      .ikModes .chosen,
+      #player:hover,
+      #gallery:hover
+    ) {
+    background: var(--active);
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: none;
+  }
+  & :is(.result.on .pick, .result.on .pick b, .result.on .glyph, .dot + span, .tabs .on, #exitPreview) {
+    color: var(--accent);
+  }
+  & :is(#export, #importPlayer) {
+    background: var(--accent);
+    color: var(--well);
+  }
+  & #export:hover {
+    filter: brightness(1.09);
+  }
+  & #modelHeader {
+    background: var(--bg);
+  }
+  & #activeGame {
+    background: none;
+  }
+  & .wipeLine {
+    background: var(--accent);
+  }
+}
+:root[data-theme='gielinor'] {
+  --stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.22' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23fff' opacity='.11' filter='url(%23grain)' d='M0 0h164v164H0z'/%3E%3C/svg%3E");
+  & :is(header, #left, #right, #save, #paint, #modelHeader, dialog, .ikPanel) {
+    background-image: var(--stone), linear-gradient(130deg, #ffffff04, #0001);
+  }
+  & header {
+    position: relative;
+    border-bottom: 1px solid #b89860;
+    box-shadow:
+      0 2px #150f09,
+      0 3px #716044;
+    z-index: 4;
+  }
+  & header:after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    background: #302820;
+    border: solid #d2b178;
+    border-width: 0 2px 2px 0;
+    transform: translate(-50%, -6px) rotate(45deg);
+    pointer-events: none;
+  }
+  & body.compact header:after {
+    display: none;
+  }
+  & :is(.brand, h1, h2, dialog legend) {
+    font-family: Georgia, serif;
+    letter-spacing: 0.005em;
+    color: var(--accent);
+    text-shadow: 0 1px #000;
+  }
+  & :is(#export, #importPlayer) {
+    background: linear-gradient(#ffe5a0, #d69a49);
+    box-shadow:
+      inset 0 0 0 1px #f5d485,
+      inset 0 0 0 3px #6b431c40;
+    color: #33210f;
+  }
+  & :is(select, .segment, .field, .tool, .result, .toolbar) {
+    border-radius: 4px;
+  }
+}
+@media (max-width: 440px) {
+  body.compact.largeUI #themeOptions {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  body.compact.largeUI #themeOptions label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px;
+  }
+  body.compact.largeUI #themeOptions .sample {
+    width: 63px;
+    height: 30px;
+    margin: 0;
+  }
+  body.compact.largeUI #cacheChoice {
+    zoom: calc(1 / var(--ui));
+  }
+  body.compact #settingsDialog {
+    padding: 14px;
+  }
 }

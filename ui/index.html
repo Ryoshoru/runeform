@@ -29,10 +29,10 @@
       <span class="subtitle">RuneScape model exporter</span>
       <div class="spacer"></div>
       <div id="cacheSource">
-        <select id="game" aria-label="Game" hidden>
-          <option value="rs3">RuneScape 3</option>
-          <option value="osrs">OSRS · Beta</option>
-        </select>
+        <div id="game" role="group" aria-label="Game" hidden>
+          <button value="rs3" aria-label="RuneScape 3" title="RuneScape 3" aria-pressed="true"><span class="gameMark rs" aria-hidden="true">RS</span></button>
+          <button value="osrs" aria-label="Old School RuneScape beta" title="Old School RuneScape · Beta" aria-pressed="false"><span class="gameMark os" aria-hidden="true">OS</span></button>
+        </div>
         <label class="source"><i data-lucide="database"></i>
           <select id="source" aria-label="Cache snapshot">
             <option>Connecting to OpenRS2…</option>
@@ -51,7 +51,8 @@
       <button id="focusView" class="icon" aria-label="Hide controls">
         <i data-lucide="maximize-2"></i>
       </button>
-      <button id="help" class="icon" title="Interface scale, help and shortcuts" aria-label="Help">
+      <button id="settingsButton" class="icon" title="Settings" aria-label="Settings"><i data-lucide="settings"></i></button>
+      <button id="help" class="icon" title="Help and shortcuts" aria-label="Help">
         <i data-lucide="circle-help"></i>
       </button>
     </header>
@@ -68,7 +69,7 @@
               <h2>Model browser</h2>
               <button id="player"><i data-lucide="user"></i> Player</button>
             </div>
-            <p id="osrsNote" hidden>OSRS Beta · Static models and face colours. No poses or player imports.</p>
+            <p id="osrsNote" hidden>OSRS Beta · Posing is available for supported NPCs. Player imports require RS3.</p>
             <label class="search"
               ><i data-lucide="search"></i
               ><input
@@ -182,6 +183,10 @@
                 <button value="raw" class="on">Original</button><button value="clean">Clean</button
                 ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
               </div>
+              <label class="row" id="figureSize" title="Scale the combined model before adding the display base">
+                <span>Figure size <small>Longest side</small></span>
+                <span class="field"><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span>
+              </label>
               <p id="description">Keep the original triangles at the selected scale.</p>
 
               <div id="profilePanel" hidden>
@@ -198,13 +203,6 @@
                 <p id="profileSummary" aria-live="polite"></p>
               </div>
               <div id="basicSettings">
-                <label class="row"
-                  >Longest side
-                  <span class="field"
-                    ><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span
-                  ></label
-                >
-
                 <label id="fdmSettings" hidden
                   >Nozzle<select id="nozzle">
                     <option value="0.2">0.2 mm</option>
@@ -214,7 +212,7 @@
                   </select></label
                 >
                 <label
-                  class="row"
+                  class="row" id="smoothingSetting"
                   title="Smooth the physical mesh while protecting sharp edges."
                 >
                   Mesh smoothing<select id="levels">
@@ -454,7 +452,7 @@
         <button id="exitPreview" hidden>Exit export preview</button>
         <div id="cursor" hidden></div>
         <div id="topview">
-          <div class="chip"><span class="dot"></span><span id="mode">Source mesh</span></div>
+          <div id="activeGame" class="chip" role="img" aria-label="RuneScape 3"><span class="gameMark rs">RS</span></div>
           <div class="toolbar">
             <button id="inspectPrint" title="Toggle print inspection" hidden>
               <i data-lucide="activity"></i><span>Inspect</span>
@@ -511,7 +509,7 @@
           ><button hidden id="dismiss" class="icon" title="Dismiss"><i data-lucide="x"></i></button>
         </div>
         <div id="bottomview">
-          <div class="readout"><label>Dimensions · mm</label><strong id="bounds">—</strong></div>
+          <button id="editSize" class="readout" title="Edit figure size" aria-label="Edit figure size"><span>Dimensions · mm <i data-lucide="pencil"></i></span><strong id="bounds">—</strong></button>
           <div class="readout"><label>Triangles</label><strong id="triangles">—</strong></div>
           <div class="spacer"></div>
           <div class="toolbar" id="angles">
@@ -571,11 +569,15 @@
       <p>Load player replaces the assembly. Add to scene keeps it and adds a static figure.</p>
     </dialog>
     <dialog id="studio" aria-label="Runeform tools"></dialog>
-    <dialog id="about">
-      <form method="dialog">
-        <button class="icon" title="Close"><i data-lucide="x"></i></button>
-      </form>
-      <h2>Runeform 1.3</h2>
+    <dialog id="settingsDialog" aria-labelledby="settingsHeading">
+      <form method="dialog"><button class="icon" title="Close settings"><i data-lucide="x"></i></button></form>
+      <h2 id="settingsHeading">Settings</h2>
+      <fieldset id="themeOptions">
+        <legend>Appearance</legend>
+        <label><input type="radio" name="theme" value="runeform" checked /><span class="sample"></span>Runeform</label>
+        <label><input type="radio" name="theme" value="gielinor" /><span class="sample"></span>Gielinor</label>
+        <label><input type="radio" name="theme" value="moonstone" /><span class="sample"></span>Moonstone</label>
+      </fieldset>
       <label class="row">Interface scale
         <select id="interfaceScale">
           <option value="80">80%</option><option value="90">90%</option>
@@ -583,8 +585,25 @@
           <option value="120">120%</option><option value="130">130%</option>
         </select>
       </label>
+      <button id="resetTools" class="tool">Reset toolbar positions</button>
+      <section id="browserInfo" hidden>
+        <p>
+          Runeform stores downloaded OpenRS2 data in this browser when possible. Clearing it keeps the
+          current assembly and paint intact. Reloading will fetch the data again.
+        </p>
+        <button id="clearCache" type="button">Clear downloaded data</button>
+        <p id="offlineStatus"></p>
+        <p id="cacheStatus" role="status"></p>
+      </section>
+    </dialog>
+    <dialog id="about">
+      <form method="dialog">
+        <button class="icon" title="Close"><i data-lucide="x"></i></button>
+      </form>
+      <h2>Runeform 1.3</h2>
+
       <p>
-        Browse RuneScape 3 or Old School by name or ID. OSRS Beta supports static NPCs, items, scenery and raw models. Textured OSRS faces use grey. Player import and animation require RS3. Use the cache menu to change builds. The first
+        Browse RuneScape 3 or Old School by name or ID. OSRS Beta supports NPCs, items, scenery and raw models. Some texture types and newer animations are unavailable. Player import requires RS3. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
       </p>
       <p id="touchHelp">
@@ -639,15 +658,7 @@
         Finish geometry and palette setup first. Different surfaces and palette sizes have separate
         temporary paint layers. Export before replacing the model or closing the app.
       </p>
-      <section id="browserInfo" hidden>
-        <p>
-          Runeform stores downloaded OpenRS2 data in this browser when possible. Clearing it keeps the
-          current assembly and paint intact. Reloading will fetch the data again.
-        </p>
-        <button id="clearCache" type="button">Clear downloaded data</button>
-        <p id="offlineStatus"></p>
-        <p id="cacheStatus" role="status"></p>
-      </section>
+
       <p>
         Mesh smoothing affects every export. Compare models shows the effect of smoothing and print preparation. FDM solid closes holes, joins
         overlapping parts and adds thickness to open sheets. Check thin features, intersections and supports

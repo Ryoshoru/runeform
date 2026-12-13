@@ -92,7 +92,7 @@ test('bundled worker filters snapshots and searches without local storage or a s
   });
   const osrs = { kind: 'npc', source: '2796' };
   assert.equal((await request('search', osrs))[0].id, 239);
-  assert.match(await request('poses', { ...osrs, id: 239 }), /RS3 only/);
+  assert.match(await request('poses', { ...osrs, kind: 'item', id: 239 }), /NPC bodies/);
   assert.match(await request('model', { ...osrs, kind: 'player' }), /RS3 only/);
   const args = { kind: 'npc', source: '2798' };
   assert.equal((await request('search', args))[0].id, 50);

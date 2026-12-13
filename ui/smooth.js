@@ -78,7 +78,7 @@ function surface({ verts: v, faces: f }) {
 }
 // Interpolating subdivision using the cubic point-normal triangle edge midpoint.
 // Original corners stay put. An edge gets exactly one midpoint across colour seams.
-export function subdivide(mesh, levels, length, method = 'pn') {
+export function subdivide(mesh, levels, length, method = 'pn', onFit) {
   if (method === 'taubin') {
     if (!Number.isInteger(levels) || levels < 0 || levels > 2) throw Error('Invalid smoothing strength.');
     if (!levels) return mesh;
@@ -89,7 +89,7 @@ export function subdivide(mesh, levels, length, method = 'pn') {
       coords = relax(coords, 0.5);
       coords = relax(coords, -0.53);
     }
-    return { ...mesh, verts: fit(coords, length) };
+    return { ...mesh, verts: fit(coords, length, onFit) };
   }
   if (
     !Number.isInteger(levels) ||
@@ -140,7 +140,7 @@ export function subdivide(mesh, levels, length, method = 'pn') {
     }
     mesh = {
       ...mesh,
-      verts: fit(coords, length),
+      verts: fit(coords, length, onFit),
       faces,
       colors: paint,
       open: 2 * mesh.open,

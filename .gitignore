@@ -7,3 +7,7 @@ dist/
 *.glb
 .DS_Store
 site/
+__pycache__/
+*.pyc
+*.runeform
+appearance.dat

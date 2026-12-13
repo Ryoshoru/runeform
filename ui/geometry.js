@@ -30,12 +30,14 @@ export function arrange(parts, length) {
   if (!data.length) throw Error('Enable at least one part.');
   return fit(data, length);
 }
-export function fit(data, length) {
+export function fit(data, length, onFit) {
   const { min, size } = bounds(data);
   const k = length / Math.max(...size);
   if (!Number.isFinite(k) || k <= 0) throw Error('Model has no measurable dimensions.');
   const origin = [min[0] + size[0] / 2, min[1] + size[1] / 2, min[2]];
-  return Float32Array.from(data, (x, i) => (x - origin[i % 3]) * k);
+  const transform = (x, i) => (x - origin[i % 3]) * k;
+  onFit?.(transform);
+  return Float32Array.from(data, transform);
 }
 
 export function connectedVertices(count, faces, flatten = true) {

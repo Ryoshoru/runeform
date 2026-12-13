@@ -74,8 +74,8 @@ test('subdivision keeps hard edges and face colours', () => {
 });
 test('print smoothing changes curved geometry while keeping original corners', () => {
   const roof = coloured([
-    -1, -0.5, 0, 0, -0.5, 0.4, 0, 0.5, 0.4, -1, -0.5, 0, 0, 0.5, 0.4, -1, 0.5, 0, 0, -0.5, 0.4, 1, -0.5, 0,
-    1, 0.5, 0, 0, -0.5, 0.4, 1, 0.5, 0, 0, 0.5, 0.4,
+    -1, -0.5, 0, 0, -0.5, 0.4, 0, 0.5, 0.4, -1, -0.5, 0, 0, 0.5, 0.4, -1, 0.5, 0, 0, -0.5, 0.4, 1, -0.5, 0, 1,
+    0.5, 0, 0, -0.5, 0.4, 1, 0.5, 0, 0, 0.5, 0.4,
   ]);
   const m = subdivide(roof, 1, 2);
   assert.equal(m.open, roof.open * 2);
@@ -87,4 +87,61 @@ test('crossing warning distinguishes a piercing triangle from a shared edge', ()
   const tri = [0, 0, 0, 4, 0, 0, 0, 4, 0];
   assert.equal(crosses(coloured([...tri, 1, 1, -1, 1, 1, 1, 5, 5, 0])), true);
   assert.equal(crosses(coloured([...tri, 4, 0, 0, 0, 0, 0, 0, 0, 3])), false);
+});
+
+test('comparison keeps original landmarks aligned through repeated smoothing fits and wall repair', async (t) => {
+  // A tilted sheet needs extra width and a different ground height after solidification.
+  const part = {
+    visible: true,
+    xyz: new Float32Array([0, 0, 0, 20, 0, 0, 0, 12, 4]),
+    colors: [blue],
+    factor: 1,
+    angle: 0,
+    offset: [0, 0, 0],
+  };
+  let result;
+  globalThis.self = {
+    postMessage: (r) => {
+      result = r;
+    },
+  };
+  t.after(() => delete globalThis.self);
+  await import('../ui/work.js');
+  const data = {
+    parts: [part],
+    length: 20,
+    preset: 'solid',
+    wall: 1,
+    levels: 1,
+    smoothMethod: 'pn',
+    withReference: true,
+  };
+  await self.onmessage({ data });
+  assert.ifError(result.error);
+  const original = result.compareSource;
+  assert.equal(original.faces.length, 3);
+  assert.ok(bounds(original.verts).min[2] > 0.3);
+  assert.ok(
+    Math.abs(
+      bounds(result.verts).size[2] / 2 - (bounds(original.verts).min[2] + bounds(original.verts).max[2]) / 2,
+    ) < 0.01,
+  );
+  await self.onmessage({ data: { compare: true } });
+  assert.deepEqual(result.comparison, original);
+  // A round shape expands between original corners. Preserve points must
+  // still line up at the existing vertices after each normalisation.
+  const { SphereGeometry } = await import('three');
+  const xyz = new SphereGeometry(7, 13, 9).rotateZ(0.25).toNonIndexed().attributes.position.array;
+  await self.onmessage({
+    data: {
+      ...data,
+      preset: 'clean',
+      levels: 2,
+      parts: [{ ...part, xyz, colors: new Uint32Array(xyz.length / 9) }],
+    },
+  });
+  assert.ifError(result.error);
+  const reference = result.compareSource.verts;
+  assert.ok(Math.abs(Math.max(...bounds(reference).size) - 20) > 0.001);
+  assert.deepEqual(result.verts.slice(0, reference.length), reference);
 });

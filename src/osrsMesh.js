@@ -2,7 +2,7 @@ import { Color, SRGBColorSpace } from 'three';
 
 // Static OSRS models store delta-coded positions and reuse edges between
 // successive faces. The final two bytes identify the layout of the streams.
-export function osrsMesh(data, id, def = {}, scale = [128, 128, 128]) {
+export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
   const error = () => Error('Unsupported or incomplete OSRS model #' + id + '.');
   if (data.length < 18) throw error();
   const tag = data.readUInt16BE(data.length - 2);
@@ -59,16 +59,22 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128]) {
   if (priority === 255) take(count);
   take(groups * count);
   const flags = take(extended ? 0 : info * count);
-  take(skinBytes);
+  const vertexGroups = take(skinBytes);
   const alpha = take(hasAlpha * count);
   const next = deltas(indexBytes);
   const materials = take(hasTextures ? count * 2 : 0);
-  take(uvBytes);
+  const mapping = take(uvBytes);
   const shades = take(2 * count);
-  if (!extended) take(6 * textures);
+  let triangles = extended ? null : take(6 * textures);
   const dx = deltas(xBytes),
     dy = deltas(yBytes),
     dz = deltas(zBytes);
+  if (extended) {
+    // Type zero references a triangle in the vertex table. The other
+    // projection types have separate streams and use the colour fallback.
+    const simple = data.subarray(0, textures).filter((type) => type === 0).length;
+    triangles = take(simple * 6);
+  }
   const vertices = [];
   let x = 0,
     y = 0,
@@ -90,6 +96,16 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128]) {
     c,
     last = 0,
     fallback = 0;
+  if (extra) {
+    extra.textures = [];
+    if (extra.motion) {
+      extra.groups = skin ? Array.from(vertexGroups.subarray(0, points)) : [];
+      extra.indices = [];
+      extra.vertices = vertices.flat();
+    }
+  }
+  let textureIndex = 0;
+  const swaps = new Map(def.retextureFrom?.map((t, i) => [t, def.retextureTo[i]]));
   const index = () => (last += next());
   for (let i = 0; i < count; i++) {
     // Start a new triangle or carry one of the three oriented edges forward.
@@ -112,12 +128,20 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128]) {
     }
     c = index();
     if (!vertices[a] || !vertices[b] || !vertices[c]) throw error();
+    extra?.indices?.push(a, b, c);
     xyz.push(...vertices[a], ...vertices[b], ...vertices[c]);
     if (alpha[i] === 255) markers.push(i);
     const packed = shades.readUInt16BE(i * 2);
     const hsl = replacements.get(packed) ?? packed;
     if (flags[i] & 2 || (hasTextures && materials.readUInt16BE(i * 2))) {
       // Texture indices are not packed colours. Never present them as such.
+      if (extra) {
+        const tex = extended ? materials.readUInt16BE(i * 2) - 1 : packed;
+        const ref = extended ? (mapping[textureIndex++] ?? 0) - 1 : flags[i] >> 2;
+        const uv = projection(vertices, [a, b, c], triangles, ref, extended ? data : null);
+        if (uv)
+          extra.textures.push({ face: i, id: swaps.get(tex) ?? tex, uv, opacity: 1 - (alpha[i] ?? 0) / 255 });
+      }
       colors.push(0x92979c);
       fallback++;
     } else {
@@ -129,4 +153,31 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128]) {
     }
   }
   return { id, xyz, colors, markers, fallback, layers: [], maps: {} };
+}
+
+// Project a face onto the two axes of its texture triangle. The reference
+// can be shared by arbitrarily many faces, including mirrored UVs outside 0..1.
+function projection(vertices, face, triangles, ref, types) {
+  if (ref < 0) return [0, 0, 1, 0, 0, 1];
+  if (types?.[ref]) return null;
+  let offset = ref * 6;
+  if (types) for (let k = 0; k < ref; k++) if (types[k]) offset -= 6;
+  if (offset + 6 > triangles.length) return null;
+  const [a, b, c] = [0, 2, 4].map((k) => vertices[triangles.readUInt16BE(offset + k)]);
+  if (!a || !b || !c) return null;
+  const delta = (p) => p.map((x, i) => x - a[i]);
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const u = delta(b),
+    v = delta(c),
+    uu = dot(u, u),
+    uv = dot(u, v),
+    vv = dot(v, v),
+    det = uu * vv - uv * uv;
+  if (det <= 0) return null;
+  return face.flatMap((i) => {
+    const d = delta(vertices[i]),
+      x = dot(d, u),
+      y = dot(d, v);
+    return [(x * vv - y * uv) / det, (y * uu - x * uv) / det];
+  });
 }

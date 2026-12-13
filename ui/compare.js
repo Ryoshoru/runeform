@@ -2,6 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { bounds, arrange, inspect, withoutMarkers } from './geometry.js';
 import { create, dialog, action } from './studio.js';
+import { movable } from './movable.js';
 import { printPalette, paintSlots } from './palette.js';
 
 export function measurements({ verts: v, faces: f, open, bad }) {
@@ -230,10 +231,11 @@ export function compareModel({
   length,
   hide,
   parts,
+  textures,
   close,
 }) {
   const stage = document.getElementById('stage');
-  const sourceParts = parts.map((p) => (p.override == null ? p : { ...p, override: null }));
+
   const panel = create('div', null, 'wipe');
   const top = create('div', null, 'wipeControls');
   const handle = create('input', null, 'wipeHandle');
@@ -257,8 +259,9 @@ export function compareModel({
     notice.textContent = 'Measuring surfaces…';
     difference.classList.add('chosen');
     scan = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
+    const running = scan;
     scan.onmessage = ({ data }) => {
-      if (!panel.isConnected) return;
+      if (!panel.isConnected || running !== scan) return;
       if (data.error) {
         reset();
         notice.textContent = data.error;
@@ -285,11 +288,14 @@ export function compareModel({
   const cache = create('select');
   cache.setAttribute('aria-label', 'Compare cache snapshots');
   cache.append(
-    new Option('Processing', ''),
+    new Option('Original vs result', ''),
     ...options.filter((o) => o.value !== source).map((o) => new Option(o.text, o.value)),
   );
   cache.hidden = model.kind === 'player' || options.length < 2;
-  top.append(cache, difference, info, done);
+  cache.title = 'Compare a different cache snapshot';
+  if (!cache.hidden) body.prepend(create('span', 'Compare with'), cache);
+  body.append(difference);
+  top.append(info, done);
   panel.append(left, right, handle, line, top, legend);
   let token = 0,
     scan;
@@ -304,7 +310,12 @@ export function compareModel({
     difference.classList.remove('chosen');
     legend.hidden = true;
     labels(original, current, 'Original', 'Result');
-    notice.textContent = 'Before any cleanup or smoothing. Volume estimates require closed geometry.';
+    notice.textContent =
+      'Original shares the result’s scale and position. Volume estimates require closed geometry.';
+    const sourceParts =
+      textures && parts.some((p) => p.visible && p.layers?.length)
+        ? parts.map((p) => (p.override == null ? p : { ...p, override: null }))
+        : null;
     view.compare(original, null, sourceParts, hide);
   }
   cache.onchange = async () => {
@@ -338,6 +349,9 @@ export function compareModel({
   };
   handle.oninput = () => {
     panel.style.setProperty('--divide', handle.value + '%');
+    // Keep each label beside its half, and fade a side as it disappears.
+    left.style.opacity = Math.min(1, +handle.value / 7);
+    right.style.opacity = Math.min(1, (100 - handle.value) / 7);
     view.divide(+handle.value / 100);
   };
   function drag(e) {
@@ -357,17 +371,52 @@ export function compareModel({
     if (e.key === 'Escape') close();
   });
   stage.append(panel);
+  const releaseBar = movable(top, stage, 'Comparison');
+  // Anchor the details popover inside the viewport even after moving
+  // the toolbar into the upper half or against the right edge.
+  function placeInfo() {
+    if (!info.open) return;
+    const rect = top.getBoundingClientRect(),
+      area = stage.getBoundingClientRect();
+    const zoom = rect.width / top.offsetWidth;
+    const above = rect.top - area.top,
+      below = area.bottom - rect.bottom;
+    body.style.bottom = above >= below ? 'calc(100% + 6px)' : 'auto';
+    body.style.top = above >= below ? 'auto' : 'calc(100% + 6px)';
+    body.style.maxHeight = Math.max(50, Math.max(above, below) / zoom - 12) + 'px';
+    body.style.width = Math.min(300, (area.width - 14) / zoom) + 'px';
+    body.style.left = Math.min(0, (area.right - rect.left - 6) / zoom - body.offsetWidth) + 'px';
+  }
+  info.ontoggle = placeInfo;
+  const observer = new ResizeObserver(placeInfo);
+  observer.observe(stage);
+  top.querySelector('.grip').addEventListener('pointerdown', () => (info.open = false));
+  top.querySelector('.grip').addEventListener('keydown', () => (info.open = false));
   stage.classList.add('comparing');
   handle.oninput();
   reset();
   handle.focus({ preventScroll: true });
-  return () => {
+  function dispose() {
     token++;
     scan?.terminate();
     view.compare(null);
+    observer.disconnect();
+    releaseBar();
     stage.classList.remove('comparing');
     panel.remove();
+  }
+  dispose.update = (next) => {
+    token++;
+    original = next.original ?? original;
+    ({ current, parts, length, hide, textures } = next);
+    const measuring = !!scan;
+    if (cache.value) cache.onchange();
+    else {
+      reset();
+      if (measuring) difference.click();
+    }
   };
+  return dispose;
 }
 
 export function comparePalette({ mesh, visible, limit, threshold, locked, apply }) {

@@ -149,14 +149,29 @@ self.onmessage = async ({ data }) => {
           ? { ...original, colors: input }
           : original;
     if (kept && result.removed) result.textureParents = new Uint32Array(kept);
-    if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod);
+    // Keep references in the print coordinate frame. Every smoothing pass
+    // and the final wall repair can re-centre, ground and scale the figure.
+    // Only transform coordinates, never change the reference topology.
+    const followFit = (transform) => {
+      original = { ...original, verts: original.verts.map(transform) };
+      for (const part of partBounds) {
+        part.min = part.min.map(transform);
+        part.max = part.max.map(transform);
+        part.size = part.max.map((x, i) => x - part.min[i]);
+      }
+    };
+    if (data.levels)
+      result = subdivide(result, data.levels, length, data.smoothMethod, (transform) => {
+        followFit(transform);
+        if (data.cutouts) for (let i = 0; i < xyz.length; i++) xyz[i] = transform(xyz[i], i);
+      });
     const changes = [];
     if (baked) changes.push('Cape emblem traced from texture');
     if (solid) {
       const masks = data.cutouts
         ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked)
         : [];
-      result = await repair(result, length, data.wall, masks);
+      result = await repair(result, length, data.wall, masks, followFit);
       if (data.cutouts)
         changes.push(
           result.cutFaces
@@ -220,6 +235,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({
       ...result,
       ...active,
+      compareSource: data.withReference ? original : null,
       pieceReview: review,
       excluded,
       attached,

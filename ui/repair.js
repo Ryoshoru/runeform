@@ -159,7 +159,7 @@ function seal({ vertices: v, tri: f, paint }, thickness) {
   };
 }
 
-export async function repair(mesh, length, thickness, masks = []) {
+export async function repair(mesh, length, thickness, masks = [], onFit) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
@@ -203,12 +203,10 @@ export async function repair(mesh, length, thickness, masks = []) {
     const xyz = Float32Array.from(
       { length: keep.length * 9 },
       (_, i) =>
-        out.vertProperties[
-          3 * out.triVerts[3 * keep[Math.floor(i / 9)] + (Math.floor(i / 3) % 3)] + (i % 3)
-        ],
+        out.vertProperties[3 * out.triVerts[3 * keep[Math.floor(i / 9)] + (Math.floor(i / 3) % 3)] + (i % 3)],
     );
     const result = inspect(
-      fit(xyz, length),
+      fit(xyz, length, onFit),
       false,
       Uint32Array.from(keep, (i) => cutColors.get(i) ?? colors[out.faceID[i]]),
     );

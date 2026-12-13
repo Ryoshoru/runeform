@@ -245,7 +245,7 @@ test(
 );
 
 test(
-  'Old School archive resolves names and multi-part static models',
+  'Old School archive resolves multipart models, foliage textures, animation and printable poses',
   { skip: !process.env.OSRS_LIVE },
   async (t) => {
     const { server, url } = await start();
@@ -272,7 +272,46 @@ test(
         assert.ok(part.xyz.length && part.xyz.every(Number.isFinite));
         assert.equal(part.xyz.length, part.colors.length * 9);
       }
+      if (source === '2796' && kind === 'loc') {
+        assert.equal(model.parts[0].fallback, 0);
+        assert.equal(Object.keys(model.parts[0].maps).length, 2);
+        assert.equal(
+          model.parts[0].layers.reduce((sum, l) => sum + l.corners.length / 18, 0),
+          36,
+        );
+      }
       if (source === '2796' && kind === 'npc') {
+        const choices = await get('poses', 'npc', { id });
+        assert.ok(choices.some((p) => p.id === 90));
+        const args = { id, sequence: 90, percent: 35 };
+        const clip = motion(await get('pose', 'npc', { ...args, timeline: 1 }));
+        const live = clip.sample(35, {}, true);
+        const rig = skeleton(live.controlRig);
+        const joint = rig.nodes.find((n) => n.movable);
+        assert.ok(joint);
+        rig.reach(joint, joint.pos.clone().add({ x: 10, y: 15, z: 5 }));
+        const edit = { studio: { ...rig.save(), frame: 35 } };
+        // Studio serialises joint rotations to seven decimal places.
+        rig.load(edit.studio);
+        const baked = await get('pose', 'npc', { ...args, edit: JSON.stringify(edit) });
+        for (const [i, p] of live.parts.entries()) {
+          const expected = deform(p.xyz, p.weights, rig.index);
+          assert.deepEqual(new Float32Array(baked.parts[i].xyz), expected);
+        }
+        assert.ok(
+          baked.parts.some((p, i) => p.xyz.some((v, j) => Math.abs(v - live.parts[i].xyz[j]) > 0.001)),
+        );
+        for (const [npc, sequence] of [
+          [239, 4635],
+          [11278, 9177],
+          [2042, 5070],
+        ]) {
+          const anim = motion(await get('pose', 'npc', { ...args, id: npc, sequence, timeline: 1 }));
+          const start = anim.sample(0).parts.map((p) => p.xyz.slice());
+          assert.ok(
+            anim.sample(40).parts.some((p, i) => p.xyz.some((x, j) => Math.abs(x - start[i][j]) > 1)),
+          );
+        }
         assert.equal(model.parts.length, 5);
         assert.equal(
           model.parts.reduce((n, p) => n + p.colors.length, 0),
