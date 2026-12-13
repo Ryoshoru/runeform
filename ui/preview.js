@@ -1,3 +1,4 @@
+import { measure, fitDistance } from './framing.js';
 import { movingBody } from './motionPreview.js';
 import { textureGeometry } from './textures.js';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -15,7 +16,28 @@ export function preview(host) {
     camera = new T.PerspectiveCamera(36, 1, 0.1, 10000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
-  const render = () => renderer.render(scene, camera);
+  let comparison,
+    split = 0.5;
+  function render() {
+    if (!comparison) return renderer.render(scene, camera);
+    const { width: w, height: h } = renderer.getSize(new T.Vector2());
+    const cut = Math.round(w * split);
+    const { geometry, material } = mesh;
+    renderer.setScissorTest(true);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const surface = comparison[i];
+        mesh.geometry = surface?.geometry ?? geometry;
+        mesh.material = surface?.material ?? material;
+        renderer.setScissor(i ? cut : 0, 0, i ? w - cut : cut, h);
+        if (i ? cut < w : cut > 0) renderer.render(scene, camera);
+      }
+    } finally {
+      mesh.geometry = geometry;
+      mesh.material = material;
+      renderer.setScissorTest(false);
+    }
+  }
   controls.addEventListener('change', render);
   scene.add(new T.HemisphereLight(0xfffaff, 0x697f9f, 1.3));
   function light(color, strength, ...pos) {
@@ -69,7 +91,7 @@ export function preview(host) {
   ghost.visible = false;
   ghost.renderOrder = 9;
   scene.add(ghost);
-  let sourceFaces, renderFaces, duplicates;
+  let textureParents, sourceFaces, renderFaces, duplicates;
   let topology,
     tree,
     textured,
@@ -100,39 +122,9 @@ export function preview(host) {
   const directions = { '3D': [0.42, -1, 0.56], Front: [0, -1, 0], Side: [1, 0, 0], Top: [0, -0.00001, 1] };
   let framedDistance = 0,
     extent;
-  // Measure the actual projected extents once per frame. A bounding sphere
-  // wastes most of a tall cover screen on narrow, upright player models.
-  function measure(dir) {
-    const right = new T.Vector3().crossVectors(camera.up, dir).normalize();
-    const up = dir.clone().cross(right);
-    const v = new T.Vector3();
-    const positions = topology?.attributes.position;
-    let x = 0,
-      y = 0,
-      depth = 0;
-    for (let i = 0; positions && i < positions.count; i++) {
-      v.fromBufferAttribute(positions, i).sub(controls.target);
-      x = Math.max(x, Math.abs(v.dot(right)));
-      y = Math.max(y, Math.abs(v.dot(up)));
-      depth = Math.max(depth, v.dot(dir));
-    }
-    return { x, y, depth };
-  }
   function fit() {
     const radius = Math.hypot(...size) / 2;
-    const tangent = Math.tan((camera.fov * Math.PI) / 360);
-    let distance = (radius * 0.98) / Math.sin(Math.atan(tangent * Math.min(camera.aspect, 1)));
-    if (document.body.classList.contains('compact') && extent?.x && extent?.y) {
-      const h = host.clientHeight,
-        w = host.clientWidth;
-      const focus = document.body.classList.contains('focusView');
-      const sideTools = h < 420 && w >= 540 && h >= 240;
-      const usableWidth = sideTools && !focus ? w - 130 : w;
-      const usableHeight = focus || sideTools || h < 200 ? h : h - (h >= 465 ? 190 : 120);
-      distance =
-        extent.depth +
-        Math.max((extent.x * h) / usableWidth, (extent.y * h) / usableHeight) / (tangent * 0.93);
-    }
+    const distance = fitDistance(camera, host, radius, extent);
     controls.minDistance = radius * 0.025;
     controls.maxDistance = distance * 5;
     camera.near = radius * 0.001;
@@ -144,7 +136,7 @@ export function preview(host) {
     mode = next;
     const dir = new T.Vector3(...directions[mode]).normalize();
     controls.target.set(0, 0, size[2] / 2);
-    extent = measure(dir);
+    extent = measure(camera, dir, topology?.attributes.position, controls.target);
     framedDistance = fit();
     camera.position.copy(dir).multiplyScalar(framedDistance).add(controls.target);
     controls.update();
@@ -166,8 +158,46 @@ export function preview(host) {
     controls.update();
     render();
   }).observe(host);
+  // Both halves use the same camera, lighting and pixel coordinates. Reuse
+  // the live surface on the right, including paint, texture and mono modes.
+  function surface(data, parts, hide) {
+    if (!data) return null;
+    const g = new T.BufferGeometry();
+    const xyz = new Float32Array(data.faces.length * 3);
+    const rgb = new Float32Array(xyz.length),
+      c = new T.Color();
+    data.faces.forEach((v, i) => {
+      xyz.set(data.verts.subarray(3 * v, 3 * v + 3), 3 * i);
+      if (i % 3 === 0) c.setHex(data.colors?.[i / 3] ?? 0xe6e1d8);
+      c.toArray(rgb, 3 * i);
+    });
+    g.setAttribute('position', new T.BufferAttribute(xyz, 3));
+    g.setAttribute('color', new T.BufferAttribute(rgb, 3));
+    g.computeVertexNormals();
+    const textured = parts && textureGeometry(g, parts, hide, 0);
+    const material = textured?.materials ?? overlay.clone();
+    for (const m of [material].flat()) m.wireframe = mat.wireframe;
+    return {
+      geometry: textured?.geometry ?? g,
+      material,
+      dispose() {
+        if (textured) textured.dispose();
+        else material.dispose();
+        g.dispose();
+      },
+    };
+  }
   let moving;
   return {
+    compare(a, b, parts, hide) {
+      comparison?.forEach((s) => s?.dispose());
+      comparison = a ? [surface(a, parts, hide), surface(b)] : null;
+      render();
+    },
+    divide(fraction) {
+      split = fraction;
+      render();
+    },
     animate(frame, parts, length, hideMarkers, mono, withTextures) {
       if (!moving) {
         moving = movingBody(parts, length, hideMarkers, mono, withTextures, mat.wireframe);
@@ -186,6 +216,18 @@ export function preview(host) {
       if (redraw) render();
     },
     frame,
+    directions,
+    zoom: () => camera.position.distanceTo(controls.target) / framedDistance,
+    direction: () => camera.position.clone().sub(controls.target).normalize().toArray(),
+    orient(dir, zoom) {
+      extent = measure(camera, new T.Vector3(...dir), topology.attributes.position, controls.target);
+      framedDistance = fit();
+      const d = framedDistance * zoom;
+      mode = document.querySelector('#angles .on').textContent;
+      camera.position.copy(controls.target).addScaledVector(new T.Vector3(...dir), d);
+      controls.update();
+      render();
+    },
     snapshot() {
       render();
       const canvas = document.createElement('canvas');
@@ -235,11 +277,15 @@ export function preview(host) {
     },
     wire(flag) {
       mat.wireframe = flag;
+      for (const surface of comparison ?? [])
+        if (surface) for (const m of [surface.material].flat()) m.wireframe = flag;
       updateSurface();
     },
     textures(parts, hideMarkers, levels) {
       textured?.dispose();
-      textured = parts ? textureGeometry(display, parts, hideMarkers, levels, sourceFaces) : null;
+      textured = parts
+        ? textureGeometry(display, parts, hideMarkers, levels, sourceFaces, textureParents)
+        : null;
       updateSurface();
     },
     diagnostic(colors, reference) {
@@ -325,6 +371,7 @@ export function preview(host) {
       render();
     },
     show(data, reset) {
+      if (!data.filtered) textureParents = data.textureParents;
       this.endMotion(false);
       ghost.visible = marker.visible = false;
       sourceFaces = data.sourceFaces;

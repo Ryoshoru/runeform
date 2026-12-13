@@ -46,7 +46,7 @@
       <button id="focusView" class="icon" aria-label="Hide controls">
         <i data-lucide="maximize-2"></i>
       </button>
-      <button id="help" class="icon" title="About and shortcuts" aria-label="Help">
+      <button id="help" class="icon" title="Interface scale, help and shortcuts" aria-label="Help">
         <i data-lucide="circle-help"></i>
       </button>
     </header>
@@ -81,7 +81,7 @@
             </div>
             <div class="caption">
               <span id="resultsLabel">Quick picks</span><span id="count"></span
-              ><button id="gallery" class="tool" hidden>Gallery</button>
+              ><button id="gallery" class="tool">Gallery</button>
             </div>
             <div id="results"></div>
             <div id="cacheChoice"></div>
@@ -92,8 +92,8 @@
               <span id="coverage"></span>
             </div>
             <div class="segment" id="modes">
-              <button value="full">Full colour</button>
-              <button value="filament" class="on">Filaments</button>
+              <button value="full" class="on">Full colour</button>
+              <button value="filament">Filaments</button>
               <button value="mono">Mono</button>
             </div>
             <div id="textureControls" hidden>
@@ -226,7 +226,6 @@
                   </select></label
                 >
               </div>
-              <button id="compare" class="tool">Compare models</button>
               <p id="smoothHint" class="helper" hidden></p>
               <div id="baseSettings" hidden>
                 <div class="baseFields">
@@ -442,6 +441,7 @@
             <button id="inspectPrint" title="Toggle print inspection" hidden>
               <i data-lucide="activity"></i> Inspect
             </button>
+            <button title="Compare original and result" aria-label="Compare models" id="compare" class="icon" hidden><i data-lucide="columns-2"></i></button>
             <button title="Paint surface (B)" aria-label="Paint surface" id="brush" class="icon" disabled>
               <i data-lucide="paintbrush"></i>
             </button>
@@ -523,6 +523,7 @@
       <p id="playerIntro">
         Enter an RS3 display name to look up its public appearance on RuneScape. No sign-in is needed.
       </p>
+      <p>Old outfit? Equip it the way you want, take a new portrait at the Photo Booth near Falador, then import again. The portrait may take time to update.</p>
       <form id="avatarForm">
         <label
           >Display name<input
@@ -557,6 +558,13 @@
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
       <h2>Runeform 1.3</h2>
+      <label class="row">Interface scale
+        <select id="interfaceScale">
+          <option value="80">80%</option><option value="90">90%</option>
+          <option value="100" selected>100%</option><option value="110">110%</option>
+          <option value="120">120%</option><option value="130">130%</option>
+        </select>
+      </label>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -570,13 +578,12 @@
         its position in cache units, yaw or scale. Visible parts share a single final scale.
       </p>
       <p>
-        Exports contain static geometry. Original preserves triangles. Clean removes duplicate and
+        Exports contain static geometry. Original preserves the source surface in Full colour. Clean removes duplicate and
         degenerate faces. FDM solid can join overlapping parts and close holes. Inspect detached shells,
         thin areas and supports in your slicer.
       </p>
       <p>
-        Original + Full colour shows diffuse textures and transparency. GLB keeps the maps. Original STL and
-        3MF keep solid triangles. Try physical texture cutouts under Advanced settings in FDM or SLA. Switch
+        Full colour shows textures and transparency in Original and Clean. GLB keeps the maps. STL and 3MF use geometry. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts under Advanced settings in FDM or SLA. Switch
         off Original textures for the printable view. Filaments groups similar colours by area. Click a
         swatch to change a group, or expand a part to override its colour. Changing the model or palette
         limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
@@ -635,7 +642,7 @@
       <p>Powered by Skillbert’s RSMV and OpenRS2. Use game assets for personal projects.</p>
       <details id="licensing">
         <summary>Software licence and notices</summary>
-        <p>Runeform’s original code is available under GPLv3, without warranty.</p>
+        <p>Runeform’s original code is available under GPLv3, without warranty. This licence grants no rights to sell RuneScape models, textures or prints.</p>
         <p>
           <a href="./license.txt">GPLv3</a> ·
           <a href="./notices.txt">Source and third-party notices</a>

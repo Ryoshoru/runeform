@@ -22,7 +22,7 @@ Use the launch link above in a current browser with WebGL 2 and WebAssembly. No 
 
 Open the folder icon to revisit the last eight non-player models in their original cache snapshots. This list remembers model IDs and variants. Save a project to keep edits.
 
-Use **Gallery** above the search results to preview six models at a time. Each preview uses the currently selected cache. Choose a variant in the tile before opening it. To keep a particular setup, use the **folder icon → Save favourite**. Enter a collection name to group related models.
+Open **Gallery** above the results for 12 previews per page. It starts with your search and category. Clear the query to browse quick picks followed by the cache’s internal name index. Some entries are variants or have no renderable mesh. Older snapshots can lack the index. Enter an ID to try a direct lookup. The sidebar still lists quick picks or the first 60 search matches. Choose a variant in the tile before opening it. To keep a particular setup, use the **folder icon → Save favourite**. Enter a collection name to group related models.
 
 - **Save file** writes a local `.runeform` recipe. **Open file** rebuilds the scene from that exact cache snapshot. The file records model IDs, the pose, transforms, print setup, colour overrides, the active paint layer and loose-piece choices. The app checks mesh identity before replaying face-specific edits. Slicer templates and temporary split previews are separate. A project does not embed game assets.
 - **Undo** and **Redo** revisit recent project states. The brush still has separate stroke history. Local autosave keeps the latest successful setup. To return to it after a reload, open the folder and choose **Autosave** before making new edits. Download a file to keep a durable copy. Clearing site storage removes local saves, favourites, saved poses and spools.
@@ -32,7 +32,7 @@ Use **Gallery** above the search results to preview six models at a time. Each p
 
 Open an NPC or player body. The **Pose** menu loads automatically. Pick an animation and press **Play**, or drag the slider to find a frame. Pause or release the slider to prepare that frame for export.
 
-On desktop, **Pose studio** expands the viewport and puts animation and joint controls in the right sidebar. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
+On desktop, **Pose studio** folds away the left sidebar and puts animation and joint controls on the right. Camera direction, relative zoom, grid, shading and the angle buttons carry across. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
 
 ![Pose studio showing Amascut’s right knee, the floating rotation tool and the animation timeline in the sidebar](pose-studio.png)
 
@@ -42,7 +42,11 @@ On desktop, **Pose studio** expands the viewport and puts animation and joint co
 - **Check overlaps** highlights faces involved in new triangle crossings in red after you release a control. It compares with the starting frame, including equipped items, up to 80,000 triangles. It can miss contact and coplanar surfaces. Review the final mesh and slicer preview.
 - Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Cancel** discards unapplied changes. Escape also works on desktop.
 
-The status line reports the active joints and roots in the selected animation. The default view draws links through hidden helper joints. **All joints** exposes their handles. In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
+The status line reports the active joints and roots in the selected animation. The default view draws links through hidden helper joints. It shows named handles or, for unnamed rigs, up to 18 movable pivots prioritised by link length and spaced at least 6.7% of the body size apart. The selected joint and pins remain visible with **Handles** enabled. **All joints** exposes the rest.
+
+**How far does a drag reach?** Check the joint numbers under the tools. Drag can turn the parent and grandparent to reach a target. A single pivot turns only the parent. Every child follows its parent. On the King Black Dragon, dragging foot 114 can turn elbow 116 and shoulder 118. Dragging 116 stops at 118, before the shared torso joint 216. Rotate acts on the selected pivot and its descendants. Moving Hips shifts the whole body. Pins and mirroring may adjust other limbs.
+
+In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
 
 The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
 
@@ -87,7 +91,7 @@ For a locally hosted session with desktop cache access, run `npm run web` and op
 ## Try a first print
 
 1. Open **NPCs → King Black Dragon**, or type **50** and press Enter. This is the default selection. Initial loading can take a little while as the indexes are downloaded and decoded.
-2. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
+2. Use **Help → Interface scale** to resize controls on this device. Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to frame the model and **/** to search.
 3. Switch between body and head where available. Uncheck individual model IDs to hide them. Use **+** beside another result to append its default variant. Expand a part to change its translation in game units, yaw around the shared origin or scale. Opening a result normally, changing variant or switching snapshot replaces the assembly. Edits are in memory.
 4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **FDM solid → Balanced**, a **120 mm** longest side and **Mesh smoothing → Off**. Select the nozzle you plan to use. Switch between Original and FDM solid to compare the horns, jaws and wing edges from the same camera angle.
 5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
@@ -99,7 +103,7 @@ Choose **Player** above the search box. You only need the public RuneScape appea
 - **GitHub Pages** — Enter the RS3 display name, choose **Open appearance.dat** and copy the full line from RuneScape into **Appearance code**. If the browser downloads a file instead, choose that file. Click **Load player**. The official appearance endpoint restricts cross-origin browser reads, so this version uses a manual import and no third-party proxy.
 - **Desktop and local server** — Enter the name and click **Load player** for a direct lookup. Pasting a code or selecting a file also works. A supplied code takes precedence over the name.
 - Select **Body** or **Head** where available. Hover over the slot labels for item names. Hide or transform individual parts, choose a body pose, then use the same print and colour settings as an NPC. Loading a new player replaces the assembly and paint layers.
-- The appearance reflects public portrait data. It can be out of date, unavailable or incomplete. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
+- The appearance reflects public portrait data. To change it, wear the desired outfit, take a new portrait at the [Photo Booth southwest of Falador](https://runeapps.org/modelviewer_about), then fetch the appearance again. A saved code stays frozen. No fixed refresh time is guaranteed. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
 
 ## Smoothing
 
@@ -113,17 +117,17 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 | Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
 | Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
 
-**Compare models** opens two linked 3D views with orbit and zoom. Use **Show slider** to sweep across the same view. **Show changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
+Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Both share a camera. **Details** shows dimensions and triangle counts. **Done** closes comparison. **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
 
 For non-player models select another cache in the comparison to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
 
 ## View the original textures
 
-Select **Original → Full colour** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
+New models open in **Full colour**. Select **Original** or **Clean** and choose **Top** on the King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
 
 - A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
-- **3MF** uses sampled face colours. **STL** contains the triangles only. In Original and Clean, transparent pixels leave the underlying triangles intact.
-- Filaments, Clean, FDM solid and SLA resin show the printable triangles. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
+- **3MF** uses sampled face colours. **STL** contains the triangles only. In Full colour, Original and Clean keep the underlying triangles at transparent pixels.
+- Filaments, Mono, FDM solid and SLA resin show the printable triangles. For supported skillcapes these modes trace the small transparent emblem layer into a shallow relief. Other decals and printed detail inside the icon can still lose colour or disappear at small sizes. Check loose pieces and the sliced preview. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
 
 ## Physical texture cutouts (beta)
 

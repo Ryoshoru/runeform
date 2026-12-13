@@ -1,3 +1,4 @@
+import { measure, fitDistance } from './framing.js';
 import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -54,8 +55,7 @@ export function poseView(host, panel, box, create, action, changed) {
   const hint = create('div', null, 'ikHint');
   const goal = create('div', null, 'ikGoal');
   goal.hidden = true;
-  const viewButtons = create('div', null, 'toolRow ikViews');
-  host.append(canvas, lines, handles, top, status, hint, goal, viewButtons);
+  host.append(canvas, lines, handles, top, status, hint, goal);
   const chain = lines.getContext('2d');
   const select = create('select');
   select.setAttribute('aria-label', 'Joint');
@@ -133,14 +133,24 @@ export function poseView(host, panel, box, create, action, changed) {
   tools.append(pin, feet, plant);
   history.append(undo, redo, reset);
   top.append(history);
-  for (const [label, d] of [
-    ['3D', [0.45, -1, 0.27]],
-    ['Front', [0, -1, 0.03]],
-    ['Side', [1, 0, 0.03]],
-    ['Top', [0, -0.00001, 1]],
-  ]) {
-    viewButtons.append(button(label, () => frame(d)));
-  }
+  const viewport = host.parentElement.viewport;
+  const enabled = (id) => document.getElementById(id).classList.contains('on');
+  grid.visible = enabled('grid');
+  mat.wireframe = enabled('wire');
+  host.cameraTools = {
+    frame: (label) => frame(viewport.directions[label]),
+    grid() {
+      grid.visible = !grid.visible;
+      render();
+      return grid.visible;
+    },
+    wire(flag) {
+      mat.wireframe = flag;
+      render();
+    },
+  };
+  all.parentElement.title =
+    'Show every joint, including small pivots. The default shows named handles or a spaced selection on unnamed rigs.';
   const control = create('section', null, 'ikControls');
   control.append(create('h3', 'Joint controls'), select, tools, opts, pole, explain, checks, report);
   panel.append(control);
@@ -166,9 +176,15 @@ export function poseView(host, panel, box, create, action, changed) {
   function footNodes() {
     return rig.nodes.filter((n) => / (foot|paw)$/.test(n.label ?? '') && n.movable);
   }
-  function frame(dir = [0.45, -1, 0.27]) {
+  let extent, distance;
+  function fit() {
+    return fitDistance(camera, host, size * 0.6, extent);
+  }
+  function frame(dir = viewport.directions[document.querySelector('#angles .on').textContent], zoom = 1) {
     if (!rig) return;
-    const dist = (size * 1.93) / Math.min(1, camera.aspect);
+    extent = measure(camera, vector().fromArray(dir).normalize(), mesh.geometry.attributes.position, center);
+    distance = fit();
+    const dist = distance * zoom;
     camera.near = dist / 1000;
     camera.far = dist * 60;
     camera.updateProjectionMatrix();
@@ -228,11 +244,13 @@ export function poseView(host, panel, box, create, action, changed) {
     lines.height = h * 2;
     chain.scale(2, 2);
     const aspect = w / h;
-    if (rig && chosen && aspect !== camera.aspect) {
-      const ratio = Math.min(1, camera.aspect) / Math.min(1, aspect);
+    camera.aspect = aspect;
+    if (rig && chosen && distance) {
+      const next = fit();
+      const ratio = next / distance;
+      distance = next;
       camera.position.sub(orbit.target).multiplyScalar(ratio).add(orbit.target);
     }
-    camera.aspect = aspect;
     camera.updateProjectionMatrix();
     render();
   }
@@ -276,6 +294,11 @@ export function poseView(host, panel, box, create, action, changed) {
           : mode === 'translate'
             ? 'Drag an arrow to move along one axis.'
             : 'Drag a dot to move the limb. Orbit to change the drag plane.';
+    if (!chosen.pin && !chosen.translate) {
+      const pivot = mode === 'rotate' ? chosen : chosen.two ? chosen.up.up : chosen.up;
+      const path = chosen === pivot ? [pivot] : chosen.two ? [pivot, chosen.up, chosen] : [pivot, chosen];
+      explain.textContent += ' ' + path.map((n) => '#' + n.id).join(' → ') + '. Children follow the pivot.';
+    }
     hint.textContent = 'Orbit on empty space  ·  Scroll to zoom  ·  Right-drag to pan';
     status.textContent =
       name(chosen) +
@@ -628,7 +651,8 @@ export function poseView(host, panel, box, create, action, changed) {
     stack = [];
     cursor = -1;
     resize();
-    if (!keep) frame();
+    if (!keep) frame(viewport.direction(), viewport.zoom());
+    host.classList.add('loaded');
     choose(
       (keep && rig.index.get(previous)) ||
         options.find((n) => n.label === 'Left hand' || n.label === 'Centre head') ||
@@ -663,6 +687,13 @@ export function poseView(host, panel, box, create, action, changed) {
       gizmo.dispose();
       mesh.geometry.dispose();
       mat.dispose();
+      if (rig && distance)
+        viewport.orient(
+          camera.position.clone().sub(orbit.target).normalize().toArray(),
+          camera.position.distanceTo(orbit.target) / distance,
+        );
+      if (grid.visible !== enabled('grid')) viewport.grid();
+      viewport.wire(enabled('wire'));
       grid.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

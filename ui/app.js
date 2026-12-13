@@ -1,3 +1,4 @@
+import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
 import { arrangeScene } from './scene.js';
@@ -11,6 +12,7 @@ import { request as browserRequest } from '../browser/client.js';
 import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
+  Columns2,
   FolderOpen,
   Maximize2,
   Minimize2,
@@ -72,6 +74,7 @@ createIcons({
   icons: {
     User,
     Boxes,
+    Columns2,
     FolderOpen,
     Maximize2,
     Minimize2,
@@ -108,7 +111,7 @@ let preset = 'raw',
   ready = false,
   view,
   brush;
-let mode = 'filament',
+let mode = 'full',
   sourceColors,
   swatches = [],
   slots,
@@ -132,8 +135,24 @@ let sourceFaces,
   slicer,
   paletteMesh,
   protectedColors = [];
+let stopCompare;
+function closeCompare() {
+  stopCompare?.();
+  stopCompare = null;
+  $('compare').classList.remove('on');
+  $('compare').setAttribute('aria-pressed', 'false');
+}
 $('compare').onclick = () => {
-  if (!ready || busy || planIndex != null) return;
+  if (stopCompare) return closeCompare();
+  if (animating || !ready || busy || planIndex != null) return;
+  mobile.close();
+  pieces.stop();
+  if (inspectionActive()) {
+    $('overlay').value = 'off';
+    $('section').value = 100;
+    updateReport(null);
+    updateCut();
+  }
   brush.stop();
   block('Preparing comparison…');
   worker.postMessage({ compare: true });
@@ -312,7 +331,7 @@ function applyColors() {
   const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
   const display = painted && sourceFaces ? Uint32Array.from(sourceFaces, (i) => painted[i]) : painted;
   const eligible =
-    preset === 'raw' &&
+    (preset === 'raw' || preset === 'clean') &&
     mode === 'full' &&
     parts.some((p) => p.visible && p.override == null && p.layers?.length);
   $('textureControls').hidden = !eligible;
@@ -409,10 +428,15 @@ $('limit').onchange = () => {
 };
 $('modes').onclick = (e) => {
   if (!e.target.value || e.target.value === mode) return;
+  const rebuild =
+    !printing() &&
+    (mode === 'full' || e.target.value === 'full') &&
+    parts.some((p) => p.visible && p.layers?.some((l) => isEmblem(p, l)));
   mode = e.target.value;
   updateExport();
   select('modes', e.target);
-  recolor();
+  if (rebuild) processMesh();
+  else recolor();
 };
 const names = { player: 'Player', npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
 const presets = { raw: 'Source mesh', clean: 'Clean mesh', solid: 'FDM solid', sla: 'SLA resin' };
@@ -427,7 +451,10 @@ let frameBuild = false;
 function block(text, interruptible = false) {
   frameBuild = interruptible;
   busy = !!text;
-  if (busy) brush?.stop();
+  if (busy) {
+    closeCompare();
+    brush?.stop();
+  }
   if (!busy) $('cancel').hidden = true;
   $('brush').disabled =
     busy || !ready || mode === 'mono' || planIndex != null || inspectionActive() || pieces.highlighting();
@@ -458,6 +485,18 @@ function fail(err) {
   message(err.message || String(err), true);
 }
 $('dismiss').onclick = () => message('');
+const scale = $('interfaceScale');
+scale.value = String(stored('interfaceScale', 100));
+if (!scale.value) scale.value = '100';
+function scaleUI() {
+  document.documentElement.style.setProperty('--ui', Number(scale.value) / 100);
+  document.body.classList.toggle('largeUI', Number(scale.value) > 110);
+}
+scaleUI();
+scale.onchange = () => {
+  scaleUI();
+  persist('interfaceScale', Number(scale.value));
+};
 $('help').onclick = () => $('about').showModal();
 // Electron disables pop-ups. Read the same bundled files in Help on every platform.
 for (const link of $('licensing').querySelectorAll('a')) {
@@ -514,20 +553,17 @@ function highlight() {
   for (const row of $('results').children)
     row.classList.toggle('on', model?.kind === kind && model?.id === Number(row.dataset.id));
 }
-let galleryEntries = [];
 $('gallery').onclick = () => {
-  const category = kind;
-  browseGallery(
-    galleryEntries,
-    (id, variant) => api('model', { kind: category, id, variant }),
-    (id, variant) => {
-      $('studio').close();
-      load(id, false, variant, category);
-    },
-  );
+  browseGallery(kind, $('query').value, api, (category, id, variant, q) => {
+    $('studio').close();
+    kind = category;
+    select('kinds', $('kinds').querySelector('[value="' + kind + '"]'));
+    $('query').value = q;
+    search();
+    load(id, false, variant, category);
+  });
 };
 async function search() {
-  $('gallery').hidden = true;
   const seq = ++searchIndex,
     q = $('query').value.trim();
   show('resultsLabel', q ? 'Search results' : 'Quick picks');
@@ -537,8 +573,6 @@ async function search() {
     const list = await api('search', { q });
     if (seq !== searchIndex) return;
     $('results').replaceChildren();
-    galleryEntries = list;
-    $('gallery').hidden = !list.length;
     show('count', list.length === 60 ? '60+' : list.length);
     if (!list.length) $('results').append(el('p', 'note', 'No matches. Try fewer words or enter an ID.'));
     for (const { id, name } of list) {
@@ -603,7 +637,7 @@ function updateProfile() {
 if (__PAGES__) {
   show(
     'playerIntro',
-    'Enter a display name to open the public appearance on RuneScape, or use a saved code below. No sign-in is needed.',
+    'RuneScape blocks automatic reads from this site. Open your public appearance and paste the code or choose the downloaded file.',
   );
   show(
     'pasteHint',
@@ -889,6 +923,16 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       parts = [];
       $('cutouts').checked = false;
       for (const saved of Object.values(preferences)) saved.settings.cutouts = false;
+      if (
+        !model ||
+        model.kind !== data.kind ||
+        model.id !== data.id ||
+        (category === 'player' && model.appearance !== data.appearance)
+      ) {
+        mode = 'full';
+        select('modes', $('modes').querySelector('[value=full]'));
+        $('textures').checked = true;
+      }
       model = data;
       protectedColors = [];
       if (data.kind !== 'player') {
@@ -942,6 +986,7 @@ function cancelFrameBuild() {
   block('');
 }
 function motionMode(on) {
+  if (on) closeCompare();
   if (animating === on) return;
   animating = on;
   if (on) {
@@ -1007,7 +1052,9 @@ const playback = timeline({
   },
 });
 $('poseStudio').onclick = () => {
+  closeCompare();
   brush.stop();
+  $('stage').viewport = view;
   posing(
     model,
     poseState,
@@ -1235,6 +1282,7 @@ function inspectionActive() {
   return printing() && ($('overlay').value !== 'off' || $('section').value !== '100');
 }
 function updateCut() {
+  if (stopCompare) closeCompare();
   const value = Number($('section').value);
   view.section(value === 100 ? null : value / 100);
   probe.hidden = value !== 100;
@@ -1463,6 +1511,8 @@ function processMesh(reset = false, quiet = false) {
         ? 'Clean and smooth the mesh without sealing holes.'
         : 'Weld coincident vertices and remove duplicate and zero-area triangles.',
     );
+  if (!printing() && mode !== 'full' && parts.some((p) => p.visible && p.layers?.some((l) => isEmblem(p, l))))
+    $('description').textContent += ' Skillcape symbols use raised geometry.';
   const baseOn = printing() && $('base').value !== 'off';
   const reveal = baseOn && $('baseSettings').hidden;
   $('baseSettings').hidden = !baseOn;
@@ -1540,7 +1590,12 @@ function processMesh(reset = false, quiet = false) {
         brush.painted ??
         (mode === 'mono' ? undefined : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
       const colors = paint && sourceFaces ? Uint32Array.from(sourceFaces, (i) => paint[i]) : paint;
-      compareModel({
+      $('compare').classList.add('on');
+      $('compare').setAttribute('aria-pressed', 'true');
+      stopCompare = compareModel({
+        view,
+        parts,
+        close: closeCompare,
         original: r.comparison,
         current: { ...currentMesh, colors },
         model,
@@ -1657,8 +1712,12 @@ function processMesh(reset = false, quiet = false) {
   };
   worker.postMessage({
     restore: restoring?.selection ? { ...restoring.selection, key: restoring.key } : null,
+    bakeEmblems: printing() || mode !== 'full',
     parts: parts.map(({ maps, layers, ...p }) =>
-      printing() && $('cutouts').checked && p.visible ? { ...p, maps, layers } : p,
+      p.visible &&
+      ((printing() && $('cutouts').checked) || (p.slot === 'Cape' && (printing() || mode !== 'full')))
+        ? { ...p, maps, layers }
+        : p,
     ),
     cutouts: printing() && $('cutouts').checked,
     fix: printing() && $('fix').checked,
@@ -1794,17 +1853,18 @@ $('export').onclick = async () => {
     fail(e);
   }
 };
-$('frame').onclick = () => view.frame();
+const activeView = () => document.querySelector('.ikStage')?.cameraTools ?? view;
+$('frame').onclick = () => activeView().frame();
 $('angles').onclick = (e) => {
   if (e.target.tagName === 'BUTTON') {
     select('angles', e.target);
-    view.frame(e.target.textContent);
+    activeView().frame(e.target.textContent);
   }
 };
-$('grid').onclick = () => $('grid').classList.toggle('on', view.grid());
+$('grid').onclick = () => $('grid').classList.toggle('on', activeView().grid());
 for (const id of ['wire', 'shaded'])
   $(id).onclick = () => {
-    view.wire(id === 'wire');
+    activeView().wire(id === 'wire');
     $('wire').classList.toggle('on', id === 'wire');
     $('shaded').classList.toggle('on', id === 'shaded');
   };
@@ -1825,6 +1885,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (busy) return;
+  if (e.key === 'Escape' && stopCompare) return closeCompare();
   if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
     e.preventDefault();

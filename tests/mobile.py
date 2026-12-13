@@ -34,6 +34,13 @@ def exercise(page, url):
 
     ready()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
+    assert find("#modes .on").get_attribute("value") == "full"
+    find("#compare").tap()
+    find(".wipeLine").wait_for()
+    find(".wipeHandle").press("ArrowRight")
+    assert find(".wipeHandle").input_value() == "51"
+    find(".wipeControls button:last-child").tap()
+    assert not find(".wipeLine").count()
     find("#focusView").tap()
     assert not find("#dock").is_visible()
     layout(818, 344)
@@ -58,6 +65,9 @@ def exercise(page, url):
     assert not find("#studio").is_visible()
     find(".ikTabs button[value=Joints]").tap()
     assert find(".ikControls select").is_visible()
+    assert find("#angles").is_visible()
+    find(".ikControls select").select_option("116")
+    assert "Pivot" in find(".ikStatus").inner_text()
     first = find(".ikStage").bounding_box()["height"]
     find(".ikCollapse").tap()
     assert find(".ikStage").bounding_box()["height"] > first

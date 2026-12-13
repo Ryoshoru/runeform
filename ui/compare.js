@@ -219,73 +219,100 @@ function pair(title) {
   return { top, canvas, notice, content, active, load, paint, draw, pick, box };
 }
 
-export function compareModel({ original, current, model, options, source, api, length, hide }) {
-  const v = pair('Compare models');
-  const hint =
-    'Drag to orbit both views. Volumes are estimates for closed geometry. Colours use face samples.';
-  v.load(original, current, 'Before processing', 'Current result');
-  v.notice.textContent = hint;
-  const difference = action('Show changes', () => {
-    if (scan) {
-      reset();
-      return;
-    }
-    v.notice.textContent = 'Measuring both surfaces…';
+export function compareModel({
+  view,
+  original,
+  current,
+  model,
+  options,
+  source,
+  api,
+  length,
+  hide,
+  parts,
+  close,
+}) {
+  const stage = document.getElementById('stage');
+  const sourceParts = parts.map((p) => (p.override == null ? p : { ...p, override: null }));
+  const panel = create('div', null, 'wipe');
+  const top = create('div', null, 'wipeControls');
+  const handle = create('input', null, 'wipeHandle');
+  handle.type = 'range';
+  handle.min = 0;
+  handle.max = 100;
+  handle.value = 50;
+  handle.setAttribute('aria-label', 'Original and result divider');
+  const line = create('div', '↔', 'wipeLine');
+  const left = create('span', null, 'wipeLeft'),
+    right = create('span', null, 'wipeRight');
+  const info = create('details', null, 'wipeInfo');
+  const stats = create('div');
+  const notice = create('p');
+  const body = create('div');
+  body.append(stats, notice);
+  info.append(create('summary', 'Details'), body);
+  const done = action('Done', close);
+  const difference = action('Changes', () => {
+    if (scan) return reset();
+    notice.textContent = 'Measuring surfaces…';
     difference.classList.add('chosen');
     scan = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
     scan.onmessage = ({ data }) => {
-      if (!v.active()) return;
+      if (!panel.isConnected) return;
       if (data.error) {
         reset();
-        v.notice.textContent = data.error;
+        notice.textContent = data.error;
+        info.open = true;
         return;
       }
-      v.paint(0, data.removed.colors);
-      v.paint(1, data.added.colors);
-      v.draw();
-      v.notice.textContent =
-        'Distance to the other surface · teal under 0.1 mm, amber up to 0.5 mm, red above. Peak before ' +
+      view.compare({ ...original, colors: data.removed.colors }, { ...current, colors: data.added.colors });
+      notice.textContent =
+        'Peak before ' +
         data.removed.peak.toFixed(2) +
         ' mm · after ' +
         data.added.peak.toFixed(2) +
         ' mm. Includes bases.';
+      legend.hidden = false;
     };
     scan.onerror = () => {
       reset();
-      v.notice.textContent = 'Could not measure changes.';
+      notice.textContent = 'Could not measure changes.';
+      info.open = true;
     };
     scan.postMessage({ distances: true, original, current });
   });
-  let scan;
+  const legend = create('span', 'Teal < 0.1 mm · Amber ≤ 0.5 mm · Red > 0.5 mm', 'wipeLegend');
+  const cache = create('select');
+  cache.setAttribute('aria-label', 'Compare cache snapshots');
+  cache.append(
+    new Option('Processing', ''),
+    ...options.filter((o) => o.value !== source).map((o) => new Option(o.text, o.value)),
+  );
+  cache.hidden = model.kind === 'player' || options.length < 2;
+  top.append(cache, difference, info, done);
+  panel.append(left, right, handle, line, top, legend);
+  let token = 0,
+    scan;
+  function labels(a, b, la, lb) {
+    left.textContent = la;
+    right.textContent = lb;
+    stats.replaceChildren(create('p', la + ' · ' + report(a)), create('p', lb + ' · ' + report(b)));
+  }
   function reset() {
     scan?.terminate();
     scan = null;
     difference.classList.remove('chosen');
-    v.paint(0, original.colors);
-    v.paint(1, current.colors);
-    v.draw();
-    v.notice.textContent = hint;
+    legend.hidden = true;
+    labels(original, current, 'Original', 'Result');
+    notice.textContent = 'Before any cleanup or smoothing. Volume estimates require closed geometry.';
+    view.compare(original, null, sourceParts, hide);
   }
-  v.box.addEventListener('close', () => scan?.terminate(), { once: true });
-  v.top.append(difference);
-  if (model.kind === 'player' || options.length < 2) return;
-  const cache = create('select');
-  cache.setAttribute('aria-label', 'Compare cache snapshots');
-  cache.append(
-    new Option('Current processing', ''),
-    ...options.filter((o) => o.value !== source).map((o) => new Option(o.text, o.value)),
-  );
-  let token = 0;
   cache.onchange = async () => {
     const version = ++token;
-    if (scan) reset();
+    reset();
     difference.hidden = !!cache.value;
-    v.load(original, current, 'Before processing', 'Current result');
-    if (!cache.value) {
-      v.notice.textContent = hint;
-      return;
-    }
-    v.notice.textContent = 'Loading the same model from the other snapshot…';
+    if (!cache.value) return;
+    right.textContent = 'Loading…';
     try {
       const other = await api('model', {
         kind: model.kind,
@@ -294,24 +321,53 @@ export function compareModel({ original, current, model, options, source, api, l
         source: cache.value,
         compare: 1,
       });
-      if (!v.active() || token !== version) return;
-      v.load(
-        sourceMesh(model, length, hide),
-        sourceMesh(other, length, hide),
-        model.name + ' · ' + source,
-        other.name + ' · ' + cache.value,
-      );
-      v.notice.textContent =
-        'Primary model only · original pose in both snapshots, scaled to the same longest dimension. IDs may be reused.';
+      if (!panel.isConnected || token !== version) return;
+      const a = sourceMesh(model, length, hide),
+        b = sourceMesh(other, length, hide);
+      view.compare(a, b);
+      labels(a, b, 'Cache ' + source, 'Cache ' + cache.value);
+      notice.textContent = 'Primary model only · original pose in both snapshots. IDs may be reused.';
     } catch (e) {
-      if (version === token) {
-        cache.value = '';
-        difference.hidden = false;
-        v.notice.textContent = 'Snapshot unavailable for this model. ' + e.message;
-      }
+      if (version !== token) return;
+      cache.value = '';
+      difference.hidden = false;
+      reset();
+      notice.textContent = 'Snapshot unavailable. ' + e.message;
+      info.open = true;
     }
   };
-  v.top.append(cache);
+  handle.oninput = () => {
+    panel.style.setProperty('--divide', handle.value + '%');
+    view.divide(+handle.value / 100);
+  };
+  function drag(e) {
+    const bounds = panel.getBoundingClientRect();
+    handle.value = (100 * (e.clientX - bounds.left)) / bounds.width;
+    handle.oninput();
+  }
+  line.onpointerdown = (e) => {
+    line.setPointerCapture(e.pointerId);
+    handle.focus({ preventScroll: true });
+    drag(e);
+  };
+  line.onpointermove = (e) => {
+    if (line.hasPointerCapture(e.pointerId)) drag(e);
+  };
+  panel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+  });
+  stage.append(panel);
+  stage.classList.add('comparing');
+  handle.oninput();
+  reset();
+  handle.focus({ preventScroll: true });
+  return () => {
+    token++;
+    scan?.terminate();
+    view.compare(null);
+    stage.classList.remove('comparing');
+    panel.remove();
+  };
 }
 
 export function comparePalette({ mesh, visible, limit, threshold, locked, apply }) {

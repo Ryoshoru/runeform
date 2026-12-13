@@ -57,7 +57,7 @@ export function connectedVertices(count, faces, flatten = true) {
   return roots;
 }
 
-export function inspect(xyz, clean = false, paint) {
+export function inspect(xyz, clean = false, paint, kept) {
   if (paint && paint.length !== xyz.length / 9) throw Error('Missing face colours.');
   const colors = paint && new Uint32Array(paint.length);
   const map = new Map(),
@@ -107,6 +107,7 @@ export function inspect(xyz, clean = false, paint) {
       }
       seen.add(key);
     }
+    if (kept) kept.push(i / 9);
     if (colors) colors[faces.length / 3] = paint[i / 9];
     faces.push(a, b, c);
     edge(a, b);
@@ -227,9 +228,7 @@ export function threeMF({ verts: v, faces: f, colors }, project = false) {
   const move = project
     ? ' transform="1 0 0 0 1 0 0 0 1 ' + plateCenter(project.settings).join(' ') + ' 0"'
     : '';
-  xml.push(
-    '</triangles></mesh></object></resources><build><item objectid="1"' + move + '/></build></model>',
-  );
+  xml.push('</triangles></mesh></object></resources><build><item objectid="1"' + move + '/></build></model>');
   return zipSync(
     {
       ...(project ? projectMetadata(project, f.length / 3) : {}),

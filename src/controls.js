@@ -75,6 +75,8 @@ const dragon = {
   203: 'Right wing joint',
   95: 'Right front foot',
   114: 'Left front foot',
+  97: 'Right front elbow',
+  116: 'Left front elbow',
   127: 'Left hind foot',
   142: 'Right hind foot',
   225: 'Tail',

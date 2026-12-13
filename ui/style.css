@@ -2019,28 +2019,6 @@ body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
 .spoolList input[type='color'] {
   flex-shrink: 0;
 }
-.gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 10px;
-}
-.gallery h3 {
-  grid-column: 1/-1;
-}
-.gallery img {
-  display: block;
-  width: 100%;
-  margin-bottom: 6px;
-  border-radius: 4px;
-}
-.gallery .tool {
-  width: 100%;
-  overflow-wrap: anywhere;
-}
-.gallery .tool:last-child {
-  color: var(--muted);
-  background: none;
-}
 .studioBody h3 {
   margin: 8px 0 0;
   font-size: 13px;
@@ -2063,15 +2041,6 @@ body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
 #browseTitle {
   gap: 5px;
 }
-.gallery .tool:first-child {
-  background: #223139;
-  color: var(--fg);
-}
-.gallery select {
-  width: 100%;
-  margin-top: 5px;
-}
-
 #browserTools .caption:has(#gallery) {
   gap: 6px;
   align-items: center;
@@ -2091,8 +2060,21 @@ body.poseEditing main {
   grid-template-columns: minmax(0, 1fr) clamp(304px, 24vw, 360px);
   grid-template-rows: minmax(0, 1fr);
 }
-body.poseEditing :is(#left, #scroll, #save, #projects, #source, #dock, #sheetBar, #focusView, header .source),
-body.poseEditing #stage > :not(.ikStage) {
+body.poseEditing
+  :is(
+    #scroll,
+    #save,
+    #dock,
+    #sheetBar,
+    #focusView,
+    #brush,
+    #compare,
+    #inspectPrint,
+    #topview .chip,
+    #bottomview .readout
+  ),
+body.compact.poseEditing #left,
+body.poseEditing #stage > :not(.ikStage, #view, #topview, #bottomview) {
   display: none !important;
 }
 body.poseEditing #stage {
@@ -2351,7 +2333,6 @@ body.animating #mode {
   border-radius: 50%;
 }
 .ikTop,
-.ikViews,
 .ikHint,
 .ikStatus {
   position: absolute;
@@ -2362,7 +2343,6 @@ body.animating #mode {
   top: 14px;
   font-size: 12px;
 }
-.ikViews,
 .ikHint {
   bottom: 14px;
   top: auto;
@@ -2374,8 +2354,7 @@ body.animating #mode {
   padding: 9px;
   border-radius: 7px;
 }
-.ikTop,
-.ikViews {
+.ikTop {
   left: auto;
   right: 14px;
 }
@@ -2549,14 +2528,6 @@ body.compact.poseEditing .ikTop button.icon {
   width: 39px;
   height: 39px;
 }
-body.compact.poseEditing .ikViews {
-  bottom: 6px;
-  right: 6px;
-  gap: 3px;
-}
-body.compact.poseEditing .ikViews button {
-  min-width: 42px;
-}
 body.compact.poseEditing .ikTop {
   right: 6px;
   top: 6px;
@@ -2601,10 +2572,6 @@ body.compact.poseEditing .ikPanel .toggle {
   body.compact.poseEditing.poseCollapsed .ikCollapse svg {
     transform: rotate(180deg);
   }
-}
-#compare {
-  width: 100%;
-  margin-top: 10px;
 }
 .paletteActions {
   display: grid;
@@ -2709,4 +2676,438 @@ body.compact.poseEditing .ikPanel .toggle {
 #basicSettings:has(#smoothRow:not([hidden])) #baseRow select {
   width: calc(50% - 6px);
   margin-top: 0;
+}
+
+/* Scale the controls independently of the 3D surface and pointer coordinates. */
+:root {
+  --ui: 1;
+}
+body:not(.compact) {
+  grid-template-rows: calc(60px * var(--ui)) minmax(0, 1fr) calc(32px * var(--ui));
+  --left-pane: calc(clamp(255px, 21vw, 338px) * var(--ui));
+  --right-pane: calc(clamp(294px, 23vw, 358px) * var(--ui));
+}
+body:not(.compact) main {
+  grid-template-columns: var(--left-pane) minmax(0, 1fr) var(--right-pane);
+  transition: grid-template-columns 0.26s ease;
+}
+body:not(.compact)
+  :is(aside, header, footer, #topview, #bottomview, .wipeControls, .ikModes, .ikTop, .ikStatus),
+body.compact :is(#scroll, #save, #browserTools, #paint, .ikPanel),
+dialog {
+  zoom: var(--ui);
+}
+dialog,
+dialog#studio {
+  max-width: calc(95vw / var(--ui));
+  max-height: calc(92dvh / var(--ui));
+}
+#interfaceScale {
+  min-width: 100px;
+}
+body:not(.compact) #left {
+  min-width: 0;
+  overflow: hidden;
+  transition: opacity 0.16s ease;
+}
+body:not(.compact).poseEditing main {
+  grid-template-columns: 0px minmax(0, 1fr) var(--right-pane);
+}
+body:not(.compact).poseEditing #stage {
+  grid-column: 2;
+}
+body:not(.compact).poseEditing #right {
+  grid-column: 3;
+}
+body:not(.compact).poseEditing #left {
+  opacity: 0;
+  pointer-events: none;
+}
+body.poseEditing header [inert] {
+  opacity: 0.6;
+}
+#stage {
+  container-type: size;
+}
+body.poseEditing #stage :is(#topview, #bottomview),
+#stage.comparing :is(#topview, #bottomview) {
+  z-index: 2;
+  justify-content: flex-end;
+}
+.ikStage {
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  background: inherit;
+}
+.ikStage.loaded {
+  opacity: 1;
+}
+body:not(.compact) .ikTop {
+  right: 182px;
+  top: 21px;
+}
+body:not(.compact) .ikStatus {
+  top: 19px;
+}
+@container (max-width:680px) {
+  #bottomview {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  #topview .chip,
+  .ikHint {
+    display: none;
+  }
+  #topview {
+    justify-content: flex-end;
+  }
+  body:not(.compact) .ikTop {
+    top: 62px;
+    right: 16px;
+  }
+}
+@container (max-width:480px) {
+  #topview .toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  body:not(.compact) #bottomview .readout {
+    display: none;
+  }
+}
+body.compact.poseEditing #topview {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.compact) :is(main, #left),
+  .ikStage {
+    transition: none;
+  }
+}
+
+/* Browsing */
+dialog#studio:has(.gallery) {
+  width: 1060px;
+  scrollbar-gutter: stable;
+}
+.galleryTools {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  gap: 8px;
+  align-items: center;
+}
+.galleryTools span {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  text-align: center;
+}
+.galleryTools input {
+  width: 100%;
+  min-width: 0;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 14px;
+}
+.gallery > div {
+  min-width: 0;
+  max-width: 330px;
+}
+.gallery .tool {
+  width: 100%;
+  padding: 0 0 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  text-align: left;
+  background: #1a2530;
+  color: var(--fg);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.gallery .tool:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  background: #24393e;
+}
+.gallery .tool strong {
+  padding-left: 10px;
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.gallery small {
+  color: var(--muted);
+  padding-right: 10px;
+}
+.galleryImage {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 360/232;
+  width: 100%;
+  grid-column: 1/-1;
+  color: var(--muted);
+  background: radial-gradient(#394858, #202b36);
+}
+.galleryImage canvas {
+  display: block;
+  width: 100%;
+  border-radius: 0;
+  background: transparent;
+}
+.gallery select {
+  width: 100%;
+  margin-top: 5px;
+}
+#studio:has(.gallery) .studioBody {
+  container-type: inline-size;
+}
+@container (max-width:600px) {
+  .galleryTools {
+    grid-template-columns: auto 1fr auto;
+  }
+  .galleryTools input {
+    grid-column: 2/-1;
+  }
+  .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .gallery .tool {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+  .gallery small {
+    padding-left: 10px;
+  }
+}
+
+/* A single camera with a draggable divider over the live canvas. */
+#stage.comparing :is(#topview .chip, #brush, #inspectPrint, #bottomview .readout) {
+  display: none;
+}
+.wipe {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --divide: 50%;
+  font-size: 12px;
+}
+.wipeLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--divide);
+  width: 2px;
+  transform: translateX(-50%);
+  background: #c9fff1cc;
+  box-shadow: 0 0 5px #000;
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  display: grid;
+  place-content: center;
+  color: #0c2229;
+  font-size: 20px;
+  user-select: none;
+}
+.wipeLine:before {
+  content: '';
+  position: absolute;
+  inset: 0 -14px;
+}
+.wipeLine:after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent);
+  z-index: -1;
+  box-shadow: 0 2px 6px #0008;
+}
+.wipeHandle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.wipeHandle:focus-visible + .wipeLine:after {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.wipeLeft,
+.wipeRight,
+.wipeControls,
+.wipeLegend,
+.wipeInfo > div {
+  position: absolute;
+  background: #111a23f5;
+  border: 1px solid #465864;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.wipeLeft,
+.wipeRight {
+  top: 74px;
+  font-weight: 600;
+}
+.wipeLeft {
+  left: 16px;
+}
+.wipeRight {
+  right: 16px;
+  color: var(--accent);
+}
+.wipeControls,
+.wipeLegend {
+  bottom: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+  align-items: center;
+  padding: 6px;
+  pointer-events: auto;
+}
+.wipeControls select {
+  min-width: 0;
+  width: 130px;
+}
+.wipeControls button,
+.wipeInfo summary {
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 8px;
+}
+.wipeInfo > div {
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 50cqh;
+  overflow: auto;
+  line-height: 1.55;
+}
+.wipeLegend {
+  bottom: 124px;
+  width: max-content;
+  text-align: center;
+  font-size: 11px;
+}
+@container (max-width:430px) {
+  .wipeControls {
+    width: max-content;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .wipeControls select {
+    width: 100%;
+  }
+  .wipeLegend {
+    bottom: 165px;
+  }
+}
+@container (max-height:400px) {
+  .wipeControls {
+    bottom: 5px;
+    left: 5px;
+    transform: none;
+  }
+  .wipeLeft,
+  .wipeRight {
+    top: 6px;
+  }
+  #stage.comparing #bottomview {
+    display: none;
+  }
+}
+@container (min-width:520px) and (min-height:401px) {
+  .wipeControls {
+    bottom: 14px;
+    left: 10px;
+    transform: none;
+    max-width: calc(100% - 214px);
+  }
+  .wipeLegend {
+    bottom: 72px;
+  }
+}
+@container (max-width:519px) and (min-height:401px) {
+  #stage.comparing #bottomview {
+    display: none;
+  }
+  .wipeControls {
+    bottom: 8px;
+  }
+  .wipeLegend {
+    bottom: 104px;
+  }
+}
+/* Avoid squeezed preset labels at increased interface sizes. */
+@media (max-width: 390px) {
+  body.compact.largeUI #presets {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.compact.largeUI #kinds {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.compact.largeUI #browserTools {
+    padding-inline: 9px;
+  }
+}
+body.compact dialog {
+  max-width: calc(95vw / var(--ui));
+  max-height: calc(92dvh / var(--ui));
+}
+@container (max-width:260px) {
+  .galleryTools {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 4px;
+  }
+  .galleryTools select,
+  .galleryTools input {
+    grid-column: 1/-1;
+  }
+  .galleryTools .tool {
+    padding: 5px;
+    font-size: 11px;
+  }
+  .galleryTools span {
+    font-size: 10px;
+  }
+  .gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+#studio:has(.gallery) .studioBody {
+  padding-top: 0;
+}
+.galleryTools {
+  position: sticky;
+  top: 58px;
+  z-index: 1;
+  background: var(--bg);
+  padding-block: 12px;
+}
+#studio:has(.gallery) .studioBar {
+  position: sticky;
+  top: 0;
+  height: 58px;
+  z-index: 2;
+}
+@media (max-height: 500px) {
+  #studio:has(.gallery) .studioBar,
+  .galleryTools {
+    position: static;
+  }
 }

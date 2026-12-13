@@ -1,6 +1,7 @@
 import { meshKey } from './strokes.js';
 import { planSplit, previewSplit, exportSplit } from './split.js';
 import { attachPieces } from './joints.js';
+import { bakeEmblems } from './emblems.js';
 import { makeMasks } from './cutouts.js';
 import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
@@ -129,18 +130,32 @@ self.onmessage = async ({ data }) => {
         partBounds.push(bounds(xyz.subarray(offset * 9, (offset + colors.length) * 9)));
       offset += colors.length;
     }
-    result = inspect(xyz, preset === 'clean' || solid, input);
-    original = {
-      verts: result.verts,
-      faces: result.faces,
-      colors: result.colors,
-      open: result.open,
-      bad: result.bad,
-    };
+    // Hold on to the actual posed source, before Clean, smoothing or print repair.
+    const overridden = visible.some((p) => p.override != null);
+    original = inspect(xyz, false, input);
+    if (overridden) {
+      let start = 0;
+      for (const part of visible) {
+        original.colors.set(part.colors, start);
+        start += part.colors.length;
+      }
+    }
+    const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
+    const kept = preset === 'clean' && !baked ? [] : null;
+    result =
+      baked || preset !== 'raw'
+        ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
+        : overridden
+          ? { ...original, colors: input }
+          : original;
+    if (kept && result.removed) result.textureParents = new Uint32Array(kept);
     if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod);
     const changes = [];
+    if (baked) changes.push('Cape emblem traced from texture');
     if (solid) {
-      const masks = data.cutouts ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall) : [];
+      const masks = data.cutouts
+        ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked)
+        : [];
       result = await repair(result, length, data.wall, masks);
       if (data.cutouts)
         changes.push(

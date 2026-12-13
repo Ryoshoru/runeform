@@ -59,8 +59,13 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       return { ...result, appearance: code };
     }
     if (endpoint === 'search' && kind !== 'player') {
-      if (/^\d{1,7}$/.test(q)) return [{ id: +q, name: kind.toUpperCase() + ' #' + q }];
-      return search(q ? await source.catalog(kind) : null, kind, q);
+      if (p.has('page') && !/^\d{1,6}$/.test(p.get('page'))) throw Error('Invalid gallery page.');
+      const page = p.has('page') ? Number(p.get('page')) : null;
+      if (/^\d{1,7}$/.test(q)) {
+        const entries = [{ id: +q, name: kind.toUpperCase() + ' #' + q }];
+        return page == null ? entries : { entries: page ? [] : entries, total: 1 };
+      }
+      return search(q || page != null ? await source.catalog(kind) : null, kind, q, page);
     }
     const v = p.get('variant') || '0';
     const avatar = kind === 'player' && id === 'avatar' && source.avatar;

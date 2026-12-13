@@ -35,7 +35,7 @@ export function skeleton(rig, saved) {
   const children = new Map();
   for (const n of nodes) if (n.up) children.set(n.up, (children.get(n.up) ?? 0) + 1);
   function shared(n) {
-    return n && (n.label === 'Hips' || (!n.up && children.get(n) > 1) || (!n.label && children.get(n) >= 4));
+    return n && (n.label === 'Hips' || (!n.up && children.get(n) > 1) || (!n.label && children.get(n) >= 3));
   }
   for (const n of nodes) {
     const mid = n.up;

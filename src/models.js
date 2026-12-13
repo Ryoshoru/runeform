@@ -35,20 +35,24 @@ const title = (name) =>
     .replaceAll('_', ' ')
     .toLowerCase()
     .replace(/^./, (s) => s.toUpperCase());
-export function search(names, kind, q) {
+export function search(names, kind, q, page) {
   const aliases = new Map(featured[kind]);
   const words = q
     .toLowerCase()
     .split(/[\s_-]+/)
     .filter(Boolean);
-  if (!words.length) return featured[kind].map(([id, name]) => ({ id, name }));
-  const hits = [];
+  if (!words.length && page == null) return featured[kind].map(([id, name]) => ({ id, name }));
+  // The sidebar keeps its curated quick picks. A paged gallery also
+  // includes every named entry from the selected snapshot.
+  const hits = words.length ? [] : featured[kind].map(([id, name]) => ({ id, name }));
   for (const [id, label] of names) {
+    if (!words.length && aliases.has(id)) continue;
     const name = aliases.get(id) || title(label);
     const text = (name + ' ' + label).toLowerCase();
     if (words.every((w) => text.includes(w))) hits.push({ id, name });
   }
-  hits.sort((a, b) => a.name.length - b.name.length || a.id - b.id);
+  if (words.length) hits.sort((a, b) => a.name.length - b.name.length || a.id - b.id);
+  if (page != null) return { entries: hits.slice(page * 12, page * 12 + 12), total: hits.length };
   return hits.slice(0, 60);
 }
 

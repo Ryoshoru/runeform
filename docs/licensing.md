@@ -8,6 +8,12 @@ Copyright © 2026 Runeform contributors. Runeform’s original code is free soft
 
 The licence covers the original software. Third-party code, RuneScape content shown in screenshots, cache data and exported game models have separate rights. The `private` flag in [package.json](../package.json) prevents accidental publication to npm.
 
+## Commercial use
+
+GPLv3 permits commercial use of Runeform’s original code. Section 10 bars additional restrictions on those rights. Keep game-content notices separate from the software licence.
+
+[Jagex’s Fan Content Policy](https://legal.jagex.com/docs/policies/fan-content-policy) covers the underlying game assets. Section 4.1.5 addresses personal 3D printing. Section 5.3 prohibits direct lifts without creative input and print-on-demand sales. Do not assume the limited exceptions in section 5.2 cover exported meshes or that automatic cleanup counts as creative input. Get written clarification from Jagex before distributing direct exports or offering prints for sale.
+
 ## Decoder and other dependencies
 
 Runeform uses [Skillbert’s RSMV](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15) for cache parsing, model decoding, materials and animation. [Player import](../src/player.js) also follows the slot and colour mappings in RSMV’s avatar implementation. RSMV credits Sahima, manpaint, mejrs and villermen.

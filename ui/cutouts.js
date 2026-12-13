@@ -1,3 +1,4 @@
+import { isEmblem } from './emblems.js';
 import { Vector3 } from 'three';
 import { inflateSync } from 'fflate';
 
@@ -77,7 +78,7 @@ function trace(layer, start, sample, steps) {
   return holes;
 }
 
-export function makeMasks(parts, xyz, colors, hideMarkers, wall) {
+export function makeMasks(parts, xyz, colors, hideMarkers, wall, baked = false) {
   const patches = [];
   let face = 0;
   for (const part of parts) {
@@ -86,12 +87,12 @@ export function makeMasks(parts, xyz, colors, hideMarkers, wall) {
     const ids = new Map();
     const images = new Map();
     for (const layer of part.layers ?? []) {
+      if (baked && isEmblem(part, layer)) continue;
       if (layer.alpha !== 'cutoff' && layer.alpha !== 'blend') continue;
       if (!images.has(layer.id)) images.set(layer.id, readAlpha(part.maps[layer.id]));
       const sample = images.get(layer.id);
       if (!sample) continue;
-      for (let j = 0; j < layer.corners.length; j += 18)
-        ids.set(layer.first + j / 18, { layer, j, sample });
+      for (let j = 0; j < layer.corners.length; j += 18) ids.set(layer.first + j / 18, { layer, j, sample });
     }
     for (let i = 0; i < part.colors.length; i++) {
       if (skip.has(i)) continue;

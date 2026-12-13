@@ -151,6 +151,8 @@ function poseWorkspace(model) {
   stage.tabIndex = -1;
   field('right').append(content);
   field('stage').append(stage);
+  const inactive = [field('left'), field('projects'), field('source')];
+  for (const node of inactive) node.inert = true;
   document.body.classList.add('poseEditing');
   const active = () => content.isConnected;
   const escape = (e) => {
@@ -162,6 +164,7 @@ function poseWorkspace(model) {
     if (!active()) return;
     document.removeEventListener('keydown', escape);
     content.dispatchEvent(new Event('leave'));
+    for (const node of inactive) node.inert = false;
     stage.remove();
     content.remove();
     document.body.classList.remove('poseEditing', 'poseCollapsed');
@@ -435,69 +438,129 @@ export function wardrobe(model, wear, query) {
   };
 }
 
-export function browseGallery(entries, query, open) {
+export function browseGallery(kind, initial, query, open) {
   const { content, notice, active } = dialog('Model gallery');
   const grid = create('div', null, 'gallery');
-  content.append(grid);
+  const tools = create('div', null, 'galleryTools');
+  const category = create('select');
+  category.setAttribute('aria-label', 'Gallery category');
+  category.append(...Array.from(field('kinds').children, (b) => new Option(b.textContent, b.value)));
+  category.value = kind;
+  const input = create('input');
+  input.type = 'search';
+  input.placeholder = 'Search by name or ID';
+  input.setAttribute('aria-label', input.placeholder);
+  input.maxLength = 100;
+  input.value = initial;
   let page = 0,
-    token = 0;
-  const tools = create('div', null, 'toolRow');
-  const prev = action('Previous', () => {
-    page--;
-    draw();
-  });
-  const next = action('Next', () => {
-    page++;
-    draw();
-  });
-  tools.append(prev, next);
-  content.append(tools);
-  async function draw() {
+    token = 0,
+    timer;
+  const count = create('span');
+  count.setAttribute('role', 'status');
+  const prev = action('Previous', () => draw(page - 1));
+  const next = action('Next', () => draw(page + 1));
+  tools.append(category, input, prev, count, next);
+  content.append(tools, grid);
+  input.oninput = () => {
+    clearTimeout(timer);
+    token++;
+    prev.disabled = next.disabled = true;
+    timer = setTimeout(() => draw(0), 280);
+  };
+  category.onchange = () => {
+    input.value = '';
+    draw(0);
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') draw(0);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      field('studio').close();
+    }
+  };
+  async function draw(n) {
+    clearTimeout(timer);
+    if (!active()) return;
     const seq = ++token;
-    prev.disabled = !page;
-    next.disabled = (page + 1) * 6 >= entries.length;
-    tools.hidden = entries.length <= 6;
+    const stale = () => seq !== token || !active();
+    const kind = category.value,
+      q = input.value.trim();
+    page = n;
+    prev.disabled = next.disabled = true;
+    count.textContent = 'Looking up…';
+    notice.textContent = '';
     grid.replaceChildren();
-    const tiles = entries.slice(page * 6, page * 6 + 6).map((entry) => {
+    field('studio').scrollTop = 0;
+    let data;
+    try {
+      data = await query('search', { kind, q, page });
+    } catch (e) {
+      if (stale()) return;
+      if (q || n) {
+        count.textContent = 'Unavailable';
+        notice.textContent = e.message;
+        return;
+      }
+      const entries = await query('search', { kind, q: '' }).catch(() => []);
+      data = { entries, total: entries.length };
+      notice.textContent = 'Name index unavailable. Showing quick picks only. You can also enter a model ID.';
+    }
+    if (stale()) return;
+    const { entries, total } = data;
+    prev.disabled = !page;
+    next.disabled = (page + 1) * 12 >= total;
+    count.textContent = total
+      ? page * 12 + 1 + '–' + (page * 12 + entries.length) + ' of ' + total.toLocaleString()
+      : 'No matches';
+    if (!notice.textContent)
+      notice.textContent = total
+        ? 'Previews use sampled colours. Open a model to see its textures.'
+        : 'Try fewer words or enter an ID.';
+    const queue = entries.map((entry) => {
       const tile = create('div');
-      const b = action(entry.name, () => open(entry.id, 0));
+      const select = create('select');
+      const b = action('', () => open(kind, entry.id, Number(select.value), q));
+      const image = create('span', 'Loading…', 'galleryImage');
+      b.append(image, create('strong', entry.name), create('small', '#' + entry.id));
       tile.append(b);
       grid.append(tile);
-      return { entry, tile, b };
-    });
-    for (const { entry, tile, b } of tiles) {
-      if (!active() || token !== seq) return;
-      notice.textContent = 'Loading ' + entry.name + '…';
-      try {
-        const model = await query(entry.id, 0);
-        if (!active() || token !== seq) return;
-        b.prepend(thumbnail(model.parts, model.parts, 240, 170));
-        if (model.choices.length > 1) {
-          const select = create('select');
-          select.setAttribute('aria-label', entry.name + ' variant');
-          select.append(...model.choices.map((name, i) => new Option(name, i)));
-          select.onchange = async () => {
-            const variant = Number(select.value);
-            try {
+      return async () => {
+        const load = async (variant) => {
+          const model = await query('model', { kind, id: entry.id, variant, extra: 1 });
+          if (stale()) return;
+          image.replaceChildren(thumbnail(model.parts, model.parts, 360, 232));
+          return model;
+        };
+        try {
+          const model = await load(0);
+          if (model?.choices.length > 1) {
+            select.setAttribute('aria-label', entry.name + ' variant');
+            select.append(...model.choices.map((name, i) => new Option(name, i)));
+            let last = '0';
+            select.onchange = async () => {
               b.disabled = select.disabled = true;
-              const alt = await query(entry.id, variant);
-              b.firstChild.replaceWith(thumbnail(alt.parts, alt.parts, 240, 170));
-              b.onclick = () => open(entry.id, variant);
-            } catch (e) {
-              notice.textContent = e.message;
-              select.value = select.dataset.last || '0';
-            } finally {
-              b.disabled = select.disabled = false;
-              select.dataset.last = select.value;
-            }
-          };
-          tile.append(select);
+              try {
+                await load(Number(select.value));
+                last = select.value;
+              } catch (e) {
+                select.value = last;
+                notice.textContent = e.message;
+              } finally {
+                b.disabled = select.disabled = false;
+              }
+            };
+            tile.append(select);
+          }
+        } catch {
+          image.textContent = 'Preview unavailable';
         }
-      } catch {
-        b.prepend(create('span', 'Preview unavailable · '));
-      }
+      };
+    });
+    async function worker() {
+      while (queue.length && !stale()) await queue.shift()();
     }
-    if (token === seq) notice.textContent = 'Choose a model to open it. Previews use sampled face colours.';
+    await Promise.all([worker(), worker(), worker()]);
   }
-  draw();
+  input.focus();
+  draw(0);
 }
