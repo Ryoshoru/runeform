@@ -1,4 +1,8 @@
+import { painter } from './painter.js';
 import {
+  Paintbrush,
+  Undo2,
+  Redo2,
   createIcons,
   createElement,
   Database,
@@ -50,6 +54,10 @@ function button(symbol, label, callback) {
 }
 createIcons({
   icons: {
+    Paintbrush,
+    Undo2,
+    Redo2,
+    Trash2,
     Database,
     CircleHelp,
     Search,
@@ -74,7 +82,8 @@ let preset = 'raw',
   format = '3mf',
   busy = false,
   ready = false,
-  view;
+  view,
+  brush;
 let mode = 'filament',
   sourceColors,
   swatches = [],
@@ -96,9 +105,10 @@ function fileHint() {
 }
 function applyColors() {
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
-  view.color(colors);
+  const display = brush.apply(colors, mode === 'filament' ? palette() : null);
+  view.color(display);
   $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
-  const count = mode === 'full' ? new Set(sourceColors).size : new Set(palette()).size;
+  const count = display ? new Set(display).size : 0;
   show(
     'coverage',
     mode === 'mono' ? 'No colour data' : fmt(count) + (count === 1 ? ' colour' : ' colours'),
@@ -173,6 +183,8 @@ function message(text, error = false) {
 }
 function block(text) {
   busy = !!text;
+  if (busy) brush?.stop();
+  $('brush').disabled = busy || !ready || mode === 'mono';
   $('source').disabled = busy;
   $('left').inert = busy;
   $('export').disabled = busy || !ready;
@@ -277,10 +289,13 @@ async function load(id, append = false, variant = 0, category = kind) {
     if (!append) {
       parts = [];
       model = data;
+      brush.clear();
+      setupPose();
       edits.clear();
     }
     parts.push(
-      ...data.parts.map((p) => ({
+      ...data.parts.map((p, index) => ({
+        primary: append ? null : index,
         id: p.id,
         xyz: new Float32Array(p.xyz),
         colors: new Uint32Array(p.colors),
@@ -313,7 +328,65 @@ async function load(id, append = false, variant = 0, category = kind) {
   }
 }
 $('variant').onchange = () => load(model.id, false, Number($('variant').value), model.kind);
+let poseState;
+function setupPose() {
+  poseState = { sequence: '', percent: 35 };
+  $('posing').hidden = model.kind !== 'npc' || model.choices[model.variant] !== 'Body';
+  $('findPoses').hidden = false;
+  $('findPoses').textContent = 'Choose a pose';
+  $('poseChoice').hidden = $('poseTime').hidden = true;
+  $('percent').value = 35;
+}
+$('findPoses').onclick = async () => {
+  block('Reading NPC pose list…');
+  try {
+    const list = await api('poses', { kind: 'npc', id: model.id });
+    if (list.length) {
+      $('sequence').replaceChildren(
+        new Option('Original', ''),
+        ...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
+      );
+      $('findPoses').hidden = true;
+      $('poseChoice').hidden = false;
+    } else $('findPoses').textContent = 'No poses in this cache';
+    block('');
+  } catch (e) {
+    fail(e);
+  }
+};
+function showPose() {
+  $('sequence').value = poseState.sequence;
+  $('percent').value = poseState.percent;
+  $('poseTime').hidden = !poseState.sequence;
+  show('poseLabel', poseState.percent + '%');
+}
+async function applyPose() {
+  if (busy) return;
+  const sequence = $('sequence').value,
+    percent = Number($('percent').value);
+  block('Preparing static pose…');
+  try {
+    const posed = sequence ? await api('pose', { kind: 'npc', id: model.id, sequence, percent }) : model;
+    const body = parts.filter((p) => p.primary != null);
+    if (
+      body.some(
+        (p) => posed.parts[p.primary]?.id !== p.id || posed.parts[p.primary].xyz.length !== p.xyz.length,
+      )
+    )
+      throw Error('Pose does not match these parts.');
+    for (const p of body) p.xyz = new Float32Array(posed.parts[p.primary].xyz);
+    poseState = { sequence, percent };
+    showPose();
+    processMesh(true);
+  } catch (e) {
+    showPose();
+    fail(e);
+  }
+}
+$('percent').oninput = () => show('poseLabel', $('percent').value + '%');
+$('sequence').onchange = $('percent').onchange = applyPose;
 function drawParts() {
+  if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
   const host = $('parts');
   const markers = parts.reduce((n, p) => n + (p.visible ? p.markers.length : 0), 0);
   $('markers').hidden = !markers;
@@ -407,15 +480,37 @@ function processMesh(reset = false) {
   $('check').hidden = true;
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
+  const precise = $('surface').value === 'precise';
+  $('accentRow').hidden = !precise;
+  const baseOn = preset === 'solid' && $('base').value !== 'off';
+  const reveal = baseOn && $('baseSettings').hidden;
+  $('baseSettings').hidden = !baseOn;
+  if (reveal) $('baseSettings').scrollIntoView({ block: 'nearest' });
+  const number = (id) => {
+    const f = $(id);
+    f.value = Math.max(Number(f.min), Math.min(Number(f.max), Number(f.value)));
+    return Number(f.value);
+  };
+  $('embed').max = (number('baseHeight') - 0.1).toFixed(1);
+  const base = baseOn
+    ? {
+        shape: $('base').value,
+        margin: number('rim'),
+        height: number('baseHeight'),
+        embed: number('embed'),
+        color: parseInt($('baseColor').value.slice(1), 16),
+      }
+    : null;
   const resolution = Number($('resolution').value),
     radius = Number($('thickness').value);
+  const pitch = length / resolution;
   show(
     'pitch',
-    (length / resolution).toFixed(2) +
+    pitch.toFixed(2) +
       ' mm per voxel · ' +
-      radius +
-      ' extra layer' +
-      (radius === 1 ? '' : 's'),
+      (precise
+        ? '~' + (pitch * (1.52 + radius)).toFixed(2) + ' mm shell on thin sheets'
+        : radius + ' extra layers'),
   );
   if (!parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))) {
     $('view').hidden = true;
@@ -433,6 +528,10 @@ function processMesh(reset = false) {
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
+      if (ready) {
+        fail(Error(r.error));
+        return;
+      }
       $('view').hidden = true;
       $('paint').hidden = true;
       fail(Error(r.error));
@@ -450,7 +549,13 @@ function processMesh(reset = false) {
       return;
     }
     sourceColors = r.colors;
+    brush.mesh(r);
     view.show(r, reset);
+    if (r.baseSize)
+      show(
+        'baseSize',
+        'Base ' + r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm · figure size unchanged',
+      );
     drawPaint();
     ready = true;
     show('mode', presets[preset]);
@@ -487,16 +592,32 @@ function processMesh(reset = false) {
     preset,
     resolution,
     radius,
+    precise,
+    base,
+    protect: $('protect').checked,
     limit: limit(),
     threshold: Number($('threshold').value),
   });
 }
-for (const id of ['length', 'resolution', 'thickness']) $(id).onchange = () => processMesh(true);
+for (const id of [
+  'length',
+  'resolution',
+  'thickness',
+  'protect',
+  'surface',
+  'rim',
+  'baseHeight',
+  'embed',
+  'baseColor',
+  'base',
+])
+  $(id).onchange = () => processMesh(true);
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
   preset = e.target.value;
   select('presets', e.target);
   $('advanced').hidden = preset !== 'solid';
+  if (preset === 'solid') $('advanced').scrollIntoView({ block: 'nearest' });
   show(
     'description',
     {
@@ -506,7 +627,7 @@ $('presets').onclick = (e) => {
         'Fill enclosed cavities and thicken thin surfaces. Nearby parts may fuse and fine details may soften.',
     }[preset],
   );
-  processMesh();
+  processMesh(true);
 };
 $('formats').onclick = (e) => {
   if (!e.target.value) return;
@@ -522,8 +643,14 @@ function download(bytes) {
     [
       model.name.replace(/[^a-z0-9]+/gi, '-'),
       model.id,
+      ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
-      format === 'stl' ? 'mono' : mode === 'filament' ? new Set(palette()).size + 'col' : mode,
+      ...(preset === 'solid' && $('base').value !== 'off' ? [$('base').value] : []),
+      format === 'stl'
+        ? 'mono'
+        : mode === 'filament'
+          ? new Set(brush.painted ?? palette()).size + 'col'
+          : mode,
       $('length').value + 'mm',
     ].join('_') +
     '.' +
@@ -536,7 +663,7 @@ $('export').onclick = async () => {
   block('Encoding ' + format.toUpperCase() + '…');
   try {
     if (format === 'glb') download(await view.glb());
-    else worker.postMessage({ format, mode, palette: palette() });
+    else worker.postMessage({ format, mode, palette: palette(), painted: brush.painted });
   } catch (e) {
     fail(e);
   }
@@ -598,6 +725,7 @@ async function boot() {
   block('Reading cache snapshots…');
   try {
     view = preview($('view'));
+    brush = painter(view, applyColors);
     const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
     $('source').replaceChildren(

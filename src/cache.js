@@ -163,6 +163,10 @@ export class Source extends DirectCacheFileSource {
     for (const db of this.tables.values()) db.close();
     this.tables.clear();
   }
+  // Sequence lookups only need numeric references. Skip optional RSMV name tables.
+  async getInternalName() {
+    return undefined;
+  }
   async catalog(kind) {
     const file = kinds[kind][1];
     if (!this.names.has(kind)) {

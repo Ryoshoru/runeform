@@ -23,6 +23,39 @@ For browser mode, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:
 4. Set the longest side of the combined visible geometry in millimetres. Everything is centred in XY and placed on Z = 0. Start with **120 mm**, **FDM solid**, **Fine**, **Light**. Compare the horns and wings against **Original**. To retain detail, try **High** with no extra thickening.
 5. Pick a colour mode and export **3MF**. In Bambu Studio review **Simplify Colors → Filament Matching**, then inspect the sliced layer preview. Verify bed contact, separate islands, wall thickness and support placement before printing.
 
+## Example · posed King Black Dragon
+
+This setup was tested on OpenRS2 snapshot **2798** with all four body parts visible and transparent faces hidden.
+
+1. Open **NPC 50 → Body → Choose a pose**. Select **Idle variant 1 · 17776** at **35%**. The folded wings make the dragon taller at the same longest dimension. Use **Original** while trying different positions to avoid rebuilding a solid after every change.
+2. Set **120 mm → FDM solid → Fine detail → High · 212 → None**. Keep **Protect vivid accents** checked for the red eyes. Scroll down in Print setup if necessary.
+3. Choose a **Round** display base with a 5 mm rim, 3 mm height and 1 mm embed. Check the combined dimensions and the number of shells.
+4. Choose **Filaments → 9 · H3C**. Review the swatches and paint any local corrections. Export 3MF and inspect the colour count before accepting any simplification.
+
+The resulting 3MF measured 83.6 × 120.0 × 95.0 mm with a 68.8 mm diameter base. Independent mesh inspection reported one watertight shell with consistent winding. Bambu Studio 2.9.2.65 on Linux imported all nine colours. This verifies import and geometry only. Inspect the layer preview, supports, small gaps and filament choices before printing.
+
+## Poses and display bases
+
+- **Choose a pose** reads the primary NPC body's movement and idle sequences on demand. **Position** samples a single instant on release. The pose applies to all of the original NPC's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
+- Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, equipment, scenery and additional NPCs stay in their imported pose.
+- **Display base** is available in FDM solid. Round, oval and rectangular shapes fit the points near the bed, including the selected rim allowance. Height and embed are measured in mm. Embed sinks the feet into the top surface and is constrained below the height. Manifold fuses the parts with a boolean union. The figure keeps its selected size. The base can increase the overall dimensions.
+- A raised foot or disconnected prop can remain above the base. Choose a more stable pose, increase embed or adjust individual parts. Check shell count and balance. The base colour participates in palette reduction.
+
+## Paint the print surface
+
+Set pose, geometry, base and palette first. Click the **paintbrush** above the viewport or press **B** in Filaments or Full colour. In Filaments, pick a swatch in the brush toolbar to paint with that filament. Editing the corresponding swatch on the left also changes faces painted with it. In Full colour, pick a custom RGB colour.
+
+| Control | Effect |
+| --- | --- |
+| Brush | Click or drag over connected triangles. Diameter is in mm. Each dab always paints the hit triangle. The cursor ring estimates the brush footprint at the orbit centre. |
+| Fill region | Recolour the connected region matching the clicked face's current colour. |
+| Erase | Return faces to their automatic colours. |
+| Ctrl + Z or Ctrl + Y | Undo or redo a stroke. Clearing all strokes on a layer is undoable too. |
+| Alt + drag, right-drag, wheel | Orbit, pan and zoom while painting. |
+| Esc | Finish painting and return to normal navigation. |
+
+Strokes apply after automatic colour reduction. They remain in memory on up to six recently used combinations of mesh geometry and palette size, with a separate layer for Full colour. Up to 32 strokes per layer can be undone. Changes to geometry or pose can hide an existing layer. Returning to the exact same mesh and palette size can restore it. Replacing the model or closing the app clears the layers. Export the current result before doing either. 3MF and GLB include the active layer. STL and Mono omit paint.
+
 ## Colour workflow
 
 | Mode | When to use it |
@@ -38,7 +71,7 @@ For browser mode, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:
 - **Hide transparent faces** skips triangles with zero alpha on all three vertices. Some are brightly coloured markers that can consume a filament slot. Uncheck it to keep every decoded face with **Original**.
 - RSMV supplies the vertex tints, material definitions and diffuse textures. Runeform applies entity-specific recolours, samples four points per triangle and averages in linear light. FDM reconstruction carries those samples onto the new surface. Light, effects, transparency within textures and detail smaller than those samples will differ from the game. A warning indicates missing material data. Try another snapshot if the local cache is incomplete.
 - For a quick check, try **Items → Red partyhat** and **Blue partyhat**. Both use model 2635 in snapshot 2798. Their definitions change its colour.
-- In Bambu Studio 2.9.2.65 on Linux, NPC 50 at 120 mm with Fine / Light FDM solid imported with all nine palette colours. The same geometry in Full colour imported with 1,706 colours and Studio suggested simplifying to three. Review both previews before clicking **Next**. These checks cover import only. Actual filament colour, changes and printability depend on your slicer and printer.
+- Full colour can trigger aggressive simplification in Bambu Studio. Review both previews and adjust the target colour count before clicking **Next**.
 
 ## Data sources and search
 
@@ -54,19 +87,23 @@ For browser mode, run `npm run web` and open [127.0.0.1:38673](http://127.0.0.1:
 | --- | --- |
 | Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
 | Clean | Remove duplicate faces and degenerate triangles. This can remove intentional two-sided faces. |
-| FDM solid | Sample the surface on a voxel grid, dilate by 0–3 layers, fill enclosed voids, extract a surface with marching tetrahedra, smooth it and refit the requested length. |
+| FDM solid | Rebuild on a voxel grid, fill enclosed voids, extract an oriented surface with marching tetrahedra, smooth and refit the requested length, then optionally fuse a base. |
 
-Voxel detail controls samples across the longest dimension. The grid pitch is approximate after smoothing and rescaling. Thickening affects all surfaces and can close gaps, soften edges and fuse nearby parts. Enclosed cavities are intentionally filled. Large jobs are limited to one million reconstructed faces. Try a coarser setting if that limit is reached.
+**Fine detail** uses distances to the closest triangles to interpolate the surface between grid points. **None** still gives open sheets some thickness, approximately 1.52 times the grid pitch before smoothing. Each additional thickening level adds roughly one pitch of total thickness. This is an estimate for isolated sheets. It does not measure minimum wall thickness. **Protect vivid accents** allows saturated colours from within one additional voxel to reach the surface. Disable this option if markings spread too far. **Classic** retains the original occupancy grid and whole-voxel dilation.
+
+Voxel detail controls samples across the longest dimension. Ultra (300) is intended for slender shapes with small features. Grid volume is capped at 24 million cells. The grid pitch is approximate after smoothing and rescaling. Thickening affects all surfaces and can close gaps, soften edges and fuse nearby parts. Enclosed cavities are intentionally filled. Large jobs are limited to one million reconstructed faces. Try a coarser setting if that limit is reached.
 
 The checks count edges with one incident face, edges with excess faces or conflicting winding, and vertex-connected shells. They do not prove printability or detect all self-intersections. The app preserves disconnected parts so you can decide which ones to remove.
 
-STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Rigs, animations, runtime morphs, some part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. Automatic supports, nozzle-specific wall checks and plinths are not included.
+STL and 3MF use millimetres and Z-up. 3MF keeps one welded mesh and uses standard Materials and Properties colour groups. Slicers lacking this extension may ignore colour. GLB uses metres, Y-up and vertex colours with vertices split at colour seams. Prefer 3MF for slicing. All formats export the visible assembly as static geometry. Only the selected still pose is exported. Runtime morphs, some part offsets, terrain deformation and player appearances are outside this version. Some configurations reference no standalone model. Automatic supports and nozzle-specific wall checks are not included.
 
 ## Development
 
 - `src/cache.js` adapts OpenRS2 and NXT SQLite data to RSMV. The npm lockfile pins RSMV to [a92b892](https://github.com/skillbert/rsmv/tree/a92b8920b9b9842adde78822646ecad1a6f4fc15).
 - `src/models.js` resolves variants and decodes highest-detail meshes. `src/server.js` serves the UI and read-only API.
 - `src/materials.js` reads DDS and PNG textures. `src/paint.js` samples the surface. `ui/palette.js` reduces colours using area-weighted OKLab clustering and filters small patches.
+- `src/poses.js` uses RSMV and Three.js to bake a static body pose. `ui/distance.js` calculates distances and `ui/base.js` uses Manifold WebAssembly for the base union.
+- `ui/painter.js` handles surface editing. `ui/strokes.js` tracks connected triangles and paint layers.
 - `ui/preview.js` renders the scene. The worker runs mesh analysis, reconstruction and STL/3MF encoding away from the viewport.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 
@@ -76,7 +113,7 @@ npm test
 Remove-Item Env:RS3_LIVE
 ```
 
-Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers NPC 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
+Cache 2798 resolves NPC 50 to 77889, 77892, 77893 and 77890, totalling 9,087 source triangles or 9,082 with transparent markers hidden. The integration test also covers repeatable poses for NPCs 50 and 5917, items 1038, 1042 and 2353, scenery 1276, raw model 77889 and name lookup. Set `RS3_LIVE` to `local` for a populated local cache.
 
 ## Attribution and use
 

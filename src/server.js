@@ -1,3 +1,4 @@
+import { listPoses, pose } from './poses.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -6,13 +7,20 @@ import { Source, snapshots } from './cache.js';
 import { resolve, search, types } from './models.js';
 
 const files = {
+  '/manifold.wasm': 'manifold.wasm',
   '/inter.woff2': 'inter.woff2',
   '/': 'index.html',
   '/app.js': 'app.js',
   '/work.js': 'work.js',
   '/style.css': 'style.css',
 };
-const mime = { woff2: 'font/woff2', html: 'text/html', js: 'application/javascript', css: 'text/css' };
+const mime = {
+  wasm: 'application/wasm',
+  woff2: 'font/woff2',
+  html: 'text/html',
+  js: 'application/javascript',
+  css: 'text/css',
+};
 const local =
   process.env.RS3_CACHE || join(process.env.ProgramData || 'C:/ProgramData', 'Jagex', 'RuneScape');
 export async function start(port = 0) {
@@ -29,7 +37,7 @@ export async function start(port = 0) {
       return res.writeHead(403).end();
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'",
     );
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -51,7 +59,8 @@ export async function start(port = 0) {
         list = await loading;
         return json({ list, hasLocal });
       }
-      if (!['/api/search', '/api/model'].includes(pathname)) return json({ error: 'Not found' }, 404);
+      if (!['/api/search', '/api/model', '/api/poses', '/api/pose'].includes(pathname))
+        return json({ error: 'Not found' }, 404);
       const kind = p.get('kind'),
         id = p.get('id'),
         q = (p.get('q') || '').trim(),
@@ -73,6 +82,20 @@ export async function start(port = 0) {
       }
       const v = p.get('variant') || '0';
       if (!/^\d{1,7}$/.test(id) || !/^\d{1,3}$/.test(v)) throw Error('Invalid ID or variant.');
+      if (pathname === '/api/poses' || pathname === '/api/pose') {
+        if (kind !== 'npc') throw Error('Pose selection is available for NPC bodies.');
+        if (pathname === '/api/poses') return json(await listPoses(source, +id));
+        const seq = p.get('sequence'),
+          percent = p.get('percent');
+        if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}$/.test(percent) || Number(percent) > 100)
+          throw Error('Invalid pose selection.');
+        try {
+          return json(await pose(source, +id, +seq, +percent));
+        } catch (e) {
+          console.warn(e.message);
+          throw Error('Could not apply this pose. Try another sequence or cache snapshot.');
+        }
+      }
       return json(await resolve(source, kind, +id, +v));
     } catch (e) {
       console.warn(e.message);

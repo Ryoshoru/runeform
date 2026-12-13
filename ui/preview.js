@@ -1,3 +1,4 @@
+import { MeshBVH } from 'three-mesh-bvh';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
@@ -46,7 +47,8 @@ export function preview(host) {
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
-  let topology, faceColors;
+  let topology, faceColors, tree, baseFaces;
+  const raycaster = new T.Raycaster();
   let mode = '3D',
     size = [100, 100, 100];
   function frame(next = mode) {
@@ -87,6 +89,31 @@ export function preview(host) {
       mat.wireframe = flag;
       render();
     },
+    pick(x, y) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      raycaster.setFromCamera(
+        { x: ((x - rect.left) / rect.width) * 2 - 1, y: 1 - ((y - rect.top) / rect.height) * 2 },
+        camera,
+      );
+      tree ??= new MeshBVH(topology, { indirect: true });
+      return tree.raycastFirst(raycaster.ray, T.DoubleSide);
+    },
+    pixelsPerMm() {
+      return (
+        renderer.domElement.clientHeight /
+        (2 * camera.position.distanceTo(controls.target) * Math.tan((camera.fov * Math.PI) / 360))
+      );
+    },
+    retouch(indices, colors) {
+      const attr = mesh.geometry.getAttribute('color'),
+        c = new T.Color();
+      for (const i of indices) {
+        c.setHex(colors[i]);
+        for (let j = 0; j < 3; j++) attr.setXYZ(3 * i + j, c.r, c.g, c.b);
+      }
+      attr.needsUpdate = true;
+      render();
+    },
     color(colors) {
       faceColors = colors;
       const g = mesh.geometry;
@@ -112,6 +139,7 @@ export function preview(host) {
     },
     show(data, reset) {
       mesh.geometry.dispose();
+      tree = null;
       topology?.dispose();
       const g = new T.BufferGeometry();
       topology = g;
@@ -123,6 +151,24 @@ export function preview(host) {
       // Split only the render copy at seams. Printable topology stays welded.
       mesh.geometry = g.toNonIndexed();
       if (!data.smooth) mesh.geometry.computeVertexNormals();
+      baseFaces = data.baseFaces;
+      if (baseFaces) {
+        // Keep the plinth rim crisp. Smooth body normals otherwise spill over
+        // the cut and across the long triangles of the flat cap.
+        const { position, normal } = mesh.geometry.attributes;
+        const a = new T.Vector3(),
+          b = new T.Vector3(),
+          c = new T.Vector3(),
+          n = new T.Vector3();
+        for (const [first, end] of baseFaces)
+          for (let i = first; i < end; i += 3) {
+            a.fromBufferAttribute(position, i);
+            b.fromBufferAttribute(position, i + 1);
+            c.fromBufferAttribute(position, i + 2);
+            T.Triangle.getNormal(a, b, c, n);
+            for (let j = 0; j < 3; j++) normal.setXYZ(i + j, n.x, n.y, n.z);
+          }
+      }
 
       size = data.size;
       const dim = Math.max(...size);
@@ -152,13 +198,15 @@ export function preview(host) {
       // glTF attaches colour to vertices. Split only where neighbouring
       // triangles disagree, and reuse the original indices in mono mode.
       copy.geometry = topology;
-      if (faceColors) {
+      if (faceColors || baseFaces) {
         const src = topology.index.array;
         const remap = new Map(),
           index = new Uint32Array(src.length);
         const dst = new T.BufferGeometry();
+        const split = new Uint8Array(src.length);
+        for (const [a, b] of baseFaces || []) split.fill(1, a, b);
         for (let i = 0; i < src.length; i++) {
-          const key = src[i] * 16777216 + faceColors[Math.floor(i / 3)];
+          const key = split[i] ? -i - 1 : src[i] * 16777216 + (faceColors?.[Math.floor(i / 3)] ?? 0);
           if (!remap.has(key)) remap.set(key, remap.size);
           index[i] = remap.get(key);
         }
@@ -166,6 +214,7 @@ export function preview(host) {
         for (const name of topology.hasAttribute('normal')
           ? ['position', 'normal', 'color']
           : ['position', 'color']) {
+          if (name === 'color' && !faceColors) continue;
           const input = mesh.geometry.getAttribute(name).array;
           const array = new Float32Array(remap.size * 3);
           for (let i = 0; i < src.length; i++) {

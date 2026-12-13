@@ -1,6 +1,6 @@
 {
   "name": "rs3-printable-model-exporter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,9 +19,11 @@
     "esbuild": "0.27.3",
     "fflate": "0.8.2",
     "lucide": "0.542.0",
+    "manifold-3d": "4.0.0",
     "pngjs": "7.0.0",
     "seek-bzip": "2.0.0",
-    "three": "0.186.0"
+    "three": "0.186.0",
+    "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
     "electron": "43.3.0"

@@ -6,7 +6,7 @@ import { inspect, arrange } from '../ui/geometry.js';
 test('local app serves UI, rejects off-origin requests and unknown files', async (t) => {
   const { server, url } = await start();
   t.after(() => server.close());
-  for (const path of ['/', '/app.js', '/work.js', '/style.css', '/inter.woff2'])
+  for (const path of ['/', '/app.js', '/work.js', '/manifold.wasm', '/style.css', '/inter.woff2'])
     assert.equal((await fetch(url + path)).status, 200);
   assert.equal((await fetch(url + '/server.cjs')).status, 404);
   assert.equal((await fetch(url, { headers: { origin: 'https://example.com' } })).status, 403);
@@ -60,6 +60,36 @@ test(
       if (id === 50 && source === '2798') assert.equal(m.faces.length / 3, 9087);
     }
     if (source === '2798') {
+      for (const [id, sequence, rig] of [
+        [50, 17776, 'bone'],
+        [5917, 22417, 'skin'],
+      ]) {
+        const poses = await api('poses?source=2798&kind=npc&id=' + id);
+        assert.ok(poses.some((p) => p.id === sequence));
+        assert.ok(!poses.some((p) => p.id === 32767));
+        const get = (percent) =>
+          api('pose?source=2798&kind=npc&id=' + id + '&sequence=' + sequence + '&percent=' + percent);
+        const first = await get(15),
+          second = await get(65),
+          again = await get(15);
+        assert.equal(first.rig, rig);
+        assert.ok(first.duration > 0);
+        const raw = await api('model?source=2798&kind=npc&id=' + id);
+        for (const [i, p] of first.parts.entries()) {
+          assert.equal(p.id, raw.parts[i].id);
+          assert.equal(p.xyz.length, raw.parts[i].xyz.length);
+          assert.ok(p.xyz.every(Number.isFinite));
+          assert.deepEqual(p.xyz, again.parts[i].xyz);
+        }
+        assert.notDeepEqual(first.parts[0].xyz, second.parts[0].xyz);
+      }
+      for (const extra of [
+        'kind=npc&id=50&sequence=17776&percent=101',
+        'kind=item&id=50&sequence=17776&percent=0',
+        'kind=npc&id=50&sequence=22417&percent=0',
+      ]) {
+        assert.equal((await fetch(url + '/api/pose?source=2798&' + extra)).status, 422);
+      }
       const hats = [];
       for (const id of [1038, 1042])
         hats.push((await api('model?source=2798&kind=item&id=' + id)).parts[0]);

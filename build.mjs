@@ -18,6 +18,7 @@ await build({
   entryPoints: ['ui/app.js', 'ui/work.js'],
   bundle: true,
   format: 'esm',
+  external: ['node:module'],
   target: 'es2022',
   outdir: 'dist',
 });
@@ -26,3 +27,5 @@ await copyFile(
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   'dist/inter.woff2',
 );
+
+await copyFile('node_modules/manifold-3d/manifold.wasm', 'dist/manifold.wasm');

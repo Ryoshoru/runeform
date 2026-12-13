@@ -763,3 +763,136 @@ input[type='color']::-moz-color-swatch {
 .edit input[type='number'] {
   width: 100%;
 }
+#posing {
+  margin-top: 12px;
+}
+#findPoses {
+  font-size: 12px;
+  width: 100%;
+  padding: 8px;
+  color: var(--accent);
+  border: 1px solid #335650;
+  background: #1a3030;
+}
+#sequence {
+  max-width: 76%;
+}
+#poseLabel {
+  font-size: 12px;
+  min-width: 37px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#percent {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.baseFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 12px 0;
+}
+.baseFields label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.baseFields input {
+  margin-top: 4px;
+  padding: 7px 5px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--well);
+  color: var(--fg);
+}
+#baseColor,
+#ink {
+  flex: none;
+  width: 40px;
+}
+#paintTools {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 9px;
+  border: 1px solid #45535d;
+  background: #131a22f7;
+  border-radius: 10px;
+  box-shadow: 0 6px 12px #0001;
+}
+#paintTools .controls,
+#inks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+#brushSize {
+  width: 78px;
+  margin-right: 3px;
+}
+#brushSize input {
+  width: 46px;
+}
+#inks {
+  gap: 3px;
+  margin: 0 4px;
+}
+#inks button {
+  width: 23px;
+  height: 25px;
+  border: 1px solid #ffffff50;
+}
+#inks button.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#brushHint {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  margin: 5px 0 1px;
+}
+#view.painting canvas {
+  cursor: crosshair;
+}
+#paintTools .icon {
+  width: 28px;
+  height: 30px;
+}
+#pitch,
+#baseSize {
+  font-size: 11px;
+}
+#cursor {
+  pointer-events: none;
+  position: absolute;
+  border: 1px solid white;
+  box-shadow: 0 0 0 1px #000b;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+#layerNote {
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.45;
+  margin: 7px 0 0;
+}
+#accentRow {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 6px;
+  margin: 9px 0 14px;
+}
+#accentRow input {
+  accent-color: var(--accent);
+  height: 14px;
+  width: 14px;
+  margin: 0;
+}

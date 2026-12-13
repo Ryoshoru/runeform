@@ -1,8 +1,9 @@
+import { sampleField } from './distance.js';
 import { bounds, fit } from './geometry.js';
 
-// Convert a triangle soup to a binary solid on a padded grid. Thickness is
-// approximate. Closing gaps and losing small surface details are intentional.
-export function solidify(data, resolution, radius, paint) {
+// Reconstruct from a sampled distance field or the original occupancy grid.
+// Both methods fill enclosed air. The grid pitch controls the smallest gap.
+export function solidify(data, resolution, radius, paint, precise = false) {
   const { min, size } = bounds(data),
     length = Math.max(...size);
   const pitch = length / resolution;
@@ -12,11 +13,12 @@ export function solidify(data, resolution, radius, paint) {
     radius > 3 ||
     !Number.isInteger(resolution) ||
     resolution < 16 ||
-    resolution > 240
+    resolution > 300
   )
     throw Error('Invalid voxel settings.');
-  const pad = radius + 3;
+  const pad = radius + 4;
   const [nx, ny, nz] = size.map((s) => Math.ceil(s / pitch) + 2 * pad + 1);
+  if (nx * ny * nz > 24_000_000) throw Error('Grid is too large for this shape. Lower the detail level.');
   const plane = nx * ny,
     total = plane * nz;
   // Index the nearest sampled subtriangle per occupied cell. Zero means
@@ -25,46 +27,54 @@ export function solidify(data, resolution, radius, paint) {
   const cells = new Uint8Array(total),
     queue = new Int32Array(total);
   const p = Float64Array.from(data, (x, i) => (x - min[i % 3]) / pitch + pad);
-  const vector = (i, j) => [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]];
-  // Barycentric rows spaced by at most half a cell in either direction.
-  let cost = 0;
-  for (let i = 0; i < p.length; i += 9) {
-    const a = vector(i, i + 3),
-      b = vector(i, i + 6);
-    const rows = Math.max(1, Math.ceil(2 * Math.hypot(...a)));
-    const cols = Math.max(1, Math.ceil(2 * Math.hypot(...b)));
-    cost += rows * cols;
-    if (cost > 100_000_000) throw Error('Too much surface overlap. Reduce resolution or hide parts.');
-    for (let j = 0; j <= rows; j++) {
-      const t = j / rows,
-        x = p[i] + t * a[0],
-        y = p[i + 1] + t * a[1],
-        z = p[i + 2] + t * a[2];
-      const n = Math.max(1, Math.ceil((1 - t) * cols));
-      for (let k = 0; k <= n; k++) {
-        const u = ((1 - t) * k) / n;
-        const cell =
-          Math.round(x + u * b[0]) + nx * Math.round(y + u * b[1]) + plane * Math.round(z + u * b[2]);
-        cells[cell] = 1;
-        if (labels) labels[cell] = 1 + 4 * (i / 9) + (t > 0.5 ? 1 : u > 0.5 ? 2 : t + u < 0.5 ? 0 : 3);
-      }
-    }
-  }
   const adjacent = [1, -1, nx, -nx, plane, -plane];
-  let end = 0;
-  for (let i = 0; i < total; i++) if (cells[i]) queue[end++] = i;
-  let start = 0;
-  for (let layer = 0; layer < radius; layer++) {
-    const limit = end;
-    for (; start < limit; start++)
-      for (const d of adjacent) {
-        const q = queue[start] + d;
-        if (!cells[q]) {
-          cells[q] = 1;
-          if (labels) labels[q] = labels[queue[start]];
-          queue[end++] = q;
+  const iso = 0.76 + radius * 0.5;
+  let field,
+    end = 0;
+  if (precise) {
+    field = sampleField(p, nx, ny, nz, iso, labels, paint?.protect ? paint.samples : null);
+    for (let i = 0; i < total; i++) if (field[i] <= iso) cells[i] = 1;
+  } else {
+    const vector = (i, j) => [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]];
+    // Barycentric rows spaced by at most half a cell in either direction.
+    let cost = 0;
+    for (let i = 0; i < p.length; i += 9) {
+      const a = vector(i, i + 3),
+        b = vector(i, i + 6);
+      const rows = Math.max(1, Math.ceil(2 * Math.hypot(...a)));
+      const cols = Math.max(1, Math.ceil(2 * Math.hypot(...b)));
+      cost += rows * cols;
+      if (cost > 100_000_000) throw Error('Too much surface overlap. Reduce resolution or hide parts.');
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows,
+          x = p[i] + t * a[0],
+          y = p[i + 1] + t * a[1],
+          z = p[i + 2] + t * a[2];
+        const n = Math.max(1, Math.ceil((1 - t) * cols));
+        for (let k = 0; k <= n; k++) {
+          const u = ((1 - t) * k) / n;
+          const cell =
+            Math.round(x + u * b[0]) + nx * Math.round(y + u * b[1]) + plane * Math.round(z + u * b[2]);
+          cells[cell] = 1;
+          if (labels) labels[cell] = 1 + 4 * (i / 9) + (t > 0.5 ? 1 : u > 0.5 ? 2 : t + u < 0.5 ? 0 : 3);
         }
       }
+    }
+
+    for (let i = 0; i < total; i++) if (cells[i]) queue[end++] = i;
+    let start = 0;
+    for (let layer = 0; layer < radius; layer++) {
+      const limit = end;
+      for (; start < limit; start++)
+        for (const d of adjacent) {
+          const q = queue[start] + d;
+          if (!cells[q]) {
+            cells[q] = 1;
+            if (labels) labels[q] = labels[queue[start]];
+            queue[end++] = q;
+          }
+        }
+    }
   }
   // Exterior flood fill. Boundary planes are empty, so wrapping across
   // adjacent rows only connects cells already on the exterior.
@@ -86,7 +96,12 @@ export function solidify(data, resolution, radius, paint) {
     outside = [],
     out = [];
   const point = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, i >> 2]);
-  const mid = (a, b) => point[a].map((x, i) => (x + point[b][i]) * 0.5);
+  const mid = (a, b) => {
+    const pt = point[a].map((x, i) => (x + point[b][i]) * 0.5);
+    pt.inCorner = a;
+    pt.outCorner = b;
+    return pt;
+  };
   const table = Array.from({ length: 256 }, (_, mask) => {
     const pts = [];
     for (let j = 0; j < 6; j++) {
@@ -117,10 +132,35 @@ export function solidify(data, resolution, radius, paint) {
         for (let i = 0; i < 8; i++) if (cells[idx + offsets[i]] !== 2) mask |= 1 << i;
         if (mask === 0 || mask === 255) continue;
         for (const { corner, points } of table[mask]) {
-          for (const pt of points) out.push(x + pt[0], y + pt[1], z + pt[2]);
+          for (const pt of points) {
+            if (!field) {
+              out.push(x + pt[0], y + pt[1], z + pt[2]);
+              continue;
+            }
+            // Interpolate consistently from inside to outside. Limit tiny edges
+            // near exact grid hits so the surface remains weldable.
+            const a = pt.inCorner,
+              b = pt.outCorner;
+            const da = Math.min(field[idx + offsets[a]], iso - 0.001),
+              db = field[idx + offsets[b]];
+            const t = Math.max(0.06, Math.min(0.94, (iso - da) / (db - da)));
+            const A = point[a],
+              B = point[b];
+            out.push(
+              x + A[0] + t * (B[0] - A[0]),
+              y + A[1] + t * (B[1] - A[1]),
+              z + A[2] + t * (B[2] - A[2]),
+            );
+          }
           if (labels) {
             // A diagonal can touch a filled void with no original surface label.
             let label = labels[idx + corner];
+            if (field) {
+              const a = labels[idx + offsets[points[0].outCorner]],
+                b = labels[idx + offsets[points[1].outCorner]],
+                c = labels[idx + offsets[points[2].outCorner]];
+              label = (a === b || a === c ? a : b === c ? b : label) || label;
+            }
             if (!label) for (const d of offsets) if ((label = labels[idx + d])) break;
             paint.colors.push(paint.samples[label - 1] ?? 0xaaaaaa);
           }

@@ -90,19 +90,59 @@
             </label>
           </div>
           <div class="row"><span id="paintHint"></span><button id="resetPaint" hidden>Reset</button></div>
+          <p id="layerNote" hidden></p>
           <p id="missing" hidden></p>
         </section>
       </aside>
       <section id="stage">
         <div id="view"></div>
+        <div id="cursor" hidden></div>
         <div id="topview">
           <div class="chip"><span class="dot"></span><span id="mode">Source mesh</span></div>
           <div class="toolbar">
+            <button title="Paint surface (B)" aria-label="Paint surface" id="brush" class="icon" disabled>
+              <i data-lucide="paintbrush"></i>
+            </button>
             <button title="Shaded" id="shaded" class="icon on"><i data-lucide="box"></i></button>
             <button title="Wireframe" id="wire" class="icon"><i data-lucide="pentagon"></i></button>
             <button title="Toggle grid" id="grid" class="icon on"><i data-lucide="grid-3x3"></i></button>
             <button title="Frame model (F)" id="frame" class="icon"><i data-lucide="scan"></i></button>
           </div>
+        </div>
+        <div id="paintTools" hidden>
+          <div class="controls">
+            <select id="tool" aria-label="Paint tool">
+              <option value="brush">Brush</option>
+              <option value="fill">Fill region</option>
+              <option value="erase">Erase</option>
+            </select>
+            <label id="brushSize" class="field"
+              ><input
+                type="number"
+                id="diameter"
+                min="0.2"
+                max="250"
+                step="0.2"
+                value="3"
+                aria-label="Brush diameter in millimetres"
+              />mm</label
+            >
+            <div id="inks"></div>
+            <input id="ink" type="color" value="#e44537" aria-label="Brush colour" />
+            <button id="undo" class="icon" title="Undo stroke (Ctrl+Z)">
+              <i data-lucide="undo-2"></i>
+            </button>
+            <button id="redo" class="icon" title="Redo stroke (Ctrl+Y)">
+              <i data-lucide="redo-2"></i>
+            </button>
+            <button id="clearPaint" class="icon" title="Clear strokes">
+              <i data-lucide="trash-2"></i>
+            </button>
+            <button id="closeBrush" class="icon" title="Finish painting (Esc)">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <div id="brushHint"></div>
         </div>
         <div id="message" hidden role="status">
           <div class="spinner"></div>
@@ -124,6 +164,16 @@
             <div class="caption" id="identity">Selection</div>
             <h1 id="name">Select a model</h1>
             <select id="variant" aria-label="Model variant" hidden></select>
+            <div id="posing" hidden>
+              <button id="findPoses">Choose a pose</button>
+              <label id="poseChoice" class="row" hidden>Pose<select id="sequence"></select></label>
+              <label id="poseTime" class="row" hidden
+                >Position<input type="range" min="0" max="100" step="1" value="35" id="percent" /><output
+                  id="poseLabel"
+                  >35%</output
+                ></label
+              >
+            </div>
             <div class="caption">Assembly <span id="partCount"></span></div>
             <div id="parts"></div>
             <label id="markers" hidden
@@ -147,10 +197,17 @@
             <p id="description">Keep the original triangles at the selected scale.</p>
             <div hidden id="advanced">
               <label class="row"
+                >Surface<select id="surface">
+                  <option value="precise">Fine detail</option>
+                  <option value="classic">Classic</option>
+                </select></label
+              >
+              <label class="row"
                 >Voxel detail<select id="resolution">
                   <option value="96">Draft · 96</option>
                   <option value="152" selected>Fine · 152</option>
                   <option value="212">High · 212</option>
+                  <option value="300">Ultra · 300</option>
                 </select></label
               >
               <label class="row"
@@ -162,6 +219,37 @@
                 </select></label
               >
               <p id="pitch"></p>
+              <label
+                id="accentRow"
+                title="Expand highly saturated accents by up to one voxel. Turn off if colour spreads too far."
+                ><input id="protect" type="checkbox" checked />Protect vivid accents</label
+              >
+              <label class="row"
+                >Display base<select id="base">
+                  <option value="off">None</option>
+                  <option value="round">Round</option>
+                  <option value="oval">Oval</option>
+                  <option value="rectangle">Rectangle</option>
+                </select></label
+              >
+              <div id="baseSettings" hidden>
+                <div class="baseFields">
+                  <label
+                    >Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5"
+                  /></label>
+                  <label
+                    >Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5"
+                  /></label>
+                  <label
+                    >Embed · mm<input type="number" id="embed" value="1" min="0.1" max="29" step="0.1"
+                  /></label>
+                </div>
+                <div class="row">
+                  <label for="baseColor">Base colour</label
+                  ><input id="baseColor" type="color" value="#54443b" />
+                </div>
+                <p id="baseSize"></p>
+              </div>
             </div>
             <div id="check" hidden>
               <i data-lucide="activity"></i>
@@ -191,7 +279,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 0.2</h2>
+      <h2>Runeform 0.3</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -210,6 +298,16 @@
         to change a group, or expand a part to override its colour. Changing the model or palette limit
         resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL loses
         colour.
+      </p>
+      <p>
+        On an NPC body, choose a pose and drag Position to select a still frame. FDM solid offers a fused
+        display base. Its rim follows the lowest parts of the figure. Check the total dimensions after
+        adding a base.
+      </p>
+      <p>
+        Press B to paint the current surface. Alt + drag orbits, Ctrl + Z undoes, and Esc closes the brush.
+        Finish geometry and palette setup first. Different surfaces and palette sizes have separate
+        temporary paint layers. Export before replacing the model or closing the app.
       </p>
       <p>Powered by Skillbert’s RSMV and OpenRS2. For personal projects only. No affiliation with Jagex.</p>
       <p>
