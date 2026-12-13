@@ -35,7 +35,7 @@ export function footprint(verts, shape, margin, embed) {
 
 export async function addBase(mesh, { shape, margin, height, embed, color }) {
   if (mesh.open || mesh.bad)
-    throw Error('Base requires a closed surface. Try a voxel surface or adjust its resolution.');
+    throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
   if (
     !['round', 'oval', 'rectangle'].includes(shape) ||
     !(margin >= 1 && margin <= 100 && height >= 1 && height <= 30 && embed > 0 && embed < height)
@@ -69,10 +69,8 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     const out = joined.getMesh();
     // Follow input face IDs through the boolean cut. Base triangles are a
     // separate origin in Manifold, including those split around the feet.
-    const colors = new Uint32Array(out.triVerts.length / 3),
-      baseFaces = [];
+    const colors = new Uint32Array(out.triVerts.length / 3);
     for (let k = 0; k < out.runOriginalID.length; k++) {
-      if (out.runOriginalID[k] !== id) baseFaces.push([out.runIndex[k], out.runIndex[k + 1]]);
       for (let i = out.runIndex[k] / 3; i < out.runIndex[k + 1] / 3; i++)
         colors[i] = out.runOriginalID[k] === id ? mesh.colors[out.faceID[i]] : color;
     }
@@ -88,7 +86,7 @@ export async function addBase(mesh, { shape, margin, height, embed, color }) {
     const result = inspect(xyz, false, colors);
     if (result.bad || result.open || result.shells > mesh.shells)
       throw Error('Base did not fuse cleanly. Change the embed depth.');
-    return { ...result, baseFaces, baseSize: [a * 2, b * 2, height] };
+    return { ...result, baseSize: [a * 2, b * 2, height] };
   } finally {
     for (const obj of objects.reverse()) obj.delete();
   }

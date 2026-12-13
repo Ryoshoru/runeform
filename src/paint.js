@@ -14,9 +14,8 @@ function texel(x, n, mode) {
   return mode === 'mirror' && whole & 1 ? n - 1 - i : i;
 }
 
-// Sample the centres of four equal subtriangles. Keep the four samples for
-// voxel painting, and average in linear light for the unsplit source triangle.
-export function paintMesh(mesh, material, image, replacements, colors, samples, markers = []) {
+// Average the centres of four equal subtriangles in linear light.
+export function paintMesh(mesh, material, image, replacements, colors, markers = []) {
   const {
     attributes: { color, texuvs: uv },
     indices,
@@ -48,13 +47,10 @@ export function paintMesh(mesh, material, image, replacements, colors, samples, 
             (texel(u, image.width, material.texmodes) +
               image.width * texel(v, image.height, material.texmodet))
           : null;
-      const rgb = [];
       for (let j = 0; j < 3; j++) {
         const x = ((mid[j] + corner[j]) / 2) * (pixel === null ? 1 : linear[image.data[pixel + j]]);
         sum[j] += x;
-        rgb.push(srgb(x));
       }
-      samples.push(pack(...rgb));
     }
     colors.push(pack(...sum.map((x) => srgb(x / 4))));
   }

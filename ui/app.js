@@ -384,7 +384,6 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
         id: p.id,
         xyz: new Float32Array(p.xyz),
         colors: new Uint32Array(p.colors),
-        samples: new Uint32Array(p.samples),
         fallback: p.fallback,
         markers: p.markers,
         visible: true,
@@ -563,29 +562,15 @@ function drawParts() {
   }
 }
 
-$('shade').onchange = () => view.shade($('shade').checked);
 function processMesh(reset = false) {
   worker?.terminate();
   ready = false;
   $('check').hidden = true;
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
-  const precise = $('surface').value === 'precise';
-  const direct = $('surface').value === 'direct';
-  const voxel = preset === 'solid' && !direct;
-  $('wall').closest('label').hidden = !direct;
-  $('resolution').closest('label').hidden = direct;
-  $('thickness').closest('label').hidden = direct;
-  $('smoothRow').hidden = $('shadeRow').hidden = voxel;
-  $('accentRow').hidden = !precise;
-  const levels = voxel ? 0 : Number($('levels').value);
+  const levels = Number($('levels').value);
   if (preset === 'solid')
-    show(
-      'description',
-      direct
-        ? 'Seal holes and join overlapping parts. Only open sheets receive added thickness.'
-        : 'Rebuild on a grid. Small gaps can close and sharp details may soften.',
-    );
+    show('description', 'Seal holes and join overlapping parts. Only open sheets receive added thickness.');
   else if (preset === 'raw')
     show(
       'description',
@@ -593,7 +578,13 @@ function processMesh(reset = false) {
         ? 'Subdivide the source mesh without sealing holes.'
         : 'Keep the original triangles at the selected scale.',
     );
-  else show('description', 'Weld coincident vertices and remove duplicate and zero-area triangles.');
+  else
+    show(
+      'description',
+      levels
+        ? 'Clean and subdivide the mesh without sealing holes.'
+        : 'Weld coincident vertices and remove duplicate and zero-area triangles.',
+    );
   const baseOn = preset === 'solid' && $('base').value !== 'off';
   const reveal = baseOn && $('baseSettings').hidden;
   $('baseSettings').hidden = !baseOn;
@@ -613,19 +604,6 @@ function processMesh(reset = false) {
         color: parseInt($('baseColor').value.slice(1), 16),
       }
     : null;
-  const resolution = Number($('resolution').value),
-    radius = Number($('thickness').value);
-  const pitch = length / resolution;
-  show(
-    'pitch',
-    direct
-      ? 'Check thin tips and disconnected parts in your slicer.'
-      : pitch.toFixed(2) +
-          ' mm per voxel · ' +
-          (precise
-            ? '~' + (pitch * (1.52 + radius)).toFixed(2) + ' mm shell on thin sheets'
-            : radius + ' extra layers'),
-  );
   if (!parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))) {
     $('view').hidden = true;
     $('paint').hidden = true;
@@ -677,11 +655,6 @@ function processMesh(reset = false) {
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
     const warn = r.open || r.bad || r.shells > 1 || r.crossing;
-    if (direct && preset === 'solid' && r.crossing)
-      show(
-        'pitch',
-        'Intersecting faces detected. Check the sliced layers. Try Voxel · fine if parts disappear.',
-      );
     $('check').hidden = false;
     $('check').classList.toggle('warn', !!warn);
     show(
@@ -713,32 +686,14 @@ function processMesh(reset = false) {
     hideMarkers: $('hideMarkers').checked,
     length,
     preset,
-    resolution,
-    radius,
-    precise,
-    direct,
     wall: number('wall'),
     levels,
     base,
-    protect: $('protect').checked,
     limit: limit(),
     threshold: Number($('threshold').value),
   });
 }
-for (const id of [
-  'length',
-  'resolution',
-  'wall',
-  'levels',
-  'thickness',
-  'protect',
-  'surface',
-  'rim',
-  'baseHeight',
-  'embed',
-  'baseColor',
-  'base',
-])
+for (const id of ['length', 'wall', 'levels', 'rim', 'baseHeight', 'embed', 'baseColor', 'base'])
   $(id).onchange = () => processMesh(id === 'length');
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
@@ -764,7 +719,7 @@ function download(bytes) {
       model.id,
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
-      ...(!$('smoothRow').hidden && Number($('levels').value) ? ['smooth' + $('levels').value] : []),
+      ...(Number($('levels').value) ? ['smooth' + $('levels').value] : []),
       ...(preset === 'solid' && $('base').value !== 'off' ? [$('base').value] : []),
       format === 'stl'
         ? 'mono'

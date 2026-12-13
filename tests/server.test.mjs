@@ -9,6 +9,10 @@ test('local app serves UI, rejects off-origin requests and unknown files', async
   t.after(() => server.close());
   for (const path of ['/', '/app.js', '/work.js', '/manifold.wasm', '/style.css', '/inter.woff2'])
     assert.equal((await fetch(url + path)).status, 200);
+  const html = await (await fetch(url)).text();
+  assert.match(html, /id="wall"[^>]+value="0\.5"/);
+  assert.match(html, /id="levels"/);
+  assert.doesNotMatch(html, /id="(?:shade|surface|resolution|thickness|protect)"/);
   assert.equal((await fetch(url + '/server.cjs')).status, 404);
   assert.equal((await fetch(url, { headers: { origin: 'https://example.com' } })).status, 403);
   assert.equal((await fetch(url, { method: 'POST' })).status, 403);
@@ -48,7 +52,6 @@ test(
         );
       for (const part of model.parts) {
         assert.equal(part.colors.length, part.xyz.length / 9);
-        assert.equal(part.samples.length, part.colors.length * 4);
         if (source === '2798') assert.equal(part.fallback, 0);
       }
       const m = inspect(
@@ -69,7 +72,6 @@ test(
             angle: 0,
             xyz: new Float32Array(p.xyz),
             colors: new Uint32Array(p.colors),
-            samples: new Uint32Array(p.samples),
           }),
         );
         const sourceMesh = inspect(
@@ -77,7 +79,7 @@ test(
           true,
           parts.flatMap((p) => [...p.colors]),
         );
-        const fixed = await repair(sourceMesh, 120, 0.8);
+        const fixed = await repair(sourceMesh, 120, 0.5);
         assert.equal(fixed.open + fixed.bad, 0);
         assert.equal(fixed.shells, 1);
         assert.deepEqual(bounds(fixed.verts).size, bounds(sourceMesh.verts).size);

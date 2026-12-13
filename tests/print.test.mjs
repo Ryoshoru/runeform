@@ -2,43 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addBase, footprint } from '../ui/base.js';
 import { inspect, bounds } from '../ui/geometry.js';
-import { sampleField } from '../ui/distance.js';
-import { solidify, relax } from '../ui/solid.js';
+import { repair } from '../ui/repair.js';
 import { paintSurface, PaintLayer, meshKey } from '../ui/strokes.js';
 
 const tri = [0, 0, 0, 10, 0, 0, 0, 10, 0];
 const red = 0xff0000,
   blue = 0x0000ff;
 
-test('narrow band stores the closest triangle, including edges and vertices', () => {
-  const labels = new Uint32Array(16 ** 3);
-  const points = [3, 3, 4, 9, 3, 4, 3, 9, 4, 3, 3, 5, 9, 3, 5, 3, 9, 5];
-  const f = sampleField(points, 16, 16, 16, 1, labels);
-  const ix = (x, y, z) => x + 16 * y + 256 * z;
-  assert.equal(f[ix(4, 4, 4)], 0);
-  assert.equal(f[ix(5, 5, 3)], 1);
-  assert.ok(Math.abs(f[ix(7, 7, 5)] - Math.sqrt(2)) < 1e-6);
-  assert.ok(Math.abs(f[ix(2, 2, 4)] - Math.sqrt(2)) < 1e-6);
-  assert.ok(labels[ix(4, 4, 4)] <= 4);
-  assert.ok(labels[ix(4, 4, 5)] > 4);
-  const accented = new Uint32Array(labels.length);
-  const g = sampleField(points, 16, 16, 16, 1, accented, [0, 0, 0, 0, red, red, red, red]);
-  assert.deepEqual(f, g);
-  assert.ok(accented[ix(4, 4, 4)] > 4);
-});
-
-test('detail grid produces a closed surface with continuous, slanted sheets', () => {
+test('repair gives a slanted sheet a 0.5 mm wall along its normal', async () => {
   const soup = [0, 0, 0, 15, 2, 2, 0, 12, 4, 0, 12, 4, 15, 2, 2, 15, 14, 6];
-  const paint = { colors: [], samples: [red, red, red, red, blue, blue, blue, blue] };
-  const xyz = solidify(soup, 48, 0, paint, true);
-  const m = inspect(xyz, false, paint.colors);
-  relax(m, 15, 2);
+  const m = await repair(inspect(soup, true, [red, blue]), 15, 0.5);
   assert.equal(m.open + m.bad, 0);
   assert.equal(m.shells, 1);
-  assert.equal(Math.max(...bounds(m.verts).size), 15);
+  const projected = [];
+  // Dot the points with the unit normal to both source triangles.
+  for (let i = 0; i < m.verts.length; i += 3) {
+    const [x, y, z] = m.verts.subarray(i, i + 3);
+    projected.push((-16 * x - 60 * y + 180 * z) / Math.hypot(16, 60, 180));
+  }
+  assert.ok(Math.abs(Math.max(...projected) - Math.min(...projected) - 0.5) < 0.002);
   assert.deepEqual(new Set(m.colors), new Set([red, blue]));
-  assert.throws(() => solidify(soup, 301, 0));
-  assert.throws(() => solidify([...tri, 0, 0, 10, 0, 10, 0, 0, 0, 0], 300, 1, null, true), /too large/);
 });
 
 test('footprint ignores raised parts and contains all near-bed corners', () => {
@@ -52,10 +35,7 @@ test('footprint ignores raised parts and contains all near-bed corners', () => {
 
 for (const shape of ['round', 'oval', 'rectangle'])
   test(shape + ' base fuses with body, retaining both colours and a flat floor', async () => {
-    const paint = { colors: [], samples: [blue, blue, blue, blue] };
-    const data = solidify(tri, 24, 1, paint, true);
-    const body = inspect(data, false, paint.colors);
-    relax(body, 20, 2);
+    const body = await repair(inspect([0, 0, 0, 10, 0, 0, 0, 0, 10], true, [blue]), 10, 0.5);
     const settings = { shape, color: red, margin: 4, height: 3, embed: 1 };
     const m = await addBase(body, settings);
     const before = bounds(body.verts),

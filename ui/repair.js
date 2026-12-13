@@ -60,7 +60,8 @@ function* components({ faces: f, verts: v, colors }) {
     else {
       // A non-orientable patch cannot be capped coherently. Solidify
       // its triangles individually, then let the union join their rims.
-      if (paint.length > 1200) throw Error('Complex folded surface. Choose Voxel · fine.');
+      if (paint.length > 1200)
+        throw Error('Cannot seal this folded surface. Reduce mesh smoothing or hide the affected part.');
       for (let i = 0; i < tri.length; i += 3)
         yield {
           vertices: tri.slice(i, i + 3).map((j) => vertices[j].clone()),

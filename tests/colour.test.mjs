@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { BufferAttribute } from 'three';
 import { paintMesh } from '../src/paint.js';
 import { inspect, threeMF, withoutMarkers } from '../ui/geometry.js';
-import { solidify } from '../ui/solid.js';
+import { repair } from '../ui/repair.js';
 import { paintSlots, printPalette, separate } from '../ui/palette.js';
 
 const red = 0xff0000,
@@ -20,19 +20,14 @@ const mesh = {
 };
 test('definition overrides and mirrored / repeated diffuse sampling', () => {
   const colors = [],
-    samples = [],
     markers = [];
-  paintMesh(mesh, null, null, new Map([[red, [0, 0, 255]]]), colors, samples, markers);
+  paintMesh(mesh, null, null, new Map([[red, [0, 0, 255]]]), colors, markers);
   const image = { width: 2, height: 1, data: [255, 0, 0, 255, 0, 0, 255, 255] };
   for (const mode of ['mirror', 'repeat', 'clamp']) {
     const mat = { baseColorFraction: 1, baseColor: [1, 1, 1], texmodes: mode, texmodet: mode };
-    paintMesh(mesh, mat, image, new Map(), colors, samples, markers);
+    paintMesh(mesh, mat, image, new Map(), colors, markers);
   }
   assert.deepEqual(colors, [blue, blue, red, blue]);
-  assert.deepEqual(
-    samples,
-    colors.flatMap((c) => Array(4).fill(c)),
-  );
   assert.deepEqual(markers, [0, 1, 2, 3]);
 });
 test('hidden and duplicate faces cannot shift subsequent colour assignments', () => {
@@ -41,22 +36,19 @@ test('hidden and duplicate faces cannot shift subsequent colour assignments', ()
     markers: [1],
     xyz: new Float32Array([...triangle, ...triangle, ...triangle, ...other]),
     colors: new Uint32Array([red, 0, 1, blue]),
-    samples: Uint32Array.from({ length: 16 }, (_, i) => i),
   };
   const filtered = withoutMarkers(part);
   const m = inspect(filtered.xyz, true, filtered.colors);
   assert.deepEqual([...m.colors], [red, blue]);
-  assert.deepEqual([...filtered.samples], [0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15]);
   assert.equal(m.removed, 1);
 });
-test('paint follows separated shells through thickening and filling, including black', () => {
+test('paint follows separated shells through sheet repair, including black', async () => {
   const xyz = [...triangle, ...triangle.map((n, i) => n + (i % 3 === 0 ? 30 : 0))];
-  const paint = { samples: [0, 0, 0, 0, blue, blue, blue, blue], colors: [] };
-  const out = solidify(xyz, 48, 2, paint);
-  assert.equal(paint.colors.length, out.length / 9);
-  assert.equal(new Set(paint.colors).size, 2);
-  for (let i = 0; i < paint.colors.length; i++) assert.equal(paint.colors[i], out[i * 9] < 0 ? 0 : blue);
-  const m = inspect(out, false, paint.colors);
+  const m = await repair(inspect(xyz, true, [0, blue]), 40, 0.5);
+  assert.equal(m.colors.length, m.faces.length / 3);
+  assert.equal(new Set(m.colors).size, 2);
+  for (let i = 0; i < m.colors.length; i++)
+    assert.equal(m.colors[i], m.verts[3 * m.faces[3 * i]] < 0 ? 0 : blue);
   assert.equal(m.open + m.bad, 0);
   assert.equal(m.shells, 2);
 });

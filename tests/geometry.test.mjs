@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
 import { bounds, arrange, inspect, stl, threeMF } from '../ui/geometry.js';
-import { solidify, relax } from '../ui/solid.js';
+import { repair } from '../ui/repair.js';
 import { variants, search, resolve } from '../src/models.js';
 
 const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -28,10 +28,9 @@ test('clean removes reversed duplicates and collapsed faces', () => {
   assert.equal(clean.faces.length, 3);
   assert.equal(clean.shells, 1);
 });
-test('separated open triangles become two closed oriented shells', () => {
+test('separated open triangles become two closed oriented shells', async () => {
   const data = arrange([part, { ...part, offset: [3, 0, 0] }], 100);
-  const m = inspect(solidify(data, 48, 1));
-  relax(m, 100);
+  const m = await repair(inspect(data, true, [0, 0]), 100, 0.5);
   assert.equal(m.open, 0);
   assert.equal(m.bad, 0);
   assert.equal(m.shells, 2);
@@ -101,4 +100,38 @@ test('model conversion reflects winding and converts Y-up into Z-up', async () =
   };
   const model = await resolve(source, 'model', 33);
   assert.deepEqual(model.parts[0].xyz, [0, 0, 0, 0, 0, 1, 1, 0, 0]);
+});
+
+test('the worker exports the displayed triangles after smoothing and sheet repair', async (t) => {
+  let reply;
+  globalThis.self = {
+    postMessage: (value) => {
+      reply = structuredClone(value);
+    },
+  };
+  t.after(() => {
+    delete globalThis.self;
+  });
+  await import('../ui/work.js');
+  const run = async (data) => {
+    reply = undefined;
+    await self.onmessage({ data });
+    assert.ok(reply && !reply.error, reply?.error);
+    return reply;
+  };
+  const parts = [{ ...part, colors: new Uint32Array([0x4455ff]) }];
+  for (const preset of ['raw', 'clean', 'solid']) {
+    for (const levels of [0, 1, 2]) {
+      const preview = await run({ parts, length: 10, preset, levels, wall: 0.5 });
+      if (preset === 'solid') {
+        assert.equal(preview.open + preview.bad, 0);
+        assert.equal(preview.size[2], 0.5);
+      } else assert.equal(preview.faces.length, 3 * 4 ** levels);
+      const exported = await run({ format: 'stl', mode: 'mono' });
+      assert.deepEqual(exported.bytes, stl(preview));
+      const colour = await run({ format: '3mf', mode: 'full' });
+      const model = (bytes) => unzipSync(bytes)['3D/3dmodel.model'];
+      assert.deepEqual(model(colour.bytes), model(threeMF(preview)));
+    }
+  }
 });

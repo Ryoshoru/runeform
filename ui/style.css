@@ -656,7 +656,7 @@ dialog p {
 #scroll:has(#advanced:not([hidden])) h2 {
   margin-bottom: 10px;
 }
-#pitch {
+#wallHint {
   font-size: 11px;
   margin: 6px 0;
 }
@@ -874,7 +874,6 @@ input[type='color']::-moz-color-swatch {
   width: 28px;
   height: 30px;
 }
-#pitch,
 #baseSize {
   font-size: 11px;
 }
@@ -891,21 +890,6 @@ input[type='color']::-moz-color-swatch {
   color: var(--accent);
   line-height: 1.45;
   margin: 7px 0 0;
-}
-#shadeRow,
-#accentRow {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  gap: 6px;
-  margin: 9px 0 14px;
-}
-#shadeRow input,
-#accentRow input {
-  accent-color: var(--accent);
-  height: 14px;
-  width: 14px;
-  margin: 0;
 }
 #browseTitle {
   margin-bottom: 14px;
@@ -978,7 +962,4 @@ input[type='color']::-moz-color-swatch {
 }
 #mode.caution {
   color: #f2bd78;
-}
-#smoothRow {
-  margin: 10px 0;
 }

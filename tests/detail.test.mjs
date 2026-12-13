@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry } from 'three';
 import { inspect, bounds } from '../ui/geometry.js';
-import { shadingNormals, subdivide } from '../ui/smooth.js';
+import { subdivide } from '../ui/smooth.js';
 import { repair } from '../ui/repair.js';
 import { crosses } from '../ui/intersections.js';
 
@@ -40,7 +40,7 @@ test('direct repair caps a hole, fuses overlaps and leaves a narrow gap open', a
     assert.equal(m.shells, x < 10 ? 1 : 2);
   }
 });
-test('sheet thickness is measured in millimetres and independent of voxel pitch', async () => {
+test('sheet thickness is measured in millimetres', async () => {
   const sheet = coloured([0, 0, 0, 30, 0, 0, 0, 20, 0]);
   const m = await repair(sheet, 30, 0.8);
   assert.equal(m.open + m.bad, 0);
@@ -49,14 +49,21 @@ test('sheet thickness is measured in millimetres and independent of voxel pitch'
   assert.deepEqual(new Set(m.colors), new Set([red]));
   await assert.rejects(repair(sheet, 30, 0), /thickness/);
 });
-test('normal smoothing respects creases and subdivision keeps hard edges and face colours', () => {
+test('paired wing surfaces fuse with only the source gap added to the sheet target', async () => {
+  const mesh = coloured([0, 0, 0, 40, 0, 0, 0, 25, 0, 0, 0, 0.05, 0, 25, 0.05, 40, 0, 0.05]);
+  for (const wall of [0.5, 0.8]) {
+    const m = await repair(mesh, 40, wall);
+    assert.equal(m.open + m.bad, 0);
+    assert.equal(m.shells, 1);
+    assert.ok(Math.abs(bounds(m.verts).size[2] - (wall + 0.05)) < 1e-5);
+  }
+});
+test('subdivision keeps hard edges and face colours', () => {
   const src = coloured(box());
   const saved = src.verts.slice();
-  const normals = shadingNormals(src);
-  assert.ok(normals.every((x) => x === 0 || Math.abs(x) === 1));
-  assert.deepEqual(src.verts, saved);
   for (const levels of [1, 2]) {
     const m = subdivide(src, levels, 10);
+    assert.deepEqual(src.verts, saved);
     assert.equal(m.faces.length, src.faces.length * 4 ** levels);
     assert.equal(m.colors.length, m.faces.length / 3);
     assert.ok(m.colors.every((c, i) => c === src.colors[Math.floor(i / 4 ** levels)]));

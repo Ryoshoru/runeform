@@ -209,7 +209,7 @@ export function threeMF({ verts: v, faces: f, colors }) {
 }
 
 // Some cache meshes contain fully transparent marker triangles. Keep indices
-// aligned across all streams when hiding them, including the four FDM samples.
+// aligned across geometry and colours when hiding them.
 export function withoutMarkers(part) {
   if (!part.visible || !part.markers?.length) return part;
   const skip = new Set(part.markers);
@@ -226,6 +226,5 @@ export function withoutMarkers(part) {
     ...part,
     xyz: filter(part.xyz, 9),
     colors: filter(part.colors, 1),
-    samples: filter(part.samples, 4),
   };
 }

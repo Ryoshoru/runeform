@@ -1,4 +1,3 @@
-import { shadingNormals } from './smooth.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -48,26 +47,7 @@ export function preview(host) {
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
-  let topology, faceColors, tree, baseFaces, smoothNormals;
-  let shading = false,
-    voxel = false;
-  function updateShading(redraw = true) {
-    if (!topology) return;
-    const g = mesh.geometry;
-    mat.flatShading = !shading && !voxel;
-    if (shading && !voxel) {
-      smoothNormals ??= shadingNormals({
-        verts: topology.attributes.position.array,
-        faces: topology.index.array,
-      });
-      g.setAttribute('normal', new T.BufferAttribute(smoothNormals, 3));
-    } else if (!voxel) {
-      g.deleteAttribute('normal');
-      g.computeVertexNormals();
-    }
-    mat.needsUpdate = true;
-    if (redraw) render();
-  }
+  let topology, tree;
   const raycaster = new T.Raycaster();
   let mode = '3D',
     size = [100, 100, 100];
@@ -100,10 +80,6 @@ export function preview(host) {
   }).observe(host);
   return {
     frame,
-    shade(flag) {
-      shading = flag;
-      updateShading();
-    },
     grid() {
       ground.visible = grid.visible = !grid.visible;
       render();
@@ -139,7 +115,6 @@ export function preview(host) {
       render();
     },
     color(colors) {
-      faceColors = colors;
       const g = mesh.geometry;
       if (colors) {
         const rgb = new Float32Array(colors.length * 9);
@@ -169,33 +144,9 @@ export function preview(host) {
       topology = g;
       g.setAttribute('position', new T.BufferAttribute(data.verts, 3));
       g.setIndex(new T.BufferAttribute(data.faces, 1));
-      if (data.smooth) g.computeVertexNormals();
-      voxel = data.smooth;
-      smoothNormals = null;
-      mat.flatShading = !data.smooth && !shading;
-      mat.needsUpdate = true;
-      // Split only the render copy at seams. Printable topology stays welded.
+      // Share the printed triangles. Split the render copy for face colours and flat normals.
       mesh.geometry = g.toNonIndexed();
-      if (!voxel) updateShading(false);
-      baseFaces = data.baseFaces;
-      if (baseFaces) {
-        // Keep the plinth rim crisp. Smooth body normals otherwise spill over
-        // the cut and across the long triangles of the flat cap.
-        const { position, normal } = mesh.geometry.attributes;
-        const a = new T.Vector3(),
-          b = new T.Vector3(),
-          c = new T.Vector3(),
-          n = new T.Vector3();
-        for (const [first, end] of baseFaces)
-          for (let i = first; i < end; i += 3) {
-            a.fromBufferAttribute(position, i);
-            b.fromBufferAttribute(position, i + 1);
-            c.fromBufferAttribute(position, i + 2);
-            T.Triangle.getNormal(a, b, c, n);
-            for (let j = 0; j < 3; j++) normal.setXYZ(i + j, n.x, n.y, n.z);
-          }
-      }
-
+      mesh.geometry.computeVertexNormals();
       size = data.size;
       const dim = Math.max(...size);
       grid.scale.setScalar(dim * 1.6);
@@ -221,39 +172,9 @@ export function preview(host) {
         vertexColors: mat.vertexColors,
         side: T.DoubleSide,
       });
-      // glTF attaches colour to vertices. Split only where neighbouring
-      // triangles disagree, and reuse the original indices in mono mode.
-      copy.geometry = topology;
-      if (shading && !voxel) {
-        // Creases and colour boundaries can both split vertex attributes.
-        copy.geometry = mesh.geometry.clone();
-        if (!faceColors) copy.geometry.deleteAttribute('color');
-      } else if (faceColors || baseFaces) {
-        const src = topology.index.array;
-        const remap = new Map(),
-          index = new Uint32Array(src.length);
-        const dst = new T.BufferGeometry();
-        const split = new Uint8Array(src.length);
-        for (const [a, b] of baseFaces || []) split.fill(1, a, b);
-        for (let i = 0; i < src.length; i++) {
-          const key = split[i] ? -i - 1 : src[i] * 16777216 + (faceColors?.[Math.floor(i / 3)] ?? 0);
-          if (!remap.has(key)) remap.set(key, remap.size);
-          index[i] = remap.get(key);
-        }
-        dst.setIndex(new T.BufferAttribute(index, 1));
-        for (const name of topology.hasAttribute('normal')
-          ? ['position', 'normal', 'color']
-          : ['position', 'color']) {
-          if (name === 'color' && !faceColors) continue;
-          const input = mesh.geometry.getAttribute(name).array;
-          const array = new Float32Array(remap.size * 3);
-          for (let i = 0; i < src.length; i++) {
-            for (let j = 0; j < 3; j++) array[3 * index[i] + j] = input[3 * i + j];
-          }
-          dst.setAttribute(name, new T.BufferAttribute(array, 3));
-        }
-        copy.geometry = dst;
-      }
+      // Keep exactly the same per-face normals and colours as the preview.
+      copy.geometry = mesh.geometry.clone();
+      if (!mat.vertexColors) copy.geometry.deleteAttribute('color');
       // glTF uses metres and Y-up. STL and 3MF remain Z-up in millimetres.
       copy.rotation.x = -Math.PI / 2;
       copy.scale.setScalar(0.001);
@@ -262,7 +183,7 @@ export function preview(host) {
         return await new GLTFExporter().parseAsync(copy, { binary: true });
       } finally {
         copy.material.dispose();
-        if (copy.geometry !== topology) copy.geometry.dispose();
+        copy.geometry.dispose();
       }
     },
   };

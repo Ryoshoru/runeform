@@ -65,7 +65,6 @@ export async function surface(source, meshes, def) {
     );
   }
   const colors = [],
-    samples = [],
     markers = [];
   let fallback = 0;
   for (const mesh of meshes) {
@@ -75,7 +74,7 @@ export async function surface(source, meshes, def) {
     const image = mesh.attributes.texuvs && images.get(tex);
     if ((ids.has(id) && !mat) || (tex != null && !image)) fallback += mesh.indices.count / 3;
     // A diffuse-only material without its image would otherwise turn white.
-    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, samples, markers);
+    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, markers);
   }
-  return { colors, samples, fallback, markers };
+  return { colors, fallback, markers };
 }

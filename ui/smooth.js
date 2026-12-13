@@ -76,10 +76,6 @@ function surface({ verts: v, faces: f }) {
   }
   return { normals, mate };
 }
-export function shadingNormals(mesh) {
-  return surface(mesh).normals;
-}
-
 // Interpolating subdivision using the cubic point-normal triangle edge midpoint.
 // Original corners stay put. An edge gets exactly one midpoint across colour seams.
 export function subdivide(mesh, levels, length) {
