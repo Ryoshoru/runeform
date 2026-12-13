@@ -22,6 +22,22 @@ export function createApi(open, snapshots, local = null, lookup = null) {
     const snapshot = key === 'local' ? local : list?.find((s) => String(s.id) === key);
     if (!snapshot || (!types.includes(kind) && kind !== 'player') || q.length > 100)
       throw Error('Select a cache and a valid category.');
+    // A comparison must not evict the live avatar, rig or active snapshot.
+    if (
+      endpoint === 'model' &&
+      p.get('compare') === '1' &&
+      kind !== 'player' &&
+      active?.snapshot.id !== snapshot.id
+    ) {
+      const other = createApi(open, async () => [snapshot], local, lookup);
+      try {
+        await other.request('sources');
+        p.delete('compare');
+        return await other.request('model', p);
+      } finally {
+        other.close();
+      }
+    }
     if (active?.snapshot.id !== snapshot.id) {
       active?.close?.();
       active = open(snapshot);

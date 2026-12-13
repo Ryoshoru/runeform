@@ -36,7 +36,20 @@ export function footprint(verts, shape, margin, embed) {
 
 export async function addBase(
   mesh,
-  { shape, margin, height, embed, color, surface, border, label, accent = color },
+  {
+    shape,
+    margin,
+    height,
+    embed,
+    color,
+    surface,
+    border,
+    wrap = false,
+    seed = 0,
+    detail,
+    label,
+    accent = color,
+  },
 ) {
   if (mesh.open || mesh.bad)
     throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
@@ -66,10 +79,11 @@ export async function addBase(
     });
     const body = keep(new Manifold(input));
     const part = keep(body.translate([0, 0, height - embed]));
-    const dims = { shape, x, y, a, b, height, surface, border };
+    const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
+    const paint = detail != null && surface !== 'plain' ? {} : null;
     const base =
       border || (surface && surface !== 'plain')
-        ? terrain(kernel, keep, dims)
+        ? terrain(kernel, keep, dims, paint)
         : shape === 'rectangle'
           ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
           : keep(keep(keep(Manifold.cylinder(height, 1, 1, 128)).scale([a, b, 1])).translate([x, y, 0]));
@@ -95,9 +109,11 @@ export async function addBase(
         colors[i] =
           out.runOriginalID[k] === id
             ? mesh.colors[out.faceID[i]]
-            : out.runOriginalID[k] === lettersId
-              ? accent
-              : color;
+            : paint && out.runOriginalID[k] === paint.id && paint.detail[out.faceID[i]]
+              ? detail
+              : out.runOriginalID[k] === lettersId
+                ? accent
+                : color;
     }
     const xyz = Float32Array.from(
       { length: out.triVerts.length * 3 },

@@ -1674,7 +1674,7 @@ body.compact {
   }
 }
 @media (min-width: 620px) and (min-aspect-ratio: 1/1), (min-width: 850px) {
-  body.compact:not(.focusView) {
+  body.compact:not(.focusView):not(.poseEditing) {
     grid-template-rows: 46px minmax(0, 1fr);
     & main {
       grid-template-areas: 'dock sheet stage';
@@ -1971,32 +1971,6 @@ body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
   padding: 3px;
   font-size: 11px;
 }
-.rigEditor {
-  display: grid;
-  grid-template-columns: 1.55fr 1fr;
-  gap: 12px;
-  align-items: center;
-}
-.rigEditor canvas {
-  touch-action: none;
-  cursor: crosshair;
-}
-.jointControls {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.jointControls input {
-  flex: 1;
-  min-width: 0;
-}
-.jointControls output {
-  min-width: 34px;
-}
-.jointControls .row {
-  gap: 6px;
-  margin: 0;
-}
 #posing .tool,
 #equipment,
 #sceneLayout {
@@ -2007,25 +1981,12 @@ body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
   margin-top: 8px;
 }
 @media (max-width: 550px) {
-  .rigEditor {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .studioBody {
     padding: 10px;
     gap: 8px;
   }
   .tool {
     min-height: 40px;
-  }
-  .jointControls {
-    grid-template-columns: 1fr 1fr;
-  }
-  .jointControls .row,
-  .jointControls p {
-    grid-column: span 2;
-  }
-  .jointControls .row {
-    min-height: 32px;
   }
 }
 #spools {
@@ -2297,26 +2258,6 @@ body.animating #legend {
 body.animating #mode {
   color: var(--accent);
 }
-@media (max-width: 800px) {
-  body.poseEditing main {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) min(45dvh, 350px);
-  }
-  body.poseEditing #right {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  body.poseEditing .ikBar,
-  body.poseEditing .ikActions {
-    padding: 6px 12px;
-  }
-  body.poseEditing .ikStudio .studioNotice {
-    display: none;
-  }
-  body.poseEditing .ikStage .ikStatus {
-    display: none;
-  }
-}
 .ikStage {
   position: absolute;
   inset: 0;
@@ -2491,4 +2432,266 @@ body.animating #mode {
   .ikHint {
     display: none;
   }
+}
+#terrainTools .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+#terrainTools .toggle {
+  margin: 0;
+}
+#terrainTools .tool {
+  margin: 0;
+  min-height: 30px;
+  font-size: 12px;
+  padding: 4px 9px;
+  width: auto;
+}
+#terrainColor {
+  width: 40px;
+}
+#smoothHint {
+  margin: 4px 0 10px;
+}
+.ikTabs,
+.ikBar .ikCollapse {
+  display: none;
+}
+body.compact.poseEditing main {
+  grid-template-areas: none;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 34vw, 324px);
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+body.compact.poseEditing .ikHeading,
+body.compact.poseEditing .ikHint,
+body.compact.poseEditing #mobileTitle .chip {
+  display: none;
+}
+body.compact.poseEditing #right {
+  min-height: 0;
+  overflow: hidden;
+}
+body.compact.poseEditing .ikStudio {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+body.compact.poseEditing .ikBar,
+body.compact.poseEditing .ikActions {
+  padding: 5px 8px;
+  gap: 4px;
+}
+body.compact.poseEditing .ikTabs {
+  display: flex;
+  gap: 3px;
+}
+body.compact.poseEditing .ikBar button {
+  min-height: 38px;
+  padding: 4px 10px;
+}
+body.compact.poseEditing .ikPanel {
+  gap: 7px;
+  padding: 8px 10px;
+  overscroll-behavior: contain;
+}
+body.compact.poseEditing .ikPanel h3,
+body.compact.poseEditing .ikStudio[data-tab='Joints'] .ikPanel > :not(.ikControls),
+body.compact.poseEditing .ikStudio[data-tab='Motion'] .ikPanel .ikControls {
+  display: none;
+}
+body.compact.poseEditing .ikControls {
+  border: 0;
+  padding: 0;
+  gap: 8px;
+}
+body.compact.poseEditing .ikPanel .poseStrip {
+  display: flex;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+body.compact.poseEditing .poseStrip button {
+  min-width: 56px;
+  flex: 1;
+}
+body.compact.poseEditing .poseStrip canvas {
+  width: 100%;
+  height: 44px;
+}
+body.compact.poseEditing .ikStudio .studioNotice {
+  font-size: 11px;
+  padding: 2px 12px 5px;
+}
+body.compact.poseEditing .ikModes {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+body.compact.poseEditing .ikModes button,
+body.compact.poseEditing .ikTop button.icon {
+  width: 39px;
+  height: 39px;
+}
+body.compact.poseEditing .ikViews {
+  bottom: 6px;
+  right: 6px;
+  gap: 3px;
+}
+body.compact.poseEditing .ikViews button {
+  min-width: 42px;
+}
+body.compact.poseEditing .ikTop {
+  right: 6px;
+  top: 6px;
+}
+body.compact.poseEditing .ikStatus {
+  left: 6px;
+  top: 6px;
+  max-width: calc(100% - 190px);
+  font-size: 11px;
+  padding: 6px;
+}
+body.compact.poseEditing .ikDot:after {
+  inset: -8px;
+}
+body.compact.poseEditing .ikPanel select {
+  flex: none;
+  min-height: 38px;
+  width: 100%;
+  max-width: 100%;
+}
+body.compact.poseEditing .ikPanel .toggle {
+  min-height: 34px;
+}
+@media (max-width: 740px) and (orientation: portrait), (max-width: 560px) {
+  body.compact.poseEditing main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) min(39dvh, 328px) !important;
+  }
+  body.compact.poseEditing #right {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  body.compact.poseEditing .ikBar .ikCollapse {
+    display: flex;
+  }
+  body.compact.poseEditing.poseCollapsed main {
+    grid-template-rows: minmax(0, 1fr) 49px !important;
+  }
+  body.compact.poseEditing.poseCollapsed .ikStudio > :not(.ikBar) {
+    display: none;
+  }
+  body.compact.poseEditing.poseCollapsed .ikCollapse svg {
+    transform: rotate(180deg);
+  }
+}
+#compare {
+  width: 100%;
+  margin-top: 10px;
+}
+.paletteActions {
+  display: grid;
+  grid-template-columns: 1fr 1.16fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+.paletteActions #spools {
+  margin: 0;
+}
+.paletteActions .tool {
+  padding: 5px;
+  font-size: 12px;
+}
+.spoolMeta {
+  margin: 3px 0 12px 0;
+}
+.spoolMeta input {
+  width: 45%;
+  flex: 1;
+}
+#studio.compareBox {
+  width: min(980px, 95vw);
+}
+.compareBox .studioBody {
+  gap: 9px;
+}
+.compareBox .toolRow select {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 152px;
+}
+.compareBox input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.compareStage {
+  height: clamp(205px, 53dvh, 610px);
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 50% 40%, #31404b, #121a23);
+}
+.compareStage canvas {
+  height: 100%;
+  background: transparent;
+  touch-action: none;
+}
+.compareStage .divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #a0e9db80;
+  pointer-events: none;
+}
+.compareLabels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.compareLabels span {
+  color: var(--muted);
+  font-size: 12px;
+  display: block;
+}
+.compareBox .unpin {
+  width: 34px;
+  color: white;
+  text-shadow: 0 1px 3px #000;
+  border: 1px solid #fff4;
+}
+@media (max-width: 600px) {
+  .compareStage {
+    height: 39dvh;
+  }
+  .compareLabels {
+    font-size: 12px;
+  }
+  .compareLabels span {
+    font-size: 11px;
+  }
+}
+#basicSettings #smoothRow {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#basicSettings #smoothMethod {
+  width: calc(50% - 6px);
+  margin-top: 0;
+}
+#basicSettings:not(:has(#fdmSettings[hidden])):has(#smoothRow:not([hidden])) #baseRow {
+  grid-column: span 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#basicSettings:has(#smoothRow:not([hidden])) #baseRow select {
+  width: calc(50% - 6px);
+  margin-top: 0;
 }

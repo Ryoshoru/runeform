@@ -2,7 +2,8 @@ import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
 import { arrangeScene } from './scene.js';
 import { spoolEditor, closestSpools } from './filaments.js';
-import { posing, wardrobe, browseGallery } from './studio.js';
+import { comparePalette, compareModel } from './compare.js';
+import { stored, persist, posing, wardrobe, browseGallery } from './studio.js';
 import { lettering } from './terrain.js';
 import { pieceControls } from './pieceControls.js';
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
@@ -125,7 +126,35 @@ const mobile = mobileLayout(
     }
   },
 );
-let sourceFaces, currentMesh, planIndex, slicer;
+let sourceFaces,
+  currentMesh,
+  planIndex,
+  slicer,
+  paletteMesh,
+  protectedColors = [];
+$('compare').onclick = () => {
+  if (!ready || busy || planIndex != null) return;
+  brush.stop();
+  block('Preparing comparison…');
+  worker.postMessage({ compare: true });
+};
+$('palettes').onclick = () => {
+  if (!ready || busy || planIndex != null) return;
+  brush.stop();
+  comparePalette({
+    mesh: paletteMesh,
+    visible: currentMesh,
+    limit: limit(),
+    threshold: +$('threshold').value,
+    locked: protectedColors,
+    apply(n, locked) {
+      if (limit() !== n) edits.clear();
+      $('limit').value = n;
+      protectedColors = locked;
+      recolor();
+    },
+  });
+};
 $('slicerProject').onchange = () => {
   if (!$('slicerProject').checked || !slicer) return;
   const matched = closestSpools(palette(), slicer.colors);
@@ -185,6 +214,7 @@ function updateExport() {
     !!currentMesh.bad ||
     currentMesh.faces.length > 900000;
   $('splitPlan').hidden = planIndex == null;
+  $('compare').hidden = $('palettes').hidden = planIndex != null || !currentMesh;
   $('projectRow').hidden = !slicer || split || format !== '3mf' || mode !== 'filament';
   $('export').querySelector('span').textContent =
     $('overlay').value === 'original'
@@ -296,7 +326,11 @@ function applyColors() {
       : 'GLB keeps texture cutouts. Turn textures off to see the printable surface.',
   );
   view.color(display);
-  view.textures(usingTextures ? parts : null, $('hideMarkers').checked, Number($('levels').value));
+  view.textures(
+    usingTextures ? parts : null,
+    $('hideMarkers').checked,
+    $('smoothMethod').value === 'taubin' ? 0 : Number($('levels').value),
+  );
   if (eligible) show('paintHint', usingTextures ? 'Original diffuse maps' : 'Sampled face colours');
 
   $('resetPaint').hidden = mode !== 'filament' || !swatches.some((c) => edits.has(c));
@@ -327,6 +361,8 @@ function colorInput(c, label, change) {
 function drawPaint() {
   $('paint').hidden = false;
   $('separation').hidden = mode !== 'filament';
+  show('palettes', protectedColors.length ? 'Protected · ' + protectedColors.length : 'Compare colours');
+  for (const opt of $('limit').options) opt.disabled = +opt.value < protectedColors.length;
   $('swatches').replaceChildren(
     ...palette().map((c, i) =>
       colorInput(c, 'Change colour ' + (i + 1), (value) => {
@@ -358,7 +394,12 @@ $('resetPaint').onclick = () => {
 function recolor() {
   if (!ready) return;
   block('Matching colours…');
-  worker.postMessage({ recolor: true, limit: limit(), threshold: Number($('threshold').value) });
+  worker.postMessage({
+    recolor: true,
+    limit: limit(),
+    protectedColors,
+    threshold: Number($('threshold').value),
+  });
 }
 $('threshold').onchange = recolor;
 $('hideMarkers').onchange = () => processMesh(true);
@@ -382,7 +423,9 @@ function message(text, error = false) {
   $('dismiss').hidden = !error;
   $('message').querySelector('.spinner').hidden = error;
 }
-function block(text) {
+let frameBuild = false;
+function block(text, interruptible = false) {
+  frameBuild = interruptible;
   busy = !!text;
   if (busy) brush?.stop();
   if (!busy) $('cancel').hidden = true;
@@ -400,7 +443,7 @@ function block(text) {
   $('export').disabled = busy || !ready || $('overlay').value === 'original';
   $('export').title = $('overlay').value === 'original' ? 'Close the original preview first' : '';
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
-    field.disabled = busy;
+    field.disabled = busy && !(frameBuild && (field.id === 'playPose' || field.id === 'percent'));
   if (!busy) {
     pieces.highlight();
     checkpoint();
@@ -655,6 +698,7 @@ function capture() {
       override,
     })),
     edits: [...edits],
+    protectedColors: [...protectedColors],
     selection: pieces.selection,
     key: brush.key,
     paint: brush.save(),
@@ -666,7 +710,20 @@ function checkpoint() {
 $('projects').onclick = () => {
   brush.stop();
   checkpoint();
-  projects.open(ready && model && currentMesh ? capture() : null, restoreProject, () => view.snapshot());
+  projects.open(
+    ready && model && currentMesh ? capture() : null,
+    restoreProject,
+    () => view.snapshot(),
+    (saved) => {
+      const source = $('source');
+      if (![...source.options].some((o) => o.value === saved.source))
+        return message('That snapshot is unavailable.', true);
+      if (source.value !== saved.source) {
+        source.value = saved.source;
+        switchSource(saved);
+      } else load(saved.id, false, saved.variant, saved.kind);
+    },
+  );
 };
 $('sceneLayout').onclick = () =>
   arrangeScene(parts, (draft, connect) => {
@@ -743,6 +800,7 @@ async function restoreProject(data) {
     slicer = null;
     brush.clear();
     edits = new Map(data.edits);
+    protectedColors = data.protectedColors ?? [];
     setupPose(options);
     if (options) {
       track = restoredClip;
@@ -810,6 +868,24 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       $('cutouts').checked = false;
       for (const saved of Object.values(preferences)) saved.settings.cutouts = false;
       model = data;
+      protectedColors = [];
+      if (data.kind !== 'player') {
+        const entry = {
+          name: data.name,
+          kind: data.kind,
+          id: data.id,
+          variant: data.variant,
+          source: $('source').value,
+        };
+        const recent = stored('recent', []).filter(
+          (m) =>
+            m.id !== entry.id ||
+            m.kind !== entry.kind ||
+            m.source !== entry.source ||
+            m.variant !== entry.variant,
+        );
+        persist('recent', [entry, ...recent.slice(0, 7)]);
+      }
       brush.clear();
       setupPose();
       edits.clear();
@@ -833,10 +909,23 @@ let poseState,
   track,
   animating = false;
 const getClip = clips(api);
+function cancelFrameBuild() {
+  if (!frameBuild) return;
+  // A new playback session supersedes the pending still. Never allow the
+  // stopped worker to replace a newer frame or to unlock stale exports.
+  worker.onmessage = worker.onerror = null;
+  worker.terminate();
+  worker = null;
+  ready = false;
+  block('');
+}
 function motionMode(on) {
   if (animating === on) return;
   animating = on;
-  if (on) brush.stop();
+  if (on) {
+    cancelFrameBuild();
+    brush.stop();
+  }
   for (const id of [
     'left',
     'printSetup',
@@ -882,7 +971,8 @@ const playback = timeline({
   },
   finish(value) {
     motionMode(false);
-    if (value !== poseState.percent) applyPose(poseState.edit);
+    cancelFrameBuild();
+    if (!ready || value !== poseState.percent) applyPose(poseState.edit);
     else {
       view.endMotion();
       showPose();
@@ -959,7 +1049,7 @@ async function applyPose(edit) {
   const switching = sequence !== poseState.sequence;
   if (switching) block('Loading animation…');
   try {
-    const next = sequence ? await getClip(model, sequence) : null;
+    const next = sequence ? (!switching && track ? track : await getClip(model, sequence)) : null;
     const posed = next ? next.sample(percent, edit) : model;
     const body = parts.filter((p) => p.primary != null);
     if (
@@ -1034,6 +1124,17 @@ function drawParts() {
       }),
     );
     edit.append(override);
+    if (p.slot && parts.some((o) => o !== p && o.group === p.group && o.slot === p.slot)) {
+      const match = el('button', 'tool', 'Match ' + p.slot);
+      match.title = 'Apply this part colour to the whole equipment slot';
+      match.onclick = () => {
+        for (const other of parts)
+          if (other.group === p.group && other.slot === p.slot) other.override = p.override ?? p.colors[0];
+        drawParts();
+        processMesh();
+      };
+      edit.append(match);
+    }
     if (p.override != null) {
       const restore = el('button', 'restore', 'Restore');
       restore.onclick = () => {
@@ -1217,7 +1318,7 @@ function updateReport(r) {
     );
   }
 }
-function scan() {
+function scan(allowPlayback = false) {
   if (!ready || !printing()) return;
   const scan = $('overlay').value;
   if (scan === 'off') {
@@ -1225,7 +1326,7 @@ function scan() {
     block('');
     return;
   }
-  block('Inspecting print geometry…');
+  block('Inspecting print geometry…', allowPlayback === true);
   $('cancel').hidden = false;
   worker.postMessage({ scan, target: reading('target') });
 }
@@ -1291,6 +1392,22 @@ function processMesh(reset = false, quiet = false) {
   const length = Math.min(2000, Math.max(5, Number($('length').value) || 120));
   $('length').value = length;
   const levels = Number($('levels').value);
+  const smoothMethod = $('smoothMethod').value;
+  $('smoothRow').hidden = $('smoothHint').hidden = !levels;
+  const relax = smoothMethod === 'taubin';
+  $('levels').options[1].text = relax ? 'Light · 2 passes' : 'Light · 4× faces';
+  $('levels').options[2].text = relax ? 'Fine · 4 passes' : 'Fine · 16× faces';
+  show(
+    'smoothHint',
+    relax
+      ? 'Softens uneven areas without adding faces.'
+      : smoothMethod === 'loop'
+        ? 'Rounds curved forms and may soften small details.'
+        : 'Keeps original corners and curves the edges between them.',
+  );
+  $('terrainTools').hidden = $('terrain').value === 'plain';
+  $('terrainColor').hidden = !$('inlay').checked;
+  show('variation', +$('seed').value ? 'Shuffle · ' + $('seed').value : 'Shuffle');
   $('fdmSettings').hidden = preset !== 'solid';
   $('resinSettings').hidden = preset !== 'sla';
   $('drainSettings').hidden = !$('hollow').checked;
@@ -1314,14 +1431,14 @@ function processMesh(reset = false, quiet = false) {
     show(
       'description',
       levels
-        ? 'Subdivide the source mesh without sealing holes.'
+        ? 'Smooth the source mesh without sealing holes.'
         : 'Keep the original triangles at the selected scale.',
     );
   else
     show(
       'description',
       levels
-        ? 'Clean and subdivide the mesh without sealing holes.'
+        ? 'Clean and smooth the mesh without sealing holes.'
         : 'Weld coincident vertices and remove duplicate and zero-area triangles.',
     );
   const baseOn = printing() && $('base').value !== 'off';
@@ -1336,6 +1453,9 @@ function processMesh(reset = false, quiet = false) {
         shape: $('base').value,
         surface: $('terrain').value,
         border: $('border').checked,
+        wrap: $('wrap').checked,
+        seed: Number($('seed').value),
+        detail: $('inlay').checked ? parseInt($('terrainColor').value.slice(1), 16) : null,
         label: lettering($('baseName').value),
         accent: parseInt($('accent').value.slice(1), 16),
         margin: number('rim'),
@@ -1355,7 +1475,7 @@ function processMesh(reset = false, quiet = false) {
     return;
   }
   $('view').hidden = false;
-  block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…');
+  block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…', quiet);
   if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
   worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
@@ -1392,6 +1512,24 @@ function processMesh(reset = false, quiet = false) {
       block('');
       return;
     }
+    if (r.comparison) {
+      block('');
+      const paint =
+        brush.painted ??
+        (mode === 'mono' ? undefined : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
+      const colors = paint && sourceFaces ? Uint32Array.from(sourceFaces, (i) => paint[i]) : paint;
+      compareModel({
+        original: r.comparison,
+        current: { ...currentMesh, colors },
+        model,
+        source: $('source').value,
+        options: [...$('source').options],
+        api,
+        length: reading('length'),
+        hide: $('hideMarkers').checked,
+      });
+      return;
+    }
     if (r.diagnostic) {
       updateReport(r.diagnostic);
       $('analysis').scrollIntoView({ block: 'nearest' });
@@ -1417,6 +1555,7 @@ function processMesh(reset = false, quiet = false) {
     }
     if (!r.filtered) {
       const original = r.sourceMesh ?? r;
+      paletteMesh = { faces: original.faces, verts: original.verts, colors: original.colors };
       sourceColors = original.colors;
       brush.mesh(original);
       if (restoring && restoring.key === brush.key) brush.restore(restoring.paint);
@@ -1491,7 +1630,7 @@ function processMesh(reset = false, quiet = false) {
         .filter(Boolean)
         .join(' · '),
     );
-    if (printing() && $('overlay').value !== 'off') scan();
+    if (printing() && $('overlay').value !== 'off') scan(quiet);
     else block('');
   };
   worker.postMessage({
@@ -1517,8 +1656,10 @@ function processMesh(reset = false, quiet = false) {
     preset,
     wall: number('wall'),
     levels,
+    smoothMethod,
     base,
     limit: limit(),
+    protectedColors,
     threshold: Number($('threshold').value),
   });
 }
@@ -1534,6 +1675,10 @@ for (const id of [
   'axis',
   'hollow',
   'levels',
+  'smoothMethod',
+  'wrap',
+  'inlay',
+  'terrainColor',
   'rim',
   'baseHeight',
   'embed',
@@ -1545,6 +1690,19 @@ for (const id of [
   'baseName',
 ])
   $(id).onchange = () => processMesh(id === 'length');
+$('variation').onclick = () => {
+  $('seed').value = (Number($('seed').value) + 1) % 10000;
+  processMesh();
+};
+$('terrain').onchange = () => {
+  $('seed').value = '0';
+  if (!$('inlay').checked)
+    $('terrainColor').value =
+      { lava: '#ef6024', temple: '#d6af57', grass: '#839844', sand: '#cbad77', timber: '#302015' }[
+        $('terrain').value
+      ] ?? '#29262a';
+  processMesh();
+};
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
   preset = e.target.value;
@@ -1577,7 +1735,7 @@ function download(bytes, split = false) {
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
       ...(preset === 'sla' && $('hollow').checked ? ['hollow'] : []),
-      ...(Number($('levels').value) ? ['smooth' + $('levels').value] : []),
+      ...(Number($('levels').value) ? [$('smoothMethod').value + $('levels').value] : []),
       ...(printing() && $('base').value !== 'off' ? [$('base').value] : []),
       format === 'stl'
         ? 'mono'
@@ -1653,7 +1811,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key.toLowerCase() === 'f') view?.frame();
 });
-function switchSource() {
+function switchSource(recent) {
   const source = $('source');
   show(
     'status',
@@ -1680,6 +1838,7 @@ function switchSource() {
   show('mobileName', 'Runeform');
   show('identity', 'Selection');
   search();
+  if (recent?.kind) return load(recent.id, false, recent.variant, recent.kind);
   load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
 }
 async function boot() {

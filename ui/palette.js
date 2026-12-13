@@ -33,7 +33,7 @@ function area(v, f, i) {
 }
 
 // Weight by surface area, so dense tessellation alone cannot dominate the palette.
-export function separate({ verts, faces, colors }, limit) {
+export function separate({ verts, faces, colors }, limit, keep = []) {
   if (!Number.isInteger(limit) || limit < 2 || limit > 9) throw Error('Choose 2–9 filaments.');
   const byColor = new Map();
   for (let i = 0; i < colors.length; i++) {
@@ -42,7 +42,12 @@ export function separate({ verts, faces, colors }, limit) {
     byColor.get(rgb).weight += area(verts, faces, i * 3);
   }
   const entries = [...byColor.values()].sort((a, b) => b.weight - a.weight || a.rgb - b.rgb);
-  const centers = [entries[0].point];
+  // Source colours pinned by the user get fixed cluster centres. Ignore
+  // absent colours so changing a pose or hiding equipment frees the slot.
+  const fixed = [...new Set(keep)].filter((c) => byColor.has(c)).slice(0, limit);
+  const centers = fixed.length ? fixed.map((c) => byColor.get(c).point) : [entries[0].point];
+  for (const c of centers.slice(0, -1))
+    for (const e of entries) e.dist = Math.min(e.dist, distance(e.point, c));
   // Deterministic farthest-point seeding gives small contrasting details a chance.
   while (centers.length < limit) {
     let best = 0,
@@ -80,7 +85,8 @@ export function separate({ verts, faces, colors }, limit) {
       for (let k = 0; k < 3; k++) g.sum[k] += e.point[k] * e.weight;
     }
     if (!changed) break;
-    for (const [k, g] of groups.entries()) if (g.weight) centers[k] = g.sum.map((x) => x / g.weight);
+    for (const [k, g] of groups.entries())
+      if (k >= fixed.length && g.weight) centers[k] = g.sum.map((x) => x / g.weight);
   }
   // Pick a real sample closest to each mean. Order swatches by coverage.
   const palette = groups
@@ -109,7 +115,7 @@ export function paintSlots(slots, palette) {
 
 // Merge a small connected patch into a larger neighbour across its longest
 // shared boundary. Strict growth prevents cycles. Never jump between shells.
-export function mergeSpecks({ verts, faces }, slots, threshold) {
+export function mergeSpecks({ verts, faces, colors }, slots, threshold, keep = []) {
   const n = slots.length;
   const parent = Int32Array.from({ length: n }, (_, i) => i);
   const sizes = new Float64Array(n);
@@ -140,21 +146,19 @@ export function mergeSpecks({ verts, faces }, slots, threshold) {
   }
   const totals = new Float64Array(n);
   for (let i = 0; i < n; i++) totals[root(i)] += sizes[i];
+  const locked = new Set();
+  if (keep.length) for (let i = 0; i < n; i++) if (keep.includes(colors[i])) locked.add(root(i));
   const boundary = new Map();
   for (let i = 0; i < borders.length; i += 4) {
     let a = root(borders[i]),
       b = root(borders[i + 1]);
     if (totals[a] > totals[b]) [a, b] = [b, a];
-    if (totals[a] >= threshold || totals[a] === totals[b]) continue;
+    if (locked.has(a) || totals[a] >= threshold || totals[a] === totals[b]) continue;
     if (!boundary.has(a)) boundary.set(a, new Map());
     const links = boundary.get(a),
       v = borders[i + 2],
       w = borders[i + 3];
-    const length = Math.hypot(
-      verts[v] - verts[w],
-      verts[v + 1] - verts[w + 1],
-      verts[v + 2] - verts[w + 2],
-    );
+    const length = Math.hypot(verts[v] - verts[w], verts[v + 1] - verts[w + 1], verts[v + 2] - verts[w + 2]);
     links.set(b, (links.get(b) || 0) + length);
   }
   for (const [a, links] of boundary) {
@@ -168,10 +172,10 @@ export function mergeSpecks({ verts, faces }, slots, threshold) {
   return Uint8Array.from(slots, (_, i) => slots[root(i)]);
 }
 
-export function printPalette(mesh, limit, threshold) {
-  const { palette, slots } = separate(mesh, limit);
+export function printPalette(mesh, limit, threshold, keep = []) {
+  const { palette, slots } = separate(mesh, limit, keep);
   if (!threshold) return { palette, slots };
-  const merged = mergeSpecks(mesh, slots, threshold),
+  const merged = mergeSpecks(mesh, slots, threshold, keep),
     used = new Set(merged);
   const ids = palette.map((_, i) => i).filter((i) => used.has(i));
   return { palette: ids.map((i) => palette[i]), slots: merged.map((i) => ids.indexOf(i)) };

@@ -78,7 +78,19 @@ function surface({ verts: v, faces: f }) {
 }
 // Interpolating subdivision using the cubic point-normal triangle edge midpoint.
 // Original corners stay put. An edge gets exactly one midpoint across colour seams.
-export function subdivide(mesh, levels, length) {
+export function subdivide(mesh, levels, length, method = 'pn') {
+  if (method === 'taubin') {
+    if (!Number.isInteger(levels) || levels < 0 || levels > 2) throw Error('Invalid smoothing strength.');
+    if (!levels) return mesh;
+    const { mate } = surface(mesh);
+    const relax = neighbourhood(mesh, mate);
+    let coords = mesh.verts;
+    for (let i = 0; i < levels * 2; i++) {
+      coords = relax(coords, 0.5);
+      coords = relax(coords, -0.53);
+    }
+    return { ...mesh, verts: fit(coords, length) };
+  }
   if (
     !Number.isInteger(levels) ||
     levels < 0 ||
@@ -89,7 +101,7 @@ export function subdivide(mesh, levels, length) {
   for (let step = 0; step < levels; step++) {
     const { verts: v, faces: f, colors } = mesh;
     const { normals: n, mate } = surface(mesh);
-    const coords = Array.from(v),
+    const coords = Array.from(method === 'loop' ? neighbourhood(mesh, mate)(v) : v),
       mids = new Map(),
       faces = new Uint32Array(f.length * 4);
     const paint = new Uint32Array(colors.length * 4);
@@ -101,6 +113,12 @@ export function subdivide(mesh, levels, length) {
       if (mids.has(key)) return mids.get(key);
       const id = coords.length / 3;
       mids.set(key, id);
+      if (method === 'loop' && mate[i] >= 0) {
+        const c = 3 * f[next(j)],
+          d = 3 * f[next(next(mate[i]))];
+        for (let k = 0; k < 3; k++) coords.push((3 * (v[a + k] + v[b + k]) + v[c + k] + v[d + k]) / 8);
+        return id;
+      }
       let da = 0,
         db = 0;
       if (mate[i] >= 0) {
@@ -130,4 +148,31 @@ export function subdivide(mesh, levels, length) {
     };
   }
   return mesh;
+}
+
+// A closed, oriented vertex fan visits each neighbour exactly once. Freeze
+// both ends of open edges, non-manifold joins and hard creases.
+function neighbourhood({ verts, faces }, mate) {
+  const size = verts.length / 3,
+    locked = new Uint8Array(size),
+    degree = new Uint32Array(size);
+  for (let i = 0; i < faces.length; i++) {
+    degree[faces[i]]++;
+    if (mate[i] < 0) locked[faces[i]] = locked[faces[next(i)]] = 1;
+  }
+  return function relax(input, amount) {
+    const sum = new Float64Array(input.length);
+    for (let i = 0; i < faces.length; i++) {
+      const a = faces[i] * 3,
+        b = faces[next(i)] * 3;
+      for (let k = 0; k < 3; k++) sum[a + k] += input[b + k];
+    }
+    for (let j = 0; j < size; j++) {
+      const n = degree[j];
+      const alpha =
+        locked[j] || n < 3 ? 0 : (amount ?? 5 / 8 - (3 / 8 + Math.cos((2 * Math.PI) / n) / 4) ** 2);
+      for (let k = 3 * j; k < 3 * j + 3; k++) sum[k] = input[k] + alpha * (sum[k] / (n || 1) - input[k]);
+    }
+    return sum;
+  };
 }

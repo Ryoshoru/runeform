@@ -227,7 +227,12 @@ export function poseView(host, panel, box, create, action, changed) {
     lines.width = w * 2;
     lines.height = h * 2;
     chain.scale(2, 2);
-    camera.aspect = w / h;
+    const aspect = w / h;
+    if (rig && chosen && aspect !== camera.aspect) {
+      const ratio = Math.min(1, camera.aspect) / Math.min(1, aspect);
+      camera.position.sub(orbit.target).multiplyScalar(ratio).add(orbit.target);
+    }
+    camera.aspect = aspect;
     camera.updateProjectionMatrix();
     render();
   }

@@ -18,6 +18,8 @@ Use the launch link above in a current browser with WebGL 2 and WebAssembly. No 
 
 ## Projects and the gallery
 
+Open the folder icon to revisit the last eight non-player models in their original cache snapshots. This list remembers model IDs and variants. Save a project to keep edits.
+
 Use **Gallery** above the search results to preview six models at a time. Each preview uses the currently selected cache. Choose a variant in the tile before opening it. To keep a particular setup, use the **folder icon → Save favourite**. Enter a collection name to group related models.
 
 - **Save file** writes a local `.runeform` recipe. **Open file** rebuilds the scene from that exact cache snapshot. The file records model IDs, the pose, transforms, print setup, colour overrides, the active paint layer and loose-piece choices. The app checks mesh identity before replaying face-specific edits. Slicer templates and temporary split previews are separate. A project does not embed game assets.
@@ -36,11 +38,11 @@ On desktop, **Pose studio** expands the viewport and puts animation and joint co
 - **Pin joint** and **Pin feet** hold the current position and orientation while you adjust the body. Drag **Hips** on mapped humanoids to lower the body. **Plant feet** appears for supported raised feet and tries to bring their lowest vertices to the floor. Blue squares mark pins. An unreachable pin can slip.
 - **Mirror** copies changes to a matched joint. **Bend direction** swivels a two-bone chain. **Bend limits** use the starting pose to guide recognised elbows and knees. Turn on **All joints** for detail work or use the joint list to select overlapping handles.
 - **Check overlaps** highlights faces involved in new triangle crossings in red after you release a control. It compares with the starting frame, including equipped items, up to 80,000 triangles. It can miss contact and coplanar surfaces. Review the final mesh and slicer preview.
-- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Cancel** or Escape discards unapplied changes on desktop.
+- Undo and redo edits within a frame. **Save favourite** keeps a pose locally. **Use pose** applies it to the assembly and runs print processing. Save a project to keep your pose and pins with the model. **Cancel** discards unapplied changes. Escape also works on desktop.
 
 The status line reports the active joints and roots in the selected animation. The default view draws links through hidden helper joints. **All joints** exposes their handles. In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
 
-The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Narrow screens retain the front and side editor. Desktop edits are preserved there until you reset them.
+The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
 
 For player bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
 
@@ -50,13 +52,17 @@ Under **Inspect print**, **Original preview** temporarily shows the unprocessed 
 
 ## Matching your own filaments
 
-In **Colour → Filaments → My filaments**, add named spools or save the current swatches. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
+**Compare colours** shows the sampled face colours beside a candidate filament palette. Try different limits before applying. Tap a face to reserve its exact colour and protect that shade from small-patch merging, for example on eyes or jewellery. Tap its chip to release it. Protection follows the RGB value across the model and uses one slot per present shade. The comparison shows automatic assignments before manual paint and spool matching. A multi-part equipment slot also offers **Match** under the part colour.
+
+The estimate counts distinct surface colours minus one in each horizontal 0.2 mm layer. It ignores tool order, transitions between layers, infill, supports and slicer simplification. Use it to compare palettes on the same upright model.
+
+In **Colour → Filaments → My filaments**, add named spools with optional manufacturer and material fields, or save the current swatches. Matching uses colour only. **Match model** chooses the nearest available colour in OKLab for each swatch. More than one region can use the same spool.
 
 **Use a slicer project** loads a small trusted Bambu Studio or OrcaSlicer 3MF as a settings template. Choose a project saved with the intended machine, process and filament slots. It matches to the first nine solid colours and enables **Painted slicer project** for a single 3MF. The file keeps project settings, including any custom machine code. It replaces the scene with your model and painted triangle assignments. Extra plates, embedded presets, thumbnails, supports and sliced toolpaths are not copied. Check printer, nozzle, material and slot choices after opening. Only use templates you trust. Clear the checkbox for standard 3MF. Separate ZIP exports always use standard files.
 
 ## Phones and foldables
 
-Runeform switches to compact controls when the window is narrower than 1024 CSS pixels or at most 540 pixels tall. The model opens with the panels closed. Tap the diagonal arrows for a canvas-only view, then tap the corner button to restore the controls.
+Runeform switches to compact controls when the window is narrower than 1024 CSS pixels or at most 540 pixels tall. The model opens with the panels closed. **Parts → Pose studio** opens the same 3D rig, timeline, pins and joint tools as desktop. Switch between **Motion** and **Joints**. In portrait, tap the chevron to collapse the controls. Pinch to zoom before dragging a small handle, or select its name from the list. Tap the diagonal arrows for a canvas-only view, then tap the corner button to restore the controls.
 
 - Drag to orbit, pinch to zoom and slide two fingers to pan. Tap the frame icon to recenter. Finish painting with **×** before moving the camera.
 - Use **Browse** for models, players and cache snapshots, **Parts** for poses and assembly, and **Colour** for textures and filament colours.
@@ -97,8 +103,17 @@ Choose **Player** above the search box. You only need the public RuneScape appea
 
 The viewport and GLB show flat faces so you can judge the triangles that go to the slicer.
 
-- **Mesh smoothing** changes the physical surface in every export. Light subdivides each triangle into four, Fine into sixteen, before FDM repair. Curved edges follow the adjacent normals. Boundaries and sharp creases keep straight midpoints. The new faces inherit the original colours. Recheck clearance and print dimensions afterwards.
-- Start with **Light** on curved faces and limbs. Leave it off for hard-edged props. Smoothing defaults to off. Finish geometry edits before painting.
+Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affects the actual mesh before print processing. All three methods protect boundaries and sharp creases. The longest dimension is restored after smoothing.
+
+| Method | Best for | Geometry |
+| --- | --- | --- |
+| Preserve points | Keeping the original silhouette and armour edges | Curves the new midpoints using surface normals. Light creates 4× the faces, Fine 16×. |
+| Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
+| Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
+
+**Compare models** opens two linked 3D views with orbit and zoom. Use **Show slider** to sweep across the same view. **Show changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
+
+For non-player models select another cache in the comparison to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
 
 ## View the original textures
 
@@ -191,6 +206,12 @@ This setup was tested on OpenRS2 snapshot **2798** with all four body parts visi
 The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base. Independent mesh inspection reported one watertight shell with consistent winding. Bambu Studio 2.9.2.65 on Linux imported all nine colours. This verifies import and geometry only. Inspect the layer preview, supports, small gaps and filament choices before printing.
 
 ## Poses and display bases
+
+![Eight terrain samples with continuous relief around the walls](docs/terrain.png)
+
+Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. **Shuffle** generates another arrangement and saves the variation in the project. **Wrap sides** rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border intentionally separates the top and side details. **Second colour** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
+
+Try a 5–6 mm base with wrapped lava fissures and a dark base colour, or a slim raised border around temple rings. Height is measured before the raised relief, which adds up to about 1.2 mm. Check the figure’s contact with the finished surface. Complex terrain adds triangles and can slow down processing, especially with a second colour. Older projects using the previous terrain generator rebuild with the new relief. Review any face-specific paint and loose-piece choices after loading.
 
 - Runeform loads the list of poses with the body. The selected animation downloads once and plays locally. While moving, the preview shows the source mesh without print processing, bases or filament remapping. Export becomes available when the selected frame finishes processing. In Pose studio, only **Use pose** runs print processing. The pose applies to all of the original body's parts together, leaving added objects and their transforms alone. Choose **Original** in the Pose menu to restore the initial geometry.
 - Both legacy frame sequences and skeletal clips are supported. Sequences spanning multiple legacy archives, mismatched rigs and incomplete caches can fail. The previous pose stays selected on a lookup failure. Some NPCs have no suitable sequences. Head variants, separately imported items, scenery and additional NPCs stay in their imported pose.

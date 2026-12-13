@@ -14,12 +14,19 @@ import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geomet
 import { printPalette, paintSlots } from './palette.js';
 
 let result, separation, active, review, excluded, attached, profile, plans, partBounds, original;
-function palette({ limit, threshold }) {
-  separation = limit ? printPalette(result, limit, threshold) : null;
+function palette({ limit, threshold, protectedColors }) {
+  separation = limit ? printPalette(result, limit, threshold, protectedColors) : null;
   return separation;
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.distances) {
+      self.postMessage({
+        removed: deviation(data.original, data.current),
+        added: deviation(data.current, data.original),
+      });
+      return;
+    }
     if (data.poseScan) {
       const verts = new Float32Array(data.original.flat());
       const faces = Uint32Array.from({ length: verts.length / 3 }, (_, i) => i);
@@ -61,6 +68,10 @@ self.onmessage = async ({ data }) => {
       plans = null;
       excluded = data.excluded;
       self.postMessage({ ...active, filtered: true, excluded, attached, size: bounds(active.verts).size });
+      return;
+    }
+    if (data.compare) {
+      self.postMessage({ comparison: original });
       return;
     }
     if (data.scan) {
@@ -119,8 +130,14 @@ self.onmessage = async ({ data }) => {
       offset += colors.length;
     }
     result = inspect(xyz, preset === 'clean' || solid, input);
-    original = solid ? { verts: result.verts, faces: result.faces, colors: result.colors } : null;
-    if (data.levels) result = subdivide(result, data.levels, length);
+    original = {
+      verts: result.verts,
+      faces: result.faces,
+      colors: result.colors,
+      open: result.open,
+      bad: result.bad,
+    };
+    if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod);
     const changes = [];
     if (solid) {
       const masks = data.cutouts ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall) : [];

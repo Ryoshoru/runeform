@@ -45,18 +45,28 @@ export function spoolEditor(swatches, apply, selectTemplate) {
           save();
         }),
       );
-      list.append(row);
+      const meta = create('div', null, 'row spoolMeta');
+      for (const key of ['manufacturer', 'material']) {
+        const field = create('input');
+        field.value = s[key] ?? '';
+        field.maxLength = 40;
+        field.placeholder = key === 'material' ? 'Material' : 'Manufacturer';
+        field.setAttribute('aria-label', field.placeholder + ' ' + (i + 1));
+        field.oninput = () => {
+          s[key] = field.value;
+          save();
+        };
+        meta.append(field);
+      }
+      list.append(row, meta);
     });
   }
   function save() {
-    notice.textContent = persist('spools', spools)
-      ? 'Saved on this device.'
-      : 'Could not save your library.';
+    notice.textContent = persist('spools', spools) ? 'Saved on this device.' : 'Could not save your library.';
   }
   function add(colors) {
     for (const c of new Set(colors))
-      if (!spools.some((s) => s.color === c))
-        spools.push({ name: 'Spool ' + (spools.length + 1), color: c });
+      if (!spools.some((s) => s.color === c)) spools.push({ name: 'Spool ' + (spools.length + 1), color: c });
     draw();
     save();
   }

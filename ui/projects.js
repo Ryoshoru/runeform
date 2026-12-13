@@ -1,7 +1,7 @@
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
-  'length base baseHeight embed rim terrain baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures threshold limit'.split(
+  'length base baseHeight embed rim terrain seed wrap inlay terrainColor smoothMethod baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures threshold limit'.split(
     ' ',
   );
 export function settings() {
@@ -68,8 +68,23 @@ export function checkProject(p) {
       )
         throw Error('Invalid selection.');
     }
+  if (
+    p.protectedColors &&
+    (!valid(p.protectedColors) || p.protectedColors.length > 9 || p.protectedColors.some((c) => !rgb(c)))
+  )
+    throw Error('Invalid protected colours.');
   if (p.paint && (!valid(p.paint) || p.paint.length % 2 || p.paint.length > 2000000))
     throw Error('Invalid paint layer.');
+  // Older version-one recipes predate wrapped relief and smoothing choices.
+  p.fields = {
+    seed: '0',
+    wrap: false,
+    inlay: false,
+    terrainColor: '#df6730',
+    smoothMethod: 'pn',
+    ...p.fields,
+  };
+  if (!/^\d{1,5}$/.test(p.fields.seed)) throw Error('Invalid surface variation.');
   for (const id of fields) {
     const e = field(id),
       v = p.fields[id];
@@ -107,7 +122,7 @@ export function projectHistory() {
     }
     if (!initial || !stored('last', null)) failed = !persist('last', data);
   }
-  function open(snapshot, restore, thumb) {
+  function open(snapshot, restore, thumb, reopen) {
     const { box, content, notice } = dialog('Projects');
     const tools = create('div', null, 'toolRow');
     const picker = create('input');
@@ -237,6 +252,20 @@ export function projectHistory() {
       add,
       gallery,
     );
+    const recent = stored('recent', []);
+    if (recent.length) {
+      const row = create('div', null, 'toolRow');
+      for (const saved of recent) {
+        const b = action(saved.name, () => {
+          box.close();
+          reopen(saved);
+        });
+        b.title = saved.kind + ' ' + saved.id + ' · ' + saved.source;
+        row.append(b);
+      }
+      content.insertBefore(row, collection.previousElementSibling);
+      row.before(create('h3', 'Recent models'));
+    }
     if (failed) notice.textContent = 'Autosave unavailable. Save a file before leaving.';
     render();
   }

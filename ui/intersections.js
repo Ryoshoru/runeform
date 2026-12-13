@@ -33,6 +33,8 @@ export function crossings({ verts, faces }, first = false, previous = null) {
   const box = new Box3(),
     tmp = new Vector3();
   const ray = new Ray(),
+    normal = new Vector3(),
+    edge = new Vector3(),
     point = new Vector3(),
     p = new Vector3(),
     q = new Vector3(),
@@ -43,6 +45,19 @@ export function crossings({ verts, faces }, first = false, previous = null) {
     q.fromArray(verts, 3 * faces[b + 1]);
     r.fromArray(verts, 3 * faces[b + 2]);
     for (let k = 0; k < 3; k++) {
+      // An edge ending on a shared corner cannot pierce that triangle's
+      // interior. Near-coplanar rays can otherwise give numerical false hits.
+      const i = faces[a + k],
+        j = faces[a + ((k + 1) % 3)];
+      if (
+        i === faces[b] ||
+        i === faces[b + 1] ||
+        i === faces[b + 2] ||
+        j === faces[b] ||
+        j === faces[b + 1] ||
+        j === faces[b + 2]
+      )
+        continue;
       ray.origin.fromArray(verts, 3 * faces[a + k]);
       end.fromArray(verts, 3 * faces[a + ((k + 1) % 3)]);
       ray.direction.subVectors(end, ray.origin);
@@ -50,6 +65,8 @@ export function crossings({ verts, faces }, first = false, previous = null) {
       if (!length) continue;
       ray.direction.divideScalar(length);
       if (!ray.intersectTriangle(p, q, r, false, point)) continue;
+      normal.subVectors(q, p).cross(edge.subVectors(r, p));
+      if (Math.abs(normal.dot(ray.direction)) <= normal.length() * 1e-10) continue;
       const t = point.distanceTo(ray.origin) / length;
       if (t > 1e-5 && t < 1 - 1e-5) return true;
     }

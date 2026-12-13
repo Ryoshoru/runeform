@@ -36,6 +36,7 @@ export function timeline({ play, input, output, preview, finish, error }) {
     clip;
   function icon() {
     const label = playing ? 'Pause animation' : 'Play animation';
+    if (play.title === label) return;
     play.setAttribute('aria-label', label);
     play.title = label;
     play.replaceChildren(createElement(playing ? Pause : Play));
@@ -97,8 +98,13 @@ export function timeline({ play, input, output, preview, finish, error }) {
         show(+input.value);
       });
   };
-  input.onchange = commit;
-  input.onpointercancel = input.onpointerup = input.onlostpointercapture = commit;
+  // Some browsers deliver change on blur after the next control is pressed.
+  // Never treat that trailing slider event as a request to pause playback.
+  const release = () => {
+    if (!playing) commit();
+  };
+  input.onchange = input.onblur = release;
+  input.onpointercancel = input.onpointerup = input.onlostpointercapture = release;
   icon();
   return {
     set(next, value) {

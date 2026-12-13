@@ -89,7 +89,8 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (!compact.matches || document.querySelector('dialog[open]')) return;
+    if (!compact.matches || root.classList.contains('poseEditing') || document.querySelector('dialog[open]'))
+      return;
     if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) root.classList.remove('focusView');
     if (e.key === 'Escape') {
       if (root.classList.contains('focusView')) focus(false);

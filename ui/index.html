@@ -117,7 +117,10 @@
                 </select>
               </label>
               <div id="swatches"></div>
-              <button id="spools" class="tool">My filaments</button>
+              <div class="paletteActions">
+                <button id="spools" class="tool">My filaments</button>
+                <button id="palettes" class="tool">Compare colours</button>
+              </div>
               <label class="row"
                 >Merge patches below
                 <select id="threshold">
@@ -199,12 +202,19 @@
                 >
                 <label
                   class="row"
-                  title="Subdivide curved surfaces in the exported mesh while preserving creases."
+                  title="Smooth the physical mesh while protecting sharp edges."
                 >
                   Mesh smoothing<select id="levels">
                     <option value="0">Off</option>
                     <option value="1">Light · 4× faces</option>
                     <option value="2">Fine · 16× faces</option>
+                  </select>
+                </label>
+                <label class="row" id="smoothRow" hidden>Method
+                  <select id="smoothMethod">
+                    <option value="pn">Preserve points</option>
+                    <option value="loop">Loop · round</option>
+                    <option value="taubin">Taubin · relax</option>
                   </select>
                 </label>
                 <label id="baseRow" hidden
@@ -216,6 +226,8 @@
                   </select></label
                 >
               </div>
+              <button id="compare" class="tool">Compare models</button>
+              <p id="smoothHint" class="helper" hidden></p>
               <div id="baseSettings" hidden>
                 <div class="baseFields">
                   <label
@@ -235,13 +247,27 @@
                 <label class="row"
                   >Surface<select id="terrain">
                     <option value="plain">Plain</option>
-                    <option value="rock">Rock</option>
+                    <option value="rock">Broken slate</option>
                     <option value="cobbles">Cobblestone</option>
-                    <option value="grass">Grass</option>
-                    <option value="sand">Sand</option>
+                    <option value="grass">Grass tufts</option>
+                    <option value="sand">Windblown sand</option>
                     <option value="dungeon">Dungeon tiles</option>
+                    <option value="timber">Tavern floor</option>
+                    <option value="lava">Lava fissures</option>
+                    <option value="temple">Temple rings</option>
                   </select></label
                 >
+                <div id="terrainTools" hidden>
+                  <div class="row">
+                    <label class="toggle"><input id="wrap" type="checkbox" />Wrap sides</label>
+                    <button class="tool" id="variation" title="Try another arrangement of the same surface">Shuffle</button>
+                    <input type="hidden" id="seed" value="0" />
+                  </div>
+                  <div class="row">
+                    <label class="toggle"><input id="inlay" type="checkbox" />Second colour</label>
+                    <input id="terrainColor" type="color" value="#df6730" aria-label="Surface detail colour" hidden/>
+                  </div>
+                </div>
                 <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
                 <input
                   id="baseName"
@@ -530,7 +556,7 @@
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
-      <h2>Runeform 1.2</h2>
+      <h2>Runeform 1.3</h2>
       <p>
         Browse RS3 assets by internal name or numeric ID. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
@@ -559,7 +585,7 @@
       <p>
         On an NPC or player body, choose a pose, then press Play or drag the slider. Pause or release
         to prepare the selected frame for export. FDM solid offers a fused display base. Its rim follows the lowest parts of the figure. Check the total dimensions after
-        adding a base.
+        adding a base. Choose a surface to unlock side wrapping, a second colour and Shuffle.
       </p>
       <p>
         Use the folder in the top bar to save a .runeform project, reopen your autosave, undo a change or
@@ -567,10 +593,10 @@
         player appearance codes. Sharing by link is available for non-player archive projects.
       </p>
       <p>
-        In Pose studio on desktop, use the floating toolbar to drag a joint (G), move along an axis (T)
+        In Pose studio, use the floating toolbar to drag a joint (G), move along an axis (T)
         or rotate it (R). Orbit on empty space. Press F to reframe. Pin feet holds the current stance. Plant feet
         tries to lower a raised foot. Use pose applies your changes before print processing.
-        Narrow screens keep the front and side editor. Use Arrange scene to move whole figures.
+        On phones, switch between Motion and Joints. Collapse the panel for a larger 3D view. Use Arrange scene to move whole figures.
       </p>
       <p>
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
@@ -599,7 +625,7 @@
         <p><a href="./notices.txt" target="_blank" rel="noopener">Third-party notices</a></p>
       </section>
       <p>
-        Mesh smoothing changes the triangles in the preview and every export. FDM solid closes holes, joins
+        Mesh smoothing affects every export. Compare models shows the effect of smoothing and print preparation. FDM solid closes holes, joins
         overlapping parts and adds thickness to open sheets. Check thin features, intersections and supports
         in your slicer's layer preview.
       </p>

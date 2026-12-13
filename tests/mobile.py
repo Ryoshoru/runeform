@@ -53,6 +53,19 @@ def exercise(page, url):
     assert not find("#panels").is_visible()
     layout(344, 818)
     panel("parts")
+    find("#poseStudio").tap()
+    find(".ikDot.selected").wait_for(timeout=90000)
+    assert not find("#studio").is_visible()
+    find(".ikTabs button[value=Joints]").tap()
+    assert find(".ikControls select").is_visible()
+    first = find(".ikStage").bounding_box()["height"]
+    find(".ikCollapse").tap()
+    assert find(".ikStage").bounding_box()["height"] > first
+    find(".ikCollapse").tap()
+    layout(818, 344)
+    assert find(".ikStage").bounding_box()["width"] > 400
+    layout(344, 818)
+    page.get_by_role("button", name="Cancel", exact=True).tap()
     find("#resizeSheet").tap()
     assert find("#parts").is_visible()
     panel("colour")
