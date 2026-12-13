@@ -2,7 +2,12 @@
 
 Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable miniatures. Browse NPCs, items and scenery, pose a figure and export it directly in your browser on **desktop or mobile**. No installation or game login required.
 
-**[Open Runeform](https://ryoshoru.github.io/runeform/)** · [First print](docs/guide.md#try-a-first-print) · [Import an RS3 player](docs/guide.md#import-a-player) · [Full guide](docs/guide.md)
+<h3 align="center">
+  <a href="https://ryoshoru.github.io/runeform/">Open Runeform</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md#try-a-first-print">First print</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md#import-a-player">Import an RS3 player</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md">Full guide</a>
+</h3>
 
 [![OSRS Callisto on a lava base with a raised pixel nameplate, the model browser and colour 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 

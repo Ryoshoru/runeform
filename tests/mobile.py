@@ -32,6 +32,17 @@ def exercise(page, url):
     def panel(name):
         find(f'#dock button[data-panel="{name}"]').tap()
 
+    def settings():
+        find("#settingsButton").tap()
+        dialog = find("#settingsDialog")
+        for scale in ["130", "100"]:
+            find("#interfaceScale").select_option(scale)
+            for theme in ["gielinor", "oldschool", "moonstone", "runeform"]:
+                find(f'#themeOptions label:has([value="{theme}"])').tap()
+                assert find("html").get_attribute("data-theme") == theme
+                assert dialog.evaluate("e => e.scrollWidth === e.clientWidth"), (scale, theme)
+        find("#settingsDialog form button").tap()
+
     ready()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
@@ -57,6 +68,7 @@ def exercise(page, url):
                 return [id, [x, y, width, height]];
             }))""", ids)
 
+        settings()
         original = positions()
         for game in ["osrs", "rs3"]:
             find(f'#game button[value="{game}"]').click()
@@ -86,11 +98,27 @@ def exercise(page, url):
     assert not find(".wipeControls").count()
     find("#compare").tap()
     assert not find(".wipeLine").count()
-    find("#settingsButton").tap()
-    find('#themeOptions [value="gielinor"]').check(force=True)
-    assert find("html").get_attribute("data-theme") == "gielinor"
-    find('#themeOptions [value="runeform"]').check(force=True)
-    find("#settingsDialog form button").tap()
+    settings()
+    panel("browse")
+    find("#gallery").tap()
+    cards = find(".galleryCard")
+    toggle = cards.first.locator("button.galleryVariant")
+    toggle.wait_for(timeout=90000)
+    assert toggle.inner_text() == "Body"
+
+    def grid():
+        return cards.evaluate_all("""cards => cards.map(card => [
+            card.offsetLeft, card.offsetTop, card.offsetWidth, card.offsetHeight
+        ])""")
+
+    before = grid()
+    for target in ["Head", "Body"]:
+        toggle.tap()
+        cards.first.locator("button.galleryVariant:not([aria-busy])").wait_for(timeout=90000)
+        assert toggle.inner_text() == target
+        assert grid() == before
+    find(".studioBar .tool").tap()
+    panel("browse")
     find("#focusView").tap()
     assert not find("#dock").is_visible()
     layout(818, 344)

@@ -1,5 +1,5 @@
 import { timeline } from './timeline.js';
-import { createElement, ArrowLeft, Check, ChevronDown } from 'lucide';
+import { createElement, ArrowLeft, ArrowLeftRight, Check, ChevronDown } from 'lucide';
 import { poseView } from './poseView.js';
 export const field = (id) => document.getElementById(id);
 export function create(tag, text, cls) {
@@ -448,8 +448,8 @@ export function browseGallery(kind, initial, query, open) {
   category.value = kind;
   const input = create('input');
   input.type = 'search';
-  input.placeholder = 'Search by name or ID';
-  input.setAttribute('aria-label', input.placeholder);
+  input.placeholder = 'Name or ID';
+  input.setAttribute('aria-label', 'Search by name or ID');
   input.maxLength = 100;
   input.value = initial;
   let page = 0,
@@ -460,7 +460,7 @@ export function browseGallery(kind, initial, query, open) {
   const prev = action('Previous', () => draw(page - 1));
   const next = action('Next', () => draw(page + 1));
   tools.append(category, input, prev, count, next);
-  content.append(tools, grid);
+  content.append(tools, grid, notice);
   input.oninput = () => {
     clearTimeout(timer);
     token++;
@@ -489,8 +489,9 @@ export function browseGallery(kind, initial, query, open) {
     prev.disabled = next.disabled = true;
     count.textContent = 'Looking up…';
     notice.textContent = '';
+    delete notice.dataset.failed;
     grid.replaceChildren();
-    field('studio').scrollTop = 0;
+    content.scrollTop = 0;
     let data;
     try {
       data = await query('search', { kind, q, page });
@@ -518,41 +519,79 @@ export function browseGallery(kind, initial, query, open) {
           ? 'OSRS · Open a model to see available textures and poses.'
           : 'Previews use sampled colours. Open a model to see its textures.'
         : 'Try fewer words or enter an ID.';
+    const hint = notice.textContent;
     const queue = entries.map((entry) => {
-      const tile = create('div');
-      const select = create('select');
-      const b = action('', () => open(kind, entry.id, Number(select.value), q));
+      let variant = 0;
+      const tile = create('div', null, 'galleryCard');
+      const preview = create('div', null, 'galleryPreview');
       const image = create('span', 'Loading…', 'galleryImage');
-      b.append(image, create('strong', entry.name), create('small', '#' + entry.id));
-      tile.append(b);
+      const b = action('', () => open(kind, entry.id, variant, q), 'galleryOpen');
+      b.append(create('strong', entry.name), create('small', '#' + entry.id));
+      preview.append(image);
+      tile.append(preview, b);
       grid.append(tile);
       return async () => {
-        const load = async (variant) => {
-          const model = await query('model', { kind, id: entry.id, variant, extra: 1 });
+        // Keep only the two rendered NPC thumbnails, not the decoded meshes.
+        const thumbs = [];
+        async function load(index) {
+          const model = await query('model', { kind, id: entry.id, variant: index, extra: 1 });
           if (stale()) return;
-          image.replaceChildren(thumbnail(model.parts, model.parts, 360, 232));
-          return model;
-        };
+          const canvas = thumbnail(model.parts, model.parts, 360, 232);
+          if (kind === 'npc') thumbs[index] = canvas;
+          image.replaceChildren(canvas);
+          return model.choices;
+        }
         try {
-          const model = await load(0);
-          if (model?.choices.length > 1) {
-            select.setAttribute('aria-label', entry.name + ' variant');
-            select.append(...model.choices.map((name, i) => new Option(name, i)));
-            let last = '0';
-            select.onchange = async () => {
-              b.disabled = select.disabled = true;
-              try {
-                await load(Number(select.value));
-                last = select.value;
-              } catch (e) {
-                select.value = last;
-                notice.textContent = e.message;
-              } finally {
-                b.disabled = select.disabled = false;
-              }
-            };
-            tile.append(select);
+          const choices = await load(0);
+          if (!choices || choices.length < 2) return;
+          const toggle = kind === 'npc' && choices.length === 2;
+          const control = create(toggle ? 'button' : 'select', null, 'galleryVariant');
+          if (toggle) {
+            control.append(
+              createElement(ArrowLeftRight, { class: 'lucide', 'aria-hidden': 'true' }),
+              create('span'),
+            );
+            control.onclick = () => change(1 - variant);
+          } else {
+            control.setAttribute('aria-label', entry.name + ' variant');
+            control.append(...choices.map((name, i) => new Option(name, i)));
+            control.onchange = () => change(Number(control.value));
           }
+          function sync() {
+            b.setAttribute('aria-label', 'Open ' + entry.name + ' · ' + choices[variant] + ' #' + entry.id);
+            if (toggle) {
+              control.lastElementChild.textContent = choices[variant];
+              control.title = 'Show ' + choices[1 - variant].toLowerCase() + ' of ' + entry.name;
+              control.setAttribute('aria-label', control.title);
+            } else control.value = String(variant);
+          }
+          async function change(index) {
+            if (stale() || control.getAttribute('aria-busy') === 'true') return;
+            b.disabled = true;
+            // Keep keyboard focus on the toggle while its preview loads.
+            if (!toggle) control.disabled = true;
+            control.setAttribute('aria-busy', 'true');
+            try {
+              if (thumbs[index]) image.replaceChildren(thumbs[index]);
+              else if (!(await load(index))) return;
+              variant = index;
+              if (notice.dataset.failed === String(entry.id)) {
+                notice.textContent = hint;
+                delete notice.dataset.failed;
+              }
+            } catch (e) {
+              if (!stale()) {
+                notice.dataset.failed = String(entry.id);
+                notice.textContent = e.message;
+              }
+            } finally {
+              sync();
+              b.disabled = control.disabled = false;
+              control.removeAttribute('aria-busy');
+            }
+          }
+          sync();
+          preview.append(control);
         } catch {
           image.textContent = 'Preview unavailable';
         }

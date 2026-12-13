@@ -2716,7 +2716,6 @@ body.compact.poseEditing #topview {
 /* Browsing */
 dialog#studio:has(.gallery) {
   width: 1060px;
-  scrollbar-gutter: stable;
 }
 .galleryTools {
   display: grid;
@@ -2742,51 +2741,116 @@ dialog#studio:has(.gallery) {
   min-width: 0;
   max-width: 330px;
 }
-.gallery .tool {
+/* Keep variant controls independent of the full-card open button.
+   The preview reserves its space before the first cache response. */
+.gallery > div:not(.galleryCard) .tool {
+  display: block;
   width: 100%;
-  padding: 0 0 10px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  text-align: left;
-  background: #1a2530;
-  color: var(--fg);
-  overflow: hidden;
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+.gallery > div:not(.galleryCard) img {
+  display: block;
+  max-width: 100%;
+  margin: auto;
+}
+.galleryCard {
+  position: relative;
+  isolation: isolate;
   border: 1px solid var(--border);
+  background: var(--raised, #1a2530);
+  border-radius: 8px;
+  overflow: hidden;
 }
-.gallery .tool:is(:hover, :focus-visible) {
+.galleryCard:has(.galleryOpen:is(:hover, :focus-visible)) {
   border-color: var(--accent);
-  background: #24393e;
+  background: var(--active);
 }
-.gallery .tool strong {
-  padding-left: 10px;
+.galleryOpen {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 10px;
+  width: 100%;
+  color: var(--fg);
+  text-align: left;
+}
+.galleryOpen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.galleryOpen:focus-visible {
+  outline: none;
+}
+.galleryCard:has(.galleryOpen:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.galleryOpen strong {
   font-size: 13px;
   font-weight: 550;
   overflow-wrap: anywhere;
   white-space: normal;
 }
-.gallery small {
+.galleryOpen small {
   color: var(--muted);
-  padding-right: 10px;
+}
+.galleryPreview {
+  position: relative;
+  aspect-ratio: 360/232;
+  background: var(--gallery-surface, #293644);
+  border-bottom: 1px solid var(--border);
 }
 .galleryImage {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  aspect-ratio: 360/232;
-  width: 100%;
-  grid-column: 1/-1;
+  text-align: center;
+  font-size: 12px;
   color: var(--muted);
-  background: radial-gradient(#394858, #202b36);
 }
 .galleryImage canvas {
-  display: block;
   width: 100%;
+  height: 100%;
+  object-fit: contain;
   border-radius: 0;
   background: transparent;
 }
-.gallery select {
-  width: 100%;
-  margin-top: 5px;
+#studio .galleryPreview .galleryVariant {
+  position: absolute;
+  z-index: 1;
+  bottom: 6px;
+  right: 6px;
+  width: auto;
+  max-width: calc(100% - 12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 8px;
+  min-height: 30px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--well) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--muted) 55%, transparent);
+  border-radius: 6px;
+}
+#studio .galleryPreview .galleryVariant:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--well);
+}
+.galleryVariant[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.72;
+}
+.galleryVariant .lucide {
+  width: 14px;
+  height: 14px;
 }
 #studio:has(.gallery) .studioBody {
   container-type: inline-size;
@@ -2802,14 +2866,24 @@ dialog#studio:has(.gallery) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .gallery .tool {
-    display: flex;
+  .galleryOpen {
     flex-direction: column;
-    align-items: stretch;
-    gap: 5px;
+    gap: 3px;
+    padding: 8px;
   }
-  .gallery small {
-    padding-left: 10px;
+  .galleryOpen strong {
+    font-size: 12px;
+  }
+  .galleryPreview {
+    aspect-ratio: 1.04;
+  }
+  .galleryImage {
+    bottom: 30px;
+  }
+  #studio .galleryPreview .galleryVariant {
+    min-height: 32px;
+    right: 4px;
+    bottom: 4px;
   }
 }
 
@@ -2984,31 +3058,39 @@ body.compact dialog {
   .gallery {
     grid-template-columns: minmax(0, 1fr);
   }
+  .galleryPreview {
+    aspect-ratio: 1.37;
+  }
 }
 
-#studio:has(.gallery) .studioBody {
+/* Keep the title outside the scrolling gallery, including its gutter. */
+#studio[open]:has(.galleryTools) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+#studio:has(.galleryTools) .studioBody {
+  align-content: start;
   padding-top: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .galleryTools {
   position: sticky;
-  top: 58px;
-  z-index: 1;
+  top: 0;
+  z-index: 2;
   background: var(--bg);
   padding-block: 12px;
 }
-#studio:has(.gallery) .studioBar {
-  position: sticky;
-  top: 0;
-  height: 58px;
-  z-index: 2;
+#studio:has(.galleryTools) .studioNotice {
+  padding: 0;
 }
 @media (max-height: 500px) {
-  #studio:has(.gallery) .studioBar,
   .galleryTools {
     position: static;
   }
 }
-
 /* Keep identity separate from scrollable setup and the fixed export action. */
 #modelHeader {
   padding: 9px 18px 12px;
@@ -3445,13 +3527,15 @@ body.compact #editSize {
 #settingsDialog {
   width: 420px;
   padding: 22px;
+  overflow-wrap: anywhere;
 }
 #themeOptions {
+  min-width: 0;
   padding: 0;
   margin: 20px 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
   border: 0;
 }
 #themeOptions legend {
@@ -3474,7 +3558,13 @@ body.compact #editSize {
 }
 #themeOptions input {
   position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  margin: 0;
   opacity: 0;
+  z-index: 1;
+  cursor: pointer;
 }
 #themeOptions label:has(input:focus-visible) {
   outline: 2px solid var(--accent);
@@ -3520,7 +3610,8 @@ body.compact #editSize {
 :root[data-theme='gielinor'],
 [value='gielinor'] + .sample {
   --key: #efca80;
-  --pane: #242323;
+  --pane: #242322;
+  --gallery-surface: #383837;
   --scene: #515354;
   --bg: var(--pane);
   --well: #151617;
@@ -3535,6 +3626,7 @@ body.compact #editSize {
 [value='moonstone'] + .sample {
   --key: #cabbff;
   --pane: #1b192a;
+  --gallery-surface: #34314c;
   --scene: #474564;
   --bg: var(--pane);
   --well: #121121;
@@ -3545,7 +3637,22 @@ body.compact #editSize {
   --muted: #afacce;
   --raised: #28263e;
 }
-:root:is([data-theme='gielinor'], [data-theme='moonstone']) {
+:root[data-theme='oldschool'],
+[value='oldschool'] + .sample {
+  --key: #a5cf53;
+  --pane: #201910;
+  --scene: #60543e;
+  --gallery-surface: #40382a;
+  --bg: var(--pane);
+  --well: #0f0d09;
+  --fg: #f6ead1;
+  --border: #57442d;
+  --accent: var(--key);
+  --active: #303919;
+  --muted: #c8b693;
+  --raised: #342a1d;
+}
+:root:is([data-theme='gielinor'], [data-theme='oldschool'], [data-theme='moonstone']) {
   & #stage {
     background: radial-gradient(ellipse at 50% 43%, var(--scene), var(--well));
   }
@@ -3661,22 +3768,59 @@ body.compact #editSize {
     background: var(--accent);
   }
 }
-:root[data-theme='gielinor'] {
-  /* Broad mineral shading on the frame. Keep working surfaces quiet. */
-  --slate:
-    radial-gradient(ellipse at 9% 0%, #a4947721, transparent 53%),
-    radial-gradient(ellipse at 95% 100%, #100e0b66, transparent 72%),
-    linear-gradient(117deg, #292827, #222223 52%, #2a2826);
-  & :is(header, #left, #right, dialog, .ikPanel) {
-    background-image: var(--slate);
+/* Small, seamless procedural tiles. The SVG is local, static and reused
+   by the frame only. Scrolling content and dialogs use solid surfaces. */
+:root {
+  --stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.017 .026' numOctaves='5' stitchTiles='stitch' seed='17' result='m'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.43' numOctaves='3' stitchTiles='stitch' result='g'/%3E%3CfeComposite in='m' in2='g' operator='arithmetic' k2='.56' k3='.44'/%3E%3CfeColorMatrix values='.9 0 0 0 -.28 .85 0 0 0 -.27 .8 0 0 0 -.25 0 0 0 0 .14'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23s)' d='M0 0h224v224H0z'/%3E%3C/svg%3E");
+  --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='p' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .115' numOctaves='5' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .12 0 0 0 0 .03 .3 0 0 0 -.045'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h150v150H0z'/%3E%3C/svg%3E");
+}
+:root:is([data-theme='gielinor'], [data-theme='oldschool']) {
+  & :is(header, #left, #right, .ikPanel) {
+    background-image: var(--stone);
   }
   & :is(#scroll, #paint) {
     background: transparent;
   }
-  & :is(#modelHeader, #save) {
-    background: linear-gradient(105deg, #302d29, #262526);
+  & :is(#save, #modelHeader) {
+    background-color: var(--raised);
     box-shadow: inset 0 1px #fff1;
   }
+  & :is(.brand, h1, h2, dialog legend) {
+    font-family: Georgia, serif;
+    letter-spacing: 0.005em;
+    color: var(--accent);
+    text-shadow: 0 1px #000;
+  }
+  & :is(.subtitle, kbd, .studioBar, #themeOptions label:not(:has(:checked))) {
+    border-color: var(--border);
+  }
+  & :is(#results, #scroll, dialog) {
+    scrollbar-color: var(--border) var(--bg);
+  }
+  & :is(select, .segment, .field, .tool, .result, .toolbar, .galleryCard) {
+    border-radius: 4px;
+  }
+  & :is(#check:not(.warn), #meshAlert.pass) {
+    background: var(--active);
+    border-color: var(--border);
+  }
+  & :is(#detail, #paintHint, .studioNotice) {
+    color: var(--muted);
+  }
+  & :is(.tool, .segment, select, .search, .toolbar) {
+    box-shadow: inset 0 1px 2px #0003;
+  }
+  & .galleryPreview {
+    background-color: var(--gallery-surface);
+  }
+  & .galleryTools {
+    border-bottom: 1px solid var(--border);
+  }
+  & #themeOptions label:has(input:checked) {
+    border-color: var(--accent);
+  }
+}
+:root[data-theme='gielinor'] {
   & header {
     border-bottom: 1px solid #a48a56;
     box-shadow:
@@ -3686,43 +3830,88 @@ body.compact #editSize {
   & #stage {
     background: radial-gradient(ellipse at 50% 40%, var(--scene), #303131 65%, #1b1b1c);
   }
-  & :is(.tool, .segment, select, .search, .toolbar) {
-    box-shadow: inset 0 1px 2px #0003;
-  }
-  & :is(.brand, h1, h2, dialog legend) {
-    font-family: Georgia, serif;
-    letter-spacing: 0.005em;
-    color: var(--accent);
-    text-shadow: 0 1px #000;
-  }
   & :is(#export, #importPlayer) {
-    background: linear-gradient(#ffe5a0, #d69a49);
+    background: #eac177;
     box-shadow:
       inset 0 0 0 1px #f5d485,
       inset 0 0 0 3px #6b431c40;
     color: #33210f;
   }
-  & :is(select, .segment, .field, .tool, .result, .toolbar) {
-    border-radius: 4px;
+}
+:root[data-theme='oldschool'] {
+  & :is(.brand, h2, dialog legend) {
+    color: #ffbf40;
+  }
+  & :is(.brand, #name, .studioBar h2, #sheetTitle) {
+    font-family: Jersey, Georgia, serif;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  & .brand {
+    font-size: 30px;
+  }
+  & .brand svg {
+    color: #ffbf40;
+  }
+  & header {
+    background-color: #120f0a;
+    border-bottom: 1px solid #876439;
+    box-shadow: inset 0 -3px #362714;
+  }
+  & :is(#modelHeader, .studioBar, #sheetBar) {
+    background: var(--paper) #e8c789;
+    color: #361e0d;
+    border-color: #81562c;
+    box-shadow:
+      inset 0 0 10px 2px #67341155,
+      inset 0 2px #fff0b285,
+      inset 0 -2px #64301155;
+  }
+  & :is(#name, .studioBar h2, #sheetTitle) {
+    color: #391e0e;
+    text-shadow: 0 1px #ffe4a3;
+    font-size: 23px;
+  }
+  & :is(#identity, #sheetBar .icon, #resizeSheet) {
+    color: #543114;
+  }
+  & :is(.tool, .galleryCard, .segment, .toolbar, select, #game) {
+    box-shadow:
+      inset 0 1px #ffe7b817,
+      inset 0 -2px #0004;
+    border-radius: 3px;
+  }
+  & :is(#export, #importPlayer) {
+    background: #a7cd53;
+    color: #182009;
+    box-shadow:
+      inset 0 2px #dbed8e,
+      inset 0 -3px #618533;
   }
 }
+[value='oldschool'] + .sample::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 19%;
+  background: var(--paper) #e8c789;
+  border-radius: 5px 5px 0 0;
+}
 @media (max-width: 440px) {
-  body.compact.largeUI #themeOptions {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
+  #themeOptions .sample {
+    height: 32px;
+    margin-bottom: 5px;
   }
-  body.compact.largeUI #themeOptions label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 5px;
+  #themeOptions {
+    gap: 6px;
+    margin: 12px 0;
   }
-  body.compact.largeUI #themeOptions .sample {
-    width: 63px;
-    height: 30px;
-    margin: 0;
+  #themeOptions label {
+    font-size: 11px;
+    padding: 4px 4px 6px;
   }
+
   body.compact.largeUI #cacheChoice {
     zoom: calc(1 / var(--ui));
   }
