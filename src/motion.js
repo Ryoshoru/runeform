@@ -127,8 +127,22 @@ function prepareClip(packet) {
 
 export function motion(packet) {
   if (packet.type === 'oldschool') return oldSchoolMotion(packet);
-  const { root, bones, inv, meshes, scaleXZ, scaleY, rest, frameMap, type, frameId, seek, duration, used } =
-    packet.type === 'osrs-skin' ? prepareSkeleton(packet) : prepareClip(packet);
+  const {
+    root,
+    bones,
+    inv,
+    meshes,
+    scaleXZ,
+    scaleY,
+    rest,
+    frameMap,
+    type,
+    frameId,
+    seek,
+    duration,
+    used,
+    markers,
+  } = packet.type === 'osrs-skin' ? prepareSkeleton(packet) : prepareClip(packet);
   const matrices = bones.map(() => new Matrix4());
   const buffers = meshes.map(({ id, xyz, weights, indices }) => {
     const starts = new Uint32Array(xyz.length / 3);
@@ -172,7 +186,7 @@ export function motion(packet) {
     if (drive && edits.studio.frame !== percent) drive.pins(edits.studio.limits !== false);
     const blend = rig && limbBlend(rig);
     matrices.forEach((m, i) => m.multiplyMatrices(bones[i].matrixWorld, inv[i]));
-    const parts = buffers.map((buffer) => {
+    const parts = buffers.map((buffer, index) => {
       const { id, starts, xyz, weights, indices, vertices, output, final } = buffer;
       for (let i = 0; i < starts.length; i++) {
         let k = starts[i];
@@ -222,6 +236,7 @@ export function motion(packet) {
       return {
         id,
         xyz: drive ? deform(output, links, drive.index, final) : output,
+        ...(markers ? { markers: markers(meshes[index]) } : {}),
         ...(live ? { weights: links } : {}),
       };
     });

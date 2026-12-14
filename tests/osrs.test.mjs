@@ -4,7 +4,8 @@ import { motion } from '../src/motion.js';
 import { readSkeleton, sampleCurve } from '../src/osrsSkeleton.js';
 import { osrsMesh } from '../src/osrsMesh.js';
 import { texturePart, textureSprite } from '../src/osrsTexture.js';
-import { readFrame, readBase, oldSchoolMotion } from '../src/osrsMotion.js';
+import { outfitParts, kitModels } from '../src/osrsOutfit.js';
+import { faceVisibility, readFrame, readBase, oldSchoolMotion } from '../src/osrsMotion.js';
 
 // One triangle with three delta-encoded vertices, in each static layout.
 function fixture(tag, textured = false) {
@@ -194,4 +195,76 @@ test('OSRS unsupported UVs retain the sprite colour and missing faces stay count
   assert.ok((part.colors[2] & 255) > 64 && part.colors[2] >>> 16 > 64);
   assert.equal(part.layers[0].first, 2);
   assert.equal(part.layers[0].scrolling, true);
+});
+
+test('Old School projects non-triangle references on the face and rejects out-of-range references', () => {
+  const data = fixture(255, true),
+    footer = data.subarray(-23);
+  footer[4] = 1;
+  footer.writeUInt16BE(1, 19);
+  for (const [type, ref] of [
+    [1, 1],
+    [2, 1],
+    [2, 2],
+  ]) {
+    const bytes = Buffer.concat([
+      Buffer.of(type),
+      data.subarray(0, 9),
+      Buffer.of(ref),
+      data.subarray(9, -23),
+      Buffer.alloc(19),
+      footer,
+    ]);
+    const extra = {};
+    osrsMesh(bytes, 1, {}, undefined, extra);
+    assert.deepEqual(extra.textures[0].uv, ref === 1 ? [0, 0, 1, 0, 0, 1] : null);
+  }
+});
+test('body kits handle both ID widths and clothing reserves secondary slots', () => {
+  assert.deepEqual(kitModels(Buffer.from([1, 4, 2, 2, 0, 2, 1, 1])), [2, 257]);
+  assert.deepEqual(kitModels(Buffer.from([5, 1, 0, 1, 0, 2])), [65538]);
+  assert.throws(() => kitModels(Buffer.of(5, 1, 0)));
+  const kits = new Map([56, 61, 70, 45, 67, 79].map((n) => [n, Buffer.of(2, 1, 0, n)]));
+  const top = {
+    name: 'Plate',
+    wearpos1: 4,
+    wearpos2: 6,
+    maleModel: 300,
+    femaleModel: 400,
+    femaleModel1: 401,
+    femaleOffset: 3,
+  };
+  const parts = outfitParts('female', [top], kits);
+  assert.deepEqual(
+    parts.map((p) => p.id),
+    [400, 401, 70, 45, 67, 79],
+  );
+  assert.equal(parts[0].offset, 3);
+  assert.throws(() => outfitParts('female', [top, { ...top, wearpos1: 6 }], kits), /arms slot/);
+  assert.throws(() => outfitParts('female', [{ wearpos1: 7, maleModel: 42 }], kits), /wearable/);
+});
+test('weighted curve solves time before value and repeated ticks take the last key', () => {
+  // Control points (0,0), (0,1), (0,1), (8,1) reach t=1 at u=0.5.
+  assert.ok(Math.abs(sampleCurve([0, 0, 0, 0, 0, 3, 8, 1, 24, 0, 0, 0], 1, true) - 0.875) < 1e-6);
+  assert.equal(sampleCurve([0, 2, 0, 0, 0, 0, 0, 4, 0, 0, 1, 1, 1, 5, 1, 1, 0, 0], 0), 4);
+  const fades = new Float32Array(256);
+  fades[3] = -1;
+  fades[4] = 128;
+  assert.deepEqual(faceVisibility({ faceGroups: [3, 4, 4, 2], alpha: [255, 126, 127, 255] }, fades), [2, 3]);
+});
+
+test('face-group visibility changes with the pose and a backward seek resets alpha', () => {
+  const clip = oldSchoolMotion({
+    base: 10,
+    ops: [{ type: 5, data: [7] }],
+    frames: [[[0, 0, 0]], [[32, 0, 0]]],
+    ticks: [2, 2],
+    scale: [1, 1],
+    meshes: [
+      { id: 2, vertices: [0, 0, 0], labels: [0], indices: [0], faceGroups: [7, 7, 9], alpha: [0, 150, 0] },
+    ],
+  });
+  assert.deepEqual(clip.sample(50).parts[0].markers, [0, 1]);
+  assert.deepEqual(clip.sample(25).parts[0].markers, [1]);
+  assert.deepEqual(clip.sample(0).parts[0].markers, []);
 });

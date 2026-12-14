@@ -3,7 +3,7 @@ import { HemisphereLight, DirectionalLight } from 'three';
 // Hemisphere (sky, ground, intensity), then key, fill and rim.
 // White sources in Studio avoid tinting the material and filament swatches.
 const presets = {
-  classic: [
+  theme: [
     [0xfffaff, 0x697f9f, 1.3],
     [0xffead1, 2.15],
     [0xc8e5ff, 1.05],
@@ -41,15 +41,14 @@ export function sceneLights(scene, initial) {
     return light;
   });
   scene.add(sky, ...lights);
-  function set(name) {
-    const [[upper, lower, power], ...sources] = Object.hasOwn(presets, name)
-      ? presets[name]
-      : presets.classic;
+  function set(name, theme = globalThis.document?.documentElement?.dataset.theme) {
+    const [[upper, lower, power], ...sources] = Object.hasOwn(presets, name) ? presets[name] : presets.studio;
+    const accent = { gielinor: 0xffce81, oldschool: 0xbadf7b, moonstone: 0xcabbff }[theme];
     sky.color.setHex(upper);
     sky.groundColor.setHex(lower);
     sky.intensity = power;
     sources.forEach(([color, strength], i) => {
-      lights[i].color.setHex(color);
+      lights[i].color.setHex(name === 'theme' && i === 2 && accent ? accent : color);
       lights[i].intensity = strength;
     });
   }

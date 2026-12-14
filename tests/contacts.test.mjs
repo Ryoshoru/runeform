@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Scene } from 'three';
-import { contactPosts } from '../ui/contacts.js';
+import { validHills, sculptField } from '../ui/sculpt.js';
+import { raisedContacts } from '../ui/contacts.js';
 import { addBase } from '../ui/base.js';
 import { inspect } from '../ui/geometry.js';
 import { crossings } from '../ui/intersections.js';
@@ -14,14 +15,14 @@ const step = new Float32Array([...foot(-6, 0), ...foot(8, 4)]);
 const colors = new Uint32Array(step.length / 9).fill(0x451122);
 const base = { shape: 'oval', height: 3, margin: 4, embed: 0.2, color: 0x556677, connect: true };
 
-test('a post follows a lifted, translated foot and unions with both surfaces', async () => {
+test('a terrain rise follows a lifted, translated foot and unions with both surfaces', async () => {
   const posed = inspect(step, false, colors);
-  const posts = contactPosts(rest, posed, posed, base.embed);
-  assert.equal(posts.length, 1);
-  assert.equal(posts[0].x, 8);
-  assert.ok(posts[0].z > 4 && posts[0].z < 5);
+  const contacts = raisedContacts(rest, posed, posed, base.embed);
+  assert.equal(contacts.length, 1);
+  assert.equal(contacts[0].x, 8);
+  assert.ok(contacts[0].z > 4 && contacts[0].z < 5);
   for (const surface of ['plain', 'rock']) {
-    const joined = await addBase(posed, { ...base, surface }, posts);
+    const joined = await addBase(posed, { ...base, surface }, contacts);
     assert.equal(joined.shells, 1);
     assert.equal(joined.open + joined.bad, 0);
     assert.deepEqual(new Set(joined.colors), new Set([colors[0], base.color]));
@@ -32,20 +33,20 @@ test('a post follows a lifted, translated foot and unions with both surfaces', a
 test('a lifted sole is distinct even when both feet start close together', () => {
   const close = new Float32Array([...foot(-2.2, 0), ...foot(2.2, 0)]);
   const posed = inspect(new Float32Array([...foot(-2.2, 0), ...foot(2.2, 4)]));
-  const posts = contactPosts(close, posed, posed, base.embed);
-  assert.equal(posts.length, 1);
-  assert.ok(posts[0].x > 2);
+  const contacts = raisedContacts(close, posed, posed, base.embed);
+  assert.equal(contacts.length, 1);
+  assert.ok(contacts[0].x > 2);
 });
 
-test('planted feet, missing surfaces and unrelated higher geometry get no posts', () => {
+test('planted feet, missing surfaces and unrelated higher geometry get no raised terrain', () => {
   const planted = inspect(rest),
     posed = inspect(step);
-  assert.deepEqual(contactPosts(rest, planted, planted, base.embed), []);
-  assert.deepEqual(contactPosts(rest, posed, inspect(foot(-6, 0)), base.embed), []);
-  assert.deepEqual(contactPosts(rest, posed, inspect(foot(8, 20)), base.embed), []);
+  assert.deepEqual(raisedContacts(rest, planted, planted, base.embed), []);
+  assert.deepEqual(raisedContacts(rest, posed, inspect(foot(-6, 0)), base.embed), []);
+  assert.deepEqual(raisedContacts(rest, posed, inspect(foot(8, 20)), base.embed), []);
 });
 
-test('base-only changes match a full build and never accumulate a lift or supports', async (t) => {
+test('base-only changes match a full build and never accumulate a lift or hills', async (t) => {
   let output;
   globalThis.self = { postMessage: (r) => (output = r) };
   t.after(() => delete globalThis.self);
@@ -59,15 +60,15 @@ test('base-only changes match a full build and never accumulate a lift or suppor
   for (const preset of ['solid', 'sla']) {
     const before = await run({ parts, preset });
     const cached = await run({ reuseBase: true, preset, base });
-    assert.equal(cached.postCount, 1);
+    assert.equal(cached.contactCount, 1);
     assert.equal(cached.shells, 1);
     assert.equal(cached.open + cached.bad, 0);
     const fresh = await run({ parts, preset, base });
     for (const field of ['faces', 'verts', 'colors', 'compareSource', 'changes'])
       assert.deepEqual(cached[field], fresh[field]);
-    const noPosts = await run({ reuseBase: true, preset, base: { ...base, connect: false } });
-    assert.equal(noPosts.postCount, null);
-    assert.equal(noPosts.excluded.length, 1);
+    const noHills = await run({ reuseBase: true, preset, base: { ...base, connect: false } });
+    assert.equal(noHills.contactCount, null);
+    assert.equal(noHills.excluded.length, 1);
     const off = await run({ reuseBase: true, preset });
     assert.deepEqual(off.compareSource, before.compareSource);
     assert.deepEqual(off.verts, before.verts);
@@ -76,7 +77,7 @@ test('base-only changes match a full build and never accumulate a lift or suppor
 
 test('studio lighting uses only neutral sources and preserves the shadow light', () => {
   const scene = new Scene();
-  const lights = sceneLights(scene, 'classic');
+  const lights = sceneLights(scene, 'theme');
   const key = lights.key;
   const classic = scene.children.map((light) => light.color.getHex());
   lights.set('studio');
@@ -85,10 +86,37 @@ test('studio lighting uses only neutral sources and preserves the shadow light',
       assert.equal(color.r, color.g);
       assert.equal(color.g, color.b);
     }
-  lights.set('classic');
+  lights.set('theme');
+  lights.set('theme', 'gielinor');
+  assert.equal(scene.children.at(-1).color.getHex(), 0xffce81);
+  lights.set('theme', 'runeform');
   assert.equal(lights.key, key);
   assert.deepEqual(
     scene.children.map((light) => light.color.getHex()),
     classic,
   );
+});
+
+test('sculpted hills taper to the edge, cap overlapping brush strokes and keep the figure seated', async () => {
+  const hills = [[0.58, 0, 3, 2]];
+  const field = sculptField(hills, 10, 10);
+  assert.equal(field(5.8, 0, 4), 2);
+  assert.equal(field(5.8, 0, 0), 0);
+  assert.equal(field(1, 1, 1), 0);
+  assert.equal(sculptField(Array(8).fill(hills[0]), 10, 10)(5.8, 0, 4), 6);
+  assert.ok(!validHills([[Infinity, 0, 6, 2]]));
+  assert.ok(!validHills(Array(33).fill(hills[0])));
+  const mesh = inspect(foot(0, 0), false, new Uint32Array(12));
+  for (const surface of ['plain', 'rock']) {
+    const opts = { ...base, margin: 12, surface, shape: 'round', wrap: true };
+    const plain = await addBase(mesh, opts);
+    const raised = await addBase(mesh, { ...opts, hills });
+    assert.equal(raised.shells, 1);
+    assert.deepEqual(raised.translation, plain.translation);
+    assert.equal(raised.open + raised.bad, 0);
+    assert.deepEqual(crossings(raised).pairs, []);
+    const highest = ({ verts }) =>
+      verts.reduce((h, v, i) => (i % 3 === 2 && verts[i - 2] > 4 ? Math.max(v, h) : h), 0);
+    assert.ok(highest(raised) > highest(plain) + 0.7);
+  }
 });

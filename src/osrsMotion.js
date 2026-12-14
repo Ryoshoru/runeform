@@ -32,6 +32,16 @@ export function readFrame(data, base, ops) {
   return values;
 }
 
+// Printing has binary visibility. Preserve partially faded surfaces
+// until the frame makes them fully transparent.
+export function faceVisibility({ faceGroups, alpha }, fades) {
+  if (!faceGroups) return undefined;
+  const markers = [];
+  for (let i = 0; i < faceGroups.length; i++)
+    if ((alpha?.[i] ?? 0) + fades[faceGroups[i]] >= 254.999) markers.push(i);
+  return markers;
+}
+
 function mean(points, indices) {
   let x = 0,
     y = 0,
@@ -67,6 +77,7 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
     throw Error('No playable Old School vertex groups.');
   const points = new Float64Array(rest);
   const targets = ops.map((op) => op.data.flatMap((id) => groups.get(id) ?? []));
+  const fades = new Float32Array(256);
   function sample(percent, edits = {}, live = false, includeJoints = false) {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw Error('Invalid pose position.');
     let t = (total * percent) / 100,
@@ -76,12 +87,17 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
       b = frames[(f + 1) % frames.length],
       mix = t / ticks[f];
     points.set(rest);
+    fades.fill(0);
     let cx = 0,
       cy = 0,
       cz = 0;
     for (let i = 0; i < ops.length; i++) {
       const { type } = ops[i],
         ids = targets[i];
+      if (type === 5) {
+        const fade = 8 * (a[i][0] + mix * (b[i][0] - a[i][0]));
+        for (const group of ops[i].data) fades[group] += fade;
+      }
       if (type > 3) continue;
       // A full turn is 256 units. Interpolate through the nearest angle.
       const value = (k) => {
@@ -142,7 +158,7 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
     const rig = joints ? controls(joints, { data: ops }, null, 'osrs-' + base) : null;
     const drive = edits?.studio && !live ? skeleton(rig, edits.studio) : null;
     if (drive && edits.studio.frame !== percent) drive.pins(edits.studio.limits !== false);
-    const parts = buffers.map(({ id, indices, labels, offset, xyz }) => {
+    const parts = buffers.map(({ id, indices, labels, offset, xyz }, index) => {
       const weights = [];
       for (let i = 0; i < indices.length; i++) {
         const v = indices[i],
@@ -155,7 +171,12 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
         if (owner == null) weights.push(0);
         else weights.push(1, owner, 1);
       }
-      return { id, xyz: drive ? deform(xyz, weights, drive.index) : xyz, ...(live ? { weights } : {}) };
+      return {
+        id,
+        markers: faceVisibility(meshes[index], fades),
+        xyz: drive ? deform(xyz, weights, drive.index) : xyz,
+        ...(live ? { weights } : {}),
+      };
     });
     return { parts, controlRig: rig, rig: 'bone', joints, duration };
   }

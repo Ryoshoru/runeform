@@ -1,3 +1,4 @@
+import { editHills } from './sculpt.js';
 import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
@@ -632,6 +633,7 @@ for (const input of themes)
   input.onchange = () => {
     document.documentElement.dataset.theme = input.value;
     persist('theme', input.value);
+    if (lightPreset.value === 'theme') lightPreset.onchange();
   };
 movable($('analysis'), $('stage'), 'Inspection');
 movable($('paintTools'), $('stage'), 'Paint');
@@ -794,7 +796,46 @@ if (__PAGES__) {
   );
 }
 $('playerName').oninput = updateProfile;
+const dyes = [...document.querySelectorAll('.outfitDyes input')];
+function openOutfit() {
+  $('outfitItems').setCustomValidity('');
+  if (model?.oldschool && model.kind === 'player') {
+    const { body, items, colors } = JSON.parse(model.appearance.slice(5));
+    $('outfitBody').value = body;
+    $('outfitItems').value = items.join(', ');
+    dyes.forEach((e, i) => (e.value = colors[i]));
+  }
+  $('addOutfit').disabled = !parts.length;
+  $('outfitDialog').showModal();
+}
+$('runeOutfit').onclick = () => {
+  $('outfitItems').setCustomValidity('');
+  $('outfitItems').value = '1163, 1127, 1079, 8850, 3105';
+};
+$('outfitForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const ids = $('outfitItems')
+    .value.split(/[\s,;]+/)
+    .filter(Boolean);
+  if (ids.length > 12 || ids.some((id) => !/^\d{1,6}$/.test(id))) {
+    $('outfitItems').setCustomValidity('Use up to 12 numeric item IDs.');
+    $('outfitItems').reportValidity();
+    return;
+  }
+  const appearance =
+    'osrs:' +
+    JSON.stringify({ body: $('outfitBody').value, items: ids.map(Number), colors: dyes.map((e) => e.value) });
+  $('outfitDialog').close();
+  const error = await load('avatar', e.submitter === $('addOutfit'), 0, 'player', { appearance });
+  if (error) {
+    $('outfitDialog').showModal();
+    $('outfitItems').setCustomValidity(error.message);
+    $('outfitItems').reportValidity();
+  }
+};
+$('outfitForm').oninput = () => $('outfitItems').setCustomValidity('');
 $('player').onclick = () => {
+  if (document.body.classList.contains('oldschool')) return openOutfit();
   updateProfile();
   $('avatarDialog').showModal();
   $('playerName').focus();
@@ -836,7 +877,7 @@ $('avatarForm').onsubmit = async (e) => {
 function profile(m) {
   return m?.kind === 'player'
     ? {
-        name: m.profileName,
+        name: m.profileName ?? '',
         appearance: m.appearance,
         equipment: JSON.stringify(m.wornItems?.map((i) => i.id) ?? []),
       }
@@ -855,7 +896,8 @@ function modelParts(data, group) {
     markers: p.markers,
     maps: p.maps,
     layers: p.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
-    visible: true,
+    visible: p.visible !== false,
+    defaultHidden: p.visible === false,
     offset: [0, 0, 0],
     angle: 0,
     factor: 1,
@@ -868,9 +910,16 @@ new ResizeObserver(([entry]) => {
   $('scroll').style.setProperty('--identity-height', entry.target.offsetHeight + 'px');
 }).observe($('modelHeader'));
 function showAssembly() {
-  $('partPanel').open = parts.some((p) => !p.visible || p.group !== 0 || p.edit);
+  $('partPanel').open = parts.some((p) => (!p.visible && !p.defaultHidden) || p.group !== 0 || p.edit);
   $('scroll').scrollTop = 0;
-  show('identity', model.kind === 'player' ? 'Player · RS3' : names[model.kind] + ' · ' + model.id);
+  show(
+    'identity',
+    model.kind === 'player'
+      ? model.oldschool
+        ? 'Player · OSRS'
+        : 'Player · RS3'
+      : names[model.kind] + ' · ' + model.id,
+  );
   show('name', model.name);
   $('name').title = model.name;
   show('mobileName', model.name);
@@ -884,6 +933,8 @@ function showAssembly() {
   highlight();
   drawParts();
 }
+let hills = [],
+  baseMap;
 let sources = [],
   restoring;
 const projects = projectHistory();
@@ -897,6 +948,7 @@ function capture() {
     format,
     mode,
     fields: settings(),
+    hills,
     pose: poseState,
     profile: printing() ? $('printProfile').value : null,
     parts: parts.map(({ group, index, id, offset, visible, angle, factor, override }) => ({
@@ -996,6 +1048,7 @@ async function restoreProject(data) {
         if (part?.id !== p.id || part.xyz.length !== p.xyz.length)
           throw Error('This pose does not match the saved body.');
         p.xyz = new Float32Array(part.xyz);
+        p.markers = part.markers ?? p.markers;
       }
     }
     restoring = data;
@@ -1011,6 +1064,7 @@ async function restoreProject(data) {
     model = primary;
     parts = next;
     sources = data.models;
+    hills = data.hills ?? [];
     slicer = null;
     brush.clear();
     edits = new Map(data.edits);
@@ -1077,11 +1131,14 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       $('overlay').value = 'off';
       $('section').value = 100;
       slicer = null;
-      if (category === 'player') {
+      if (category === 'player' && !data.oldschool) {
         $('avatarForm').reset();
         updateProfile();
       }
       parts = [];
+      hills = [];
+      baseMap = null;
+      $('sculpt').disabled = true;
       $('cutouts').checked = false;
       for (const saved of Object.values(preferences)) saved.settings.cutouts = false;
       if (
@@ -1127,6 +1184,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     if (seq === modelIndex) {
       $('variant').value = model?.variant ?? 0;
       fail(e);
+      return e;
     }
   }
 }
@@ -1239,15 +1297,19 @@ $('poseStudio').onclick = () => {
     },
     availablePoses,
     getClip,
+    model.parts.map((p, i) => ({ ...p, visible: parts.some((part) => part.primary === i && part.visible) })),
   );
 };
 $('equipment').onclick = () =>
-  wardrobe(
-    model,
-    (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
-    api,
-  );
+  model.oldschool
+    ? openOutfit()
+    : wardrobe(
+        model,
+        (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
+        api,
+      );
 function setupPose(options) {
+  show('equipment', model.oldschool ? 'Edit outfit' : 'Try on equipment');
   $('equipment').hidden = model.kind !== 'player' || model.variant !== 0;
   track = null;
   playback.set(null, 35);
@@ -1304,7 +1366,15 @@ async function applyPose(edit, fromStudio = false) {
       )
     )
       throw Error('Pose does not match these parts.');
-    for (const p of body) p.xyz = new Float32Array(posed.parts[p.primary].xyz);
+    let changedMask = false;
+    for (const p of body) {
+      const frame = posed.parts[p.primary];
+      p.xyz = new Float32Array(frame.xyz);
+      const markers = frame.markers ?? model.parts[p.primary].markers;
+      if (p.markers.length !== markers.length) changedMask = true;
+      p.markers = markers;
+    }
+    if (changedMask) drawParts();
     poseState = { sequence, percent, edit };
     track = next;
     showPose();
@@ -1330,7 +1400,7 @@ function drawParts() {
   host.replaceChildren();
   const included = parts.filter((p) => p.visible).length;
   show('partCount', included + ' of ' + parts.length + (parts.length === 1 ? ' part' : ' parts'));
-  if (included < parts.length) $('partPanel').open = true;
+  if (parts.some((p) => !p.visible && !p.defaultHidden)) $('partPanel').open = true;
   for (const p of parts) {
     const row = el('div', 'part'),
       check = el('input'),
@@ -1635,6 +1705,15 @@ $('cancel').onclick = () => {
   $('presets').querySelector('[value=raw]').click();
 };
 
+$('sculpt').onclick = () => {
+  // Keep Undo and Clear available if a particular brush stroke
+  // failed the fusion check. The next edit will retry the full build.
+  if (busy || !baseMap) return;
+  editHills(baseMap, hills, (next) => {
+    hills = next;
+    updateBase();
+  });
+};
 function updateBase() {
   processMesh(false, false, true);
 }
@@ -1693,6 +1772,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
       : 'Turn transparent areas into real openings in the mesh.',
   );
   if (!eligible) $('cutouts').checked = false;
+  $('cleanupSummary').hidden = true;
   if (printing()) updatePrintProfile();
   else if (preset === 'raw')
     show(
@@ -1719,6 +1799,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   $('letterRow').hidden = !$('baseName').value.trim();
   const base = baseOn
     ? {
+        hills,
         shape: $('base').value,
         connect: $('connectFeet').checked,
         surface: $('terrain').value,
@@ -1854,6 +1935,22 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
             ? 'Openings carved. Check thin edges in Inspect.'
             : 'No printable openings found at this size.',
         );
+      if (r.cleanup) {
+        const { removed, before, after } = r.cleanup;
+        $('cleanupSummary').hidden = false;
+        show(
+          'cleanupSummary',
+          removed
+            ? 'Removed ' +
+                fmt(removed) +
+                (removed === 1 ? ' face' : ' faces') +
+                ' · Edge conflicts ' +
+                fmt(before) +
+                ' → ' +
+                fmt(after)
+            : 'No duplicate or collapsed faces found.',
+        );
+      }
       $('changes').hidden = !r.changes.length;
       show('changes', r.changes.join(' · '));
       if (r.drains) {
@@ -1866,13 +1963,16 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
         );
       }
       if (r.baseSize) {
+        baseMap = r.footprint;
+        $('sculpt').disabled = !baseMap;
+        show('sculpt', hills.length ? 'Sculpt terrain (' + hills.length + ')' : 'Sculpt terrain');
         show('baseSize', r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm');
-        $('contactStatus').hidden = r.postCount == null;
+        $('contactStatus').hidden = r.contactCount == null;
         show(
           'contactStatus',
-          r.postCount
-            ? r.postCount +
-                (r.postCount === 1 ? ' support added' : ' supports added') +
+          r.contactCount
+            ? r.contactCount +
+                (r.contactCount === 1 ? ' terrain rise' : ' terrain rises') +
                 ' · Check the contact points.'
             : 'No raised contacts detected.',
         );
@@ -2100,8 +2200,9 @@ $('export').onclick = async () => {
   }
 };
 const lightPreset = $('lightPreset');
-lightPreset.value = stored('lighting', 'classic');
-if (!lightPreset.value) lightPreset.value = 'classic';
+const savedLighting = stored('lighting', 'studio');
+lightPreset.value = savedLighting === 'classic' ? 'theme' : savedLighting;
+if (!lightPreset.value) lightPreset.value = 'studio';
 lightPreset.onchange = () => {
   persist('lighting', lightPreset.value);
   view.lighting(lightPreset.value);
@@ -2167,8 +2268,7 @@ function syncGame() {
   $('activeGame').title = choice.title;
   $('activeGame').setAttribute('aria-label', choice.title);
   for (const opt of source.options) opt.disabled = opt.hidden = gameFor(opt) !== game;
-  $('player').disabled = game === 'osrs';
-  $('player').title = game === 'osrs' ? 'Player import is available in RS3 only' : 'Import a player';
+  $('player').title = game === 'osrs' ? 'Build an Old School outfit' : 'Import a player';
   $('player').setAttribute('aria-label', $('player').title);
   document.body.classList.toggle('oldschool', game === 'osrs');
   return game === 'osrs';

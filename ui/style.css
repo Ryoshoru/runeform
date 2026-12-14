@@ -659,17 +659,8 @@ dialog p {
   }
 }
 
-#scroll:has(#advanced:not([hidden])) section {
-  padding-block: 14px;
-}
-#scroll:has(#advanced:not([hidden])) .part {
-  min-height: 29px;
-}
-#scroll:has(#advanced:not([hidden])) .caption:not(:first-child) {
-  margin-top: 12px;
-}
-#scroll:has(#advanced:not([hidden])) h2 {
-  margin-bottom: 10px;
+body:not(.compact) #scroll {
+  scrollbar-gutter: stable;
 }
 #wallHint {
   font-size: 11px;
@@ -4335,4 +4326,81 @@ body.compact #editSize {
   background: var(--accent);
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+#outfitDialog {
+  width: min(430px, 95vw);
+}
+#outfitForm {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+#outfitForm p {
+  margin: 0;
+}
+#outfitItems {
+  resize: vertical;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--well);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  padding: 10px;
+  border-radius: 6px;
+  font: inherit;
+}
+.outfitDyes {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.outfitDyes label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.outfitDyes input {
+  width: 32px;
+  height: 28px;
+}
+
+#sculptDialog {
+  width: min(380px, 95vw);
+  font-size: 12px;
+}
+#sculptDialog label {
+  display: grid;
+  grid-template-columns: 48px 1fr 60px;
+  align-items: center;
+  margin: 10px 0;
+  gap: 8px;
+}
+#sculptDialog input {
+  min-width: 0;
+  width: 100%;
+}
+#sculptDialog output {
+  text-align: right;
+}
+#sculptMap {
+  display: block;
+  width: min(100%, 42dvh);
+  height: auto;
+  margin: auto;
+  cursor: crosshair;
+  touch-action: none;
+  background: var(--well);
+  border-radius: 8px;
+}
+#baseSettings #sculpt {
+  font-size: 11px;
+  flex-shrink: 0;
+  padding: 4px 6px;
+}
+#hillCount {
+  color: var(--muted);
+  margin-right: auto;
 }

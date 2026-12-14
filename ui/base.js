@@ -1,6 +1,8 @@
+import { sculptField } from './sculpt.js';
+import { moundField } from './contacts.js';
 import { terrain, nameDeck, raisedName } from './terrain.js';
 import Module from 'manifold-3d';
-import { bounds, expandFaces, inspect } from './geometry.js';
+import { connectedVertices, bounds, expandFaces, inspect } from './geometry.js';
 let wasm;
 export function getKernel() {
   return (wasm ??= library());
@@ -13,11 +15,11 @@ async function library() {
 
 // Bound just the contact area. Wings and raised arms should not force
 // an oversized base. Expand ellipses until they also cover the corners.
-export function footprint(verts, shape, margin, embed, posts = []) {
+export function footprint(verts, shape, margin, embed, contacts = []) {
   const near = [];
   for (let i = 0; i < verts.length; i += 3)
     if (verts[i + 2] <= embed + 0.5) near.push(verts[i], verts[i + 1], 0);
-  for (const { x, y, radius } of posts) {
+  for (const { x, y, radius } of contacts) {
     for (const dx of [-radius, radius]) for (const dy of [-radius, radius]) near.push(x + dx, y + dy, 0);
   }
   if (!near.length) throw Error('No bed contact for this base.');
@@ -42,7 +44,7 @@ const contactHeight = 0.82;
 // Stamp contact regions in local millimetres. Under the feet the surface
 // levels out at a known height so neither cracks nor tufts set the overlap.
 // A two-pass distance field blends those patches into the surrounding relief.
-function contactField(mesh, { x, y, a, b }, embed) {
+function contactField(mesh, { x, y, a, b }, embed, level) {
   const pitch = Math.max(0.35, a / 320, b / 320);
   const nx = Math.ceil((2 * a) / pitch) + 1,
     ny = Math.ceil((2 * b) / pitch) + 1;
@@ -108,7 +110,7 @@ function contactField(mesh, { x, y, a, b }, embed) {
       j = row(y + py);
     if (i < 0 || j < 0 || i >= nx || j >= ny) return h;
     const t = Math.min(1, Math.max(0, (dist[j * nx + i] * pitch - 0.65) / 1.2));
-    return contactHeight + (h - contactHeight) * t * t * (3 - 2 * t);
+    return level + (h - level) * t * t * (3 - 2 * t);
   };
 }
 
@@ -126,9 +128,10 @@ export async function addBase(
     seed = 0,
     detail,
     label,
+    hills = [],
     accent = color,
   },
-  posts = [],
+  contacts = [],
 ) {
   if (mesh.open || mesh.bad)
     throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
@@ -146,7 +149,7 @@ export async function addBase(
     shape,
     Math.max(margin, scenic || border ? 2.5 : 1),
     embed,
-    posts,
+    contacts,
   );
   if (label) {
     footprintSize.a = Math.max(footprintSize.a, 10, Math.min(24, label.width * 0.034));
@@ -174,21 +177,22 @@ export async function addBase(
     const body = keep(new Manifold(input));
     const part = keep(body.translate([0, 0, lift]));
     const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
-    if (scenic) dims.seat = contactField(mesh, dims, embed);
+    if (contacts.length) dims.raise = moundField(mesh, contacts, crown, embed);
+    if (hills.length) dims.sculpt = sculptField(hills, a, b);
+    if (scenic || dims.sculpt) dims.seat = contactField(mesh, dims, embed, crown);
+    const feet = contacts.map((c) => [(c.x - x) / a, (c.y - y) / b, c.core]);
+    for (let k = 0; k < mesh.verts.length && feet.length < 2048; k += 3)
+      if (mesh.verts[k + 2] <= embed + 0.65)
+        feet.push([(mesh.verts[k] - x) / a, (mesh.verts[k + 1] - y) / b, 0.55]);
     if (label) dims.deck = nameDeck(label, dims);
     const paint = detail != null && surface !== 'plain' ? {} : null;
     const base =
-      label || border || scenic
+      label || border || scenic || contacts.length || dims.sculpt
         ? terrain(kernel, keep, dims, paint)
         : shape === 'rectangle'
           ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
           : keep(keep(keep(Manifold.cylinder(height, 1, 1, 128)).scale([a, b, 1])).translate([x, y, 0]));
     const solids = [part, base];
-    for (const { x, y, z, radius } of posts) {
-      const start = height * 0.5;
-      const column = keep(Manifold.cylinder(lift + z - start, radius, radius * 0.72, 32));
-      solids.push(keep(column.translate([x, y, start])));
-    }
     let lettersId,
       width = a * 2,
       depth = b * 2;
@@ -220,15 +224,53 @@ export async function addBase(
       xyz[i] -= min[0] + size[0] / 2;
       xyz[i + 1] -= min[1] + size[1] / 2;
     }
-    const result = inspect(xyz, false, colors);
+    let result = inspect(xyz, false, colors);
+    if ((contacts.length || hills.length) && !result.bad && !result.open && result.shells > mesh.shells)
+      result = fillContactPockets(result, out, id);
     if (result.bad || result.open || result.shells > mesh.shells)
       throw Error('Base did not fuse cleanly. Change the embed depth.');
     return {
       ...result,
       translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift],
       baseSize: [width, depth, height],
+      footprint: { a, b, round: shape !== 'rectangle', feet },
     };
   } finally {
     for (const obj of objects.reverse()) obj.delete();
   }
+}
+
+// A concave sole can seal a tiny void against the mound. Only fill
+// negative-volume shells created at the join, never an existing hollow
+// interior, resin cavity or disconnected positive-volume model part.
+function fillContactPockets(mesh, out, bodyId) {
+  const { verts: v, faces, colors } = mesh;
+  const roots = connectedVertices(v.length / 3, faces);
+  const shells = new Map();
+  for (let k = 0; k < out.runOriginalID.length; k++) {
+    const source = out.runOriginalID[k] === bodyId ? 1 : 2;
+    for (let i = out.runIndex[k]; i < out.runIndex[k + 1]; i += 3) {
+      const root = roots[faces[i]];
+      if (!shells.has(root)) shells.set(root, { volume: 0, sources: 0 });
+      const shell = shells.get(root);
+      shell.sources |= source;
+      const a = 3 * faces[i],
+        b = 3 * faces[i + 1],
+        c = 3 * faces[i + 2];
+      const area2 = (v[b] - v[a]) * (v[c + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (v[c] - v[a]);
+      shell.volume += (area2 * (v[a + 2] + v[b + 2] + v[c + 2])) / 6;
+    }
+  }
+  const remove = new Set();
+  for (const [root, s] of shells) if (s.sources === 3 && s.volume < 0 && s.volume >= -1) remove.add(root);
+  if (!remove.size) return mesh;
+  const keep = (i) => !remove.has(roots[faces[i]]);
+  return inspect(
+    expandFaces(
+      v,
+      faces.filter((_, i) => keep(i)),
+    ),
+    false,
+    colors.filter((_, i) => keep(3 * i)),
+  );
 }

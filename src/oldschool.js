@@ -167,6 +167,12 @@ export class OldSchool {
     });
   }
   async poses(id) {
+    if (typeof id === 'object')
+      return [
+        { id: 808, label: 'Idle' },
+        { id: 819, label: 'Walk' },
+        { id: 824, label: 'Run' },
+      ];
     const version = await this.version();
     const d = this.definition('npc', id, await this.configs('npc'), version);
     const files = await this.configs('sequence');
@@ -196,22 +202,23 @@ export class OldSchool {
     if (!(await this.poses(id)).some((p) => p.id === sequence))
       throw Error('No compatible animation for this OSRS body.');
     const version = await this.version();
-    const d = this.definition('npc', id, await this.configs('npc'), version);
+    const d = typeof id === 'object' ? id : this.definition('npc', id, await this.configs('npc'), version);
     const anim = this.definition('sequence', sequence, await this.configs('sequence'), version);
     const skeletal = anim.animMayaID != null;
     const meshes = await Promise.all(
-      d.models.map(async (model) => {
+      d.models.map(async (model, index) => {
         const extra = { motion: true, skeletal };
         osrsMesh(await this.source.getFile(7, model), model, {}, undefined, extra);
-        const { vertices, indices, weights, groups } = extra;
-        if (!skeletal) return { id: model, vertices, indices, labels: groups };
+        const { vertices, indices, weights, groups, faceGroups, alpha } = extra;
+        if (d.offsets?.[index]) for (let j = 2; j < vertices.length; j += 3) vertices[j] -= d.offsets[index];
+        if (!skeletal) return { id: model, vertices, indices, labels: groups, faceGroups, alpha };
         if (!weights) throw Error('Missing OSRS skeletal weights.');
         for (let i = 0; i < vertices.length; i += 3) {
           const z = vertices[i + 1];
           vertices[i + 1] = vertices[i + 2];
           vertices[i + 2] = -z;
         }
-        return { id: model, xyz: vertices, indices, weights };
+        return { id: model, xyz: vertices, indices, weights, faceGroups, alpha };
       }),
     );
     const scale = [d.widthScale / 128, d.heightScale / 128];
@@ -263,6 +270,18 @@ export class OldSchool {
       choice.parts.map(async (model) => {
         const extra = {};
         const part = osrsMesh(await this.source.getFile(7, model), model, d, scale, extra);
+        // NPC 239 includes a black, flat shadow just below the bed.
+        // Keep the part and its index for animation and explicit opt-in.
+        if (
+          kind === 'npc' &&
+          id === 239 &&
+          model === 17423 &&
+          part.colors.length === 28 &&
+          part.xyz.every((v, i) => i % 3 !== 2 || v === part.xyz[2])
+        ) {
+          part.visible = false;
+          part.slot = 'Shadow';
+        }
         return texturePart(part, extra.textures, (id) => this.texture(id));
       }),
     );

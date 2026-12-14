@@ -1,3 +1,4 @@
+import { readBase, faceVisibility } from './osrsMotion.js';
 import { Bone, Euler, Object3D, Vector3 } from 'three';
 
 function check(ok) {
@@ -30,6 +31,8 @@ export function readSkeleton(base, clip, anim) {
   check(end > start);
   const tracks = clip.readUInt16BE(8);
   at = 10;
+  const ops = groupCount ? readBase(base) : [];
+  const visibility = [];
   let transforms = 0;
   for (let i = 0; i < tracks; i++) {
     check(at + 9 <= clip.length);
@@ -41,36 +44,44 @@ export function readSkeleton(base, clip, anim) {
     const weightedTime = clip[at + 5];
     at += 6;
     check(at + 22 * n <= clip.length);
-    // Material and alpha tracks do not transform the printed vertices.
-    if (kind !== 1) {
+    // Kind 3 changes material properties. Kind 4 drives alpha on
+    // the frame base's type-5 groups, independently of skin weights.
+    const fade = kind === 4 && channel === 15 && ops[id]?.type === 5;
+    if (kind !== 1 && !fade) {
       at += 22 * n;
       continue;
     }
-    check(n && bones[id] && channel >= 0 && channel < 9 && !weightedTime);
+    check(n && (fade || (bones[id] && channel >= 0 && channel < 9)) && weightedTime <= 1);
     const keys = [];
     let previous = -Infinity;
     for (let k = 0; k < n; k++) {
       const time = clip.readInt16BE(at);
-      check(time > previous);
+      // A repeated tick is a discontinuity. The upper-bound search below
+      // uses the final key at that tick without dividing by a zero span.
+      check(time >= previous);
       previous = time;
       keys.push(time);
       for (let j = 0; j < 5; j++) keys.push(clip.readFloatBE(at + 2 + j * 4));
       at += 22;
     }
     check(keys.every(Number.isFinite));
-    bones[id].channels[channel] = keys;
+    if (fade) {
+      visibility.push({ groups: ops[id].data, keys, weightedTime });
+      continue;
+    }
+    bones[id].channels[channel] = weightedTime ? { keys, weightedTime } : keys;
     transforms++;
   }
   check(at === clip.length && transforms);
-  return { bones, start, end };
+  return { bones, start, end, visibility };
 }
 
 // Each key holds tick, value, incoming dx/dy and outgoing dx/dy. Smooth
 // between baked samples when the cache omits a usable outgoing tangent.
-export function sampleCurve(keys, t) {
+export function sampleCurve(keys, t, weightedTime = false) {
   let lo = 0,
     hi = keys.length / 6 - 1;
-  if (t <= keys[0]) return keys[1];
+  if (t < keys[0]) return keys[1];
   if (t >= keys[hi * 6]) return keys[hi * 6 + 1];
   while (hi - lo > 1) {
     const mid = (hi + lo) >> 1;
@@ -85,13 +96,32 @@ export function sampleCurve(keys, t) {
     b = keys[j + 1];
   if (!keys[i + 4] && !keys[i + 5]) return a;
   if (keys[i + 4] > 1e30 || keys[j + 2] > 1e30) return a + (b - a) * f;
+  if (weightedTime) {
+    // Tangents store three times the control-point offset. Solve the
+    // Bezier time coordinate first, then evaluate the value at that u.
+    const x1 = Math.max(0, keys[i + 4] / (3 * span)),
+      x2 = Math.min(1, 1 - keys[j + 2] / (3 * span));
+    let left = 0,
+      right = 1;
+    for (let k = 0; k < 23; k++) {
+      const u = (left + right) * 0.5,
+        v = 1 - u;
+      if (u * (3 * v * v * x1 + u * (3 * v * x2 + u)) < f) left = u;
+      else right = u;
+    }
+    const u = (left + right) * 0.5,
+      v = 1 - u;
+    return (
+      a * v * v * v + (3 * a + keys[i + 5]) * v * v * u + (3 * b - keys[j + 3]) * v * u * u + b * u * u * u
+    );
+  }
   const m = keys[i + 4] ? keys[i + 5] / keys[i + 4] : 0;
   const n = keys[j + 2] ? keys[j + 3] / keys[j + 2] : 0;
   return a + (b - a) * f * f * (3 - 2 * f) + span * f * (1 - f) * ((1 - f) * m - f * n);
 }
 
 export function prepareSkeleton({
-  skeleton: { bones: defs, start, end },
+  skeleton: { bones: defs, start, end, visibility = [] },
   scale: [scaleXZ, scaleY],
   meshes,
   base,
@@ -150,13 +180,23 @@ export function prepareSkeleton({
   check(used.size);
   const pose = bones.map((b) => [b.rotation.x, b.rotation.y, b.rotation.z, ...b.position, ...b.scale]);
   const euler = new Euler(0, 0, 0, 'YXZ');
+  const fades = new Float32Array(256);
   function seek(percent) {
     const t = start + ((end - start) * percent) / 100;
+    fades.fill(0);
+    for (const { groups, keys, weightedTime } of visibility) {
+      const offset = sampleCurve(keys, t, weightedTime) * 255;
+      for (const group of groups) fades[group] += offset;
+    }
     for (let i = 0; i < bones.length; i++) {
       const channels = defs[i].channels,
         v = pose[i],
         bone = bones[i];
-      for (let j = 0; j < channels.length; j++) if (channels[j]) v[j] = sampleCurve(channels[j], t);
+      for (let j = 0; j < channels.length; j++)
+        if (channels[j]) {
+          const curve = channels[j];
+          v[j] = curve.weightedTime ? sampleCurve(curve.keys, t, true) : sampleCurve(curve, t);
+        }
       bone.quaternion.setFromEuler(euler.set(v[0], v[1], v[2]));
       bone.position.fromArray(v, 3);
       bone.scale.fromArray(v, 6);
@@ -174,6 +214,7 @@ export function prepareSkeleton({
     type: 'skin',
     frameId: 'osrs-' + base,
     seek,
+    markers: visibility.length ? (mesh) => faceVisibility(mesh, fades) : null,
     duration: (end - start) * 0.02,
   };
 }

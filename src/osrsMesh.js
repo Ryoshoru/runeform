@@ -57,7 +57,7 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
   if (extended) take(info * count);
   const mode = take(count);
   if (priority === 255) take(count);
-  take(groups * count);
+  const faceGroups = take(groups * count);
   const flags = take(extended ? 0 : info * count);
   const vertexGroups = take(skinBytes);
   const alpha = take(hasAlpha * count);
@@ -71,7 +71,7 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
     dz = deltas(zBytes);
   if (extended) {
     // Type zero references a triangle in the vertex table. The other
-    // projection types have separate streams and use the colour fallback.
+    // projection types have separate streams outside this table.
     const simple = data.subarray(0, textures).filter((type) => type === 0).length;
     triangles = take(simple * 6);
   }
@@ -99,6 +99,10 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
   if (extra) {
     extra.textures = [];
     if (extra.motion) {
+      if (groups) {
+        extra.faceGroups = Array.from(faceGroups);
+        extra.alpha = Array.from(alpha);
+      }
       extra.groups = skin ? Array.from(vertexGroups.subarray(0, points)) : [];
       if (hasWeights && extra.skeletal) {
         let k = skin * points;
@@ -170,9 +174,10 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
       fallback++;
     } else {
       colors.push(
-        color
-          .setHSL(((hsl >> 10) + 0.5) / 64, (((hsl >> 7) & 7) + 0.5) / 8, (hsl & 127) / 128, SRGBColorSpace)
-          .getHex(),
+        extra?.dyes?.get(hsl) ??
+          color
+            .setHSL(((hsl >> 10) + 0.5) / 64, (((hsl >> 7) & 7) + 0.5) / 8, (hsl & 127) / 128, SRGBColorSpace)
+            .getHex(),
       );
     }
   }
@@ -182,8 +187,11 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
 // Project a face onto the two axes of its texture triangle. The reference
 // can be shared by arbitrarily many faces, including mirrored UVs outside 0..1.
 function projection(vertices, face, triangles, ref, types) {
-  if (ref < 0) return [0, 0, 1, 0, 0, 1];
-  if (types && (ref >= types.length || types[ref])) return null;
+  if (types && ref >= types.length) return null;
+  // The Old School software renderer retains only type-zero references.
+  // Non-triangle mappings use the face's own three corners, just like
+  // an absent reference. Keep the sprite, including its transparency.
+  if (ref < 0 || types?.[ref]) return [0, 0, 1, 0, 0, 1];
   let offset = ref * 6;
   if (types) for (let k = 0; k < ref; k++) if (types[k]) offset -= 6;
   if (offset + 6 > triangles.length) return null;

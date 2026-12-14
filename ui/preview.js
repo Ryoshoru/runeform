@@ -1,3 +1,4 @@
+import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { measure, fitDistance } from './framing.js';
 import { movingBody } from './motionPreview.js';
@@ -28,10 +29,15 @@ export function preview(host) {
     dirty = true;
     if (!paused) queueMicrotask(draw);
   }
+  const edges = hiddenLines();
+  function drawSurface() {
+    if (mat.wireframe) edges.draw(renderer, scene, camera, moving?.mesh ?? mesh);
+    else renderer.render(scene, camera);
+  }
   function draw() {
     if (paused || !dirty) return;
     dirty = false;
-    if (!comparison) return renderer.render(scene, camera);
+    if (!comparison) return drawSurface();
     const { width: w, height: h } = renderer.getSize(new T.Vector2());
     const cut = Math.round(w * split);
     const { geometry, material } = mesh;
@@ -42,7 +48,7 @@ export function preview(host) {
         mesh.geometry = surface?.geometry ?? geometry;
         mesh.material = surface?.material ?? material;
         renderer.setScissor(i ? cut : 0, 0, i ? w - cut : cut, h);
-        if (i ? cut < w : cut > 0) renderer.render(scene, camera);
+        if (i ? cut < w : cut > 0) drawSurface();
       }
     } finally {
       mesh.geometry = geometry;
@@ -274,8 +280,25 @@ export function preview(host) {
       render();
     },
     animate(frame, parts, length, hideMarkers, mono, withTextures) {
+      // Rebuild animation buffers only at a visibility transition.
+      const dynamic = hideMarkers && frame.parts.some((p) => p.markers);
+      const mask = dynamic ? frame.parts.map((p) => p.markers?.join(',') ?? '').join('/') : '';
+      const previous = moving?.mesh;
+      if (moving && mask !== moving.mask) {
+        scene.remove(moving.mesh);
+        moving.dispose();
+        moving = null;
+      }
       if (!moving) {
-        moving = movingBody(parts, length, hideMarkers, mono, withTextures, mat.wireframe);
+        const visibleParts = dynamic
+          ? parts.map((p) => ({ ...p, markers: frame.parts[p.primary]?.markers ?? p.markers }))
+          : parts;
+        moving = movingBody(visibleParts, length, hideMarkers, mono, withTextures, mat.wireframe);
+        if (previous) {
+          moving.mesh.position.copy(previous.position);
+          moving.mesh.scale.copy(previous.scale);
+        }
+        moving.mask = mask;
         scene.add(moving.mesh);
         mesh.visible = marker.visible = ghost.visible = false;
       }
@@ -347,12 +370,15 @@ export function preview(host) {
       return sourceFaces?.[index] ?? index;
     },
     grid() {
-      ground.visible = grid.visible = !grid.visible;
+      grid.visible = !grid.visible;
+      ground.visible = grid.visible && !mat.wireframe;
       render();
       return grid.visible;
     },
     wire(flag) {
       mat.wireframe = flag;
+      renderer.shadowMap.enabled = !flag;
+      ground.visible = grid.visible && !flag;
       for (const surface of comparison ?? [])
         if (surface) for (const m of [surface.material].flat()) m.wireframe = flag;
       updateSurface();

@@ -1,3 +1,4 @@
+import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { movable } from './movable.js';
 import { measure, fitDistance } from './framing.js';
@@ -236,10 +237,12 @@ export function poseView(host, panel, box, create, action, changed) {
     if (!rig || !chosen || disposed || pendingRender) return;
     pendingRender = requestAnimationFrame(drawScene);
   }
+  const wirePass = hiddenLines();
   function drawScene() {
     pendingRender = null;
     if (!rig || !chosen || disposed) return;
-    renderer.render(scene, camera);
+    if (mat.wireframe) wirePass.draw(renderer, scene, camera, mesh);
+    else renderer.render(scene, camera);
     if (host.classList.contains('ikPlaying')) return;
     chain.clearRect(0, 0, width, height);
     const active = new Set([chosen, chosen.up, chosen.two ? chosen.up?.up : null]);
@@ -613,6 +616,7 @@ export function poseView(host, panel, box, create, action, changed) {
     }
   }
   box.addEventListener('keydown', key);
+  let updateMask;
   function load(data, source, saved) {
     drag = null;
     goal.hidden = true;
@@ -632,10 +636,10 @@ export function poseView(host, panel, box, create, action, changed) {
     parts = data.parts.map((p, i) => {
       const output = positions.subarray(at, at + p.xyz.length);
       output.set(p.xyz);
-      const skip = new Set(hideMarkers ? source[i]?.markers : []);
+      const skip = new Set(hideMarkers ? (p.markers ?? source[i]?.markers) : []);
       for (let j = 0; j < p.xyz.length; j += 9) {
         const corner = (at + j) / 3;
-        if (!skip.has(j / 9)) visible.push(corner, corner + 1, corner + 2);
+        if (source[i]?.visible !== false && !skip.has(j / 9)) visible.push(corner, corner + 1, corner + 2);
         color.setHex(source[i]?.colors?.[j / 9] ?? 0x91acbc);
         for (let k = 0; k < 9; k += 3) color.toArray(colors, at + j + k);
       }
@@ -667,7 +671,40 @@ export function poseView(host, panel, box, create, action, changed) {
     mesh.geometry = new T.BufferGeometry();
     mesh.geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
     mesh.geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
-    if (visible.length < length / 3) mesh.geometry.setIndex(visible);
+    const animatedMask = hideMarkers && data.parts.some((p) => p.markers);
+    updateMask = null;
+    if (animatedMask) {
+      // Keep a single GPU index buffer even when faces fade out and back.
+      const indices = new Uint32Array(length / 3);
+      indices.set(visible);
+      const index = new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage);
+      mesh.geometry.setIndex(index);
+      mesh.geometry.setDrawRange(0, visible.length);
+      const key = (frame) => frame.parts.map((p) => p.markers?.join(',') ?? '').join('/');
+      let lastMask = key(data);
+      updateMask = (frame) => {
+        const mask = key(frame);
+        if (mask === lastMask) return;
+        lastMask = mask;
+        let count = 0,
+          base = 0;
+        for (const [i, p] of frame.parts.entries()) {
+          const skip = new Set(p.markers ?? source[i]?.markers);
+          if (source[i]?.visible !== false)
+            for (let j = 0; j < p.xyz.length / 9; j++) {
+              const k = base + 3 * j;
+              if (!skip.has(j)) {
+                indices[count++] = k;
+                indices[count++] = k + 1;
+                indices[count++] = k + 2;
+              }
+            }
+          base += p.xyz.length / 3;
+        }
+        index.needsUpdate = true;
+        mesh.geometry.setDrawRange(0, count);
+      };
+    } else if (visible.length < length / 3) mesh.geometry.setIndex(visible);
     mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
@@ -717,6 +754,7 @@ export function poseView(host, panel, box, create, action, changed) {
       }
       colors.set(baseColors);
       mesh.geometry.attributes.color.needsUpdate = true;
+      updateMask?.(data);
       for (const [i, p] of data.parts.entries()) parts[i].output.set(p.xyz);
       mesh.geometry.attributes.position.needsUpdate = true;
       render();
@@ -737,6 +775,7 @@ export function poseView(host, panel, box, create, action, changed) {
       gizmo.dispose();
       mesh.geometry.dispose();
       mat.dispose();
+      wirePass.dispose();
       if (rig && distance) {
         const direction = camera.position.clone().sub(orbit.target).normalize();
         const zoom = camera.position.distanceTo(orbit.target) / distance;

@@ -1,3 +1,4 @@
+import { outfit } from './osrsOutfit.js';
 import { oldPicks } from './oldschool.js';
 import { player } from './player.js';
 import { listPoses, pose } from './poses.js';
@@ -44,8 +45,17 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       active = open(snapshot);
     }
     const source = active;
-    if (snapshot.oldschool && kind === 'player')
-      throw Error('Player imports are currently available in RS3 only.');
+    if (snapshot.oldschool && kind === 'player' && endpoint === 'model') {
+      const model = await outfit(source.oldschool, p.get('appearance'));
+      if (p.get('extra') !== '1')
+        source.avatar = {
+          models: model.parts.map((p) => p.id),
+          offsets: model.parts.map((p) => p.offsetZ),
+          widthScale: 128,
+          heightScale: 128,
+        };
+      return model;
+    }
     if (kind === 'player' && endpoint === 'model') {
       const name = (p.get('name') || '').trim();
       const v = p.get('variant') || '0';
@@ -82,7 +92,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
     if (endpoint === 'poses' || endpoint === 'pose') {
       if (kind !== 'npc' && !avatar) throw Error('Pose selection is available for NPC bodies.');
       if (endpoint === 'poses')
-        return source.oldschool ? source.oldschool.poses(+id) : listPoses(source, avatar || +id);
+        return source.oldschool ? source.oldschool.poses(avatar || +id) : listPoses(source, avatar || +id);
       const seq = p.get('sequence'),
         percent = p.get('percent');
       if (!/^\d{1,7}$/.test(seq) || !/^\d{1,3}(?:\.\d)?$/.test(percent) || Number(percent) > 100)
@@ -90,7 +100,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       try {
         if (source.oldschool)
           return await source.oldschool.pose(
-            +id,
+            avatar || +id,
             +seq,
             +percent,
             JSON.parse(p.get('edit') || '{}'),

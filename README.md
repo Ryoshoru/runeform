@@ -11,30 +11,28 @@ Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable minia
 
 [![OSRS Callisto on a lava base with a raised pixel nameplate, the model browser and colour 3MF export controls](docs/runeform-preview.png)](https://ryoshoru.github.io/runeform/)
 
-## Pose your model
+## Make a miniature
 
-Pause an in-game animation on the frame you like. In **Pose studio**, drag a hand, pin the feet or rotate a joint in 3D. Try **Mirror** on RS3 Amaskitty (NPC `32217`) or capture the OSRS King Black Dragon (NPC `239`) mid-stride.
+Start with a boss, [import your RS3 character](docs/guide.md#import-a-player) or [build an Old School outfit](docs/guide.md#old-school-runescape) from item IDs. Combine models in one scene and save a project to keep working on it later.
 
-![Pose studio with Amascut’s right knee selected, rotation rings and an animation timeline](docs/pose-studio.png)
-
-## Build a custom base
-
-Choose a surface, wrap it around the sides and add a raised name. For walking poses, **Connect raised feet** adds permanent supports between the figure and the base.
-
-![Eight printable surfaces including broken slate, cobblestone, grass, sand, dungeon tiles, a tavern floor, lava fissures and temple rings](docs/terrain.png)
-
-## Prepare your print
-
-- Choose **FDM** or **SLA** and inspect thin walls and loose pieces.
-- Use **Physical texture cutouts** to turn transparent details like tears in dragon wings into openings.
-- Match colours to your filaments or paint details by hand.
-- Export **colour 3MF** or **STL** and check the sliced layers before printing. For a textured 3D model, choose **GLB**.
+| Pose your model | Build a custom base |
+| --- | --- |
+| [![3D pose controls and animation timeline](docs/pose-studio.png)](docs/pose-studio.png) | [![Eight printable base surfaces from broken slate to lava](docs/terrain.png)](docs/terrain.png) |
+| Pause an animation, drag a hand or pin the feet in **Pose studio**. | Sculpt hills, raise the terrain to meet a lifted foot and add a nameplate. |
 
 ## Choose your theme
 
-Switch between **Gielinor** (left) and **Old School** (right) in Settings. Use the sun icon to check colours under **Neutral studio** lighting.
+<p align="center">
+  <a href="docs/themes.jpg"><img src="docs/themes.jpg" width="65%" alt="King Black Dragon in Gielinor on the left and Old School on the right"></a>
+</p>
 
-![The same King Black Dragon on a lava base in Gielinor and Old School](docs/themes.jpg)
+Try **Gielinor** or **Old School** in Settings. The sun menu switches between **Neutral Studio**, theme lighting, soft daylight and sunset.
+
+## Prepare your print
+
+1. Choose **FDM solid** or **SLA resin**. Compare the result with the original and inspect thin walls and loose pieces.
+2. Turn transparent details into physical cutouts. Match colours to filaments or paint details by hand.
+3. Export **colour 3MF** or **STL** and check the layers in your slicer. For a textured digital model, use **GLB** with Original or Clean.
 
 ---
 

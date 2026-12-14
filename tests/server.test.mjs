@@ -267,7 +267,38 @@ test(
       if (!res.ok) assert.fail(await res.text());
       return res.json();
     }
+    for (const body of ['male', 'female']) {
+      const appearance =
+        'osrs:' +
+        JSON.stringify({
+          body,
+          items: [1163, 1127, 1079, 8850, 3105],
+          colors: ['#cc9977', '#644133', '#99aabb', '#002255', '#347777'],
+        });
+      const { parts } = await get('model', 'player', { id: 'avatar', appearance });
+      assert.ok(parts.some((p) => p.slot === 'Torso' && p.title));
+      for (const sequence of [808, 819, 824]) {
+        const player = motion(
+          await get('pose', 'player', { id: 'avatar', sequence, percent: 30, timeline: 1 }),
+        );
+        const posed = player.sample(30).parts;
+        assert.equal(posed.length, parts.length);
+        assert.ok(
+          posed.every(
+            (part, i) => part.xyz.length === parts[i].xyz.length && part.xyz.every(Number.isFinite),
+          ),
+        );
+      }
+    }
     if (source === '2796') {
+      for (const id of [28699, 28702, 28711, 28746, 31973, 28951]) {
+        const [part] = (await get('model', 'model', { id })).parts;
+        assert.equal(part.fallback, 0);
+        const textured = part.layers.flatMap((l) => l.corners);
+        assert.ok(textured.length >= 18 * (id === 28951 ? 6 : 38) && textured.every(Number.isFinite));
+      }
+      const weighted = await get('pose', 'npc', { id: 14014, sequence: 11722, percent: 35, timeline: 1 });
+      assert.ok(motion(weighted).sample(35).parts[0].xyz.every(Number.isFinite));
       for (const [id, sequence, parts] of [
         [6609, 10011, 1],
         [7221, 10687, 4],
@@ -330,6 +361,14 @@ test(
         );
       }
       if (source === '2796' && kind === 'npc') {
+        assert.deepEqual(
+          model.parts.filter((p) => p.visible === false).map((p) => p.id),
+          [17423],
+        );
+        assert.equal(
+          model.parts.reduce((n, p) => (p.visible === false ? n : n + p.colors.length), 0),
+          2611,
+        );
         const choices = await get('poses', 'npc', { id });
         assert.ok(choices.some((p) => p.id === 90));
         const args = { id, sequence: 90, percent: 35 };

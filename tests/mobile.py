@@ -72,7 +72,11 @@ def exercise(page, url):
             find(f'#game button[value="{game}"]').tap()
             ready()
             assert find("#query").bounding_box() == original
-            assert find("#player").is_disabled() == (game == "osrs")
+            assert find("#player").is_enabled()
+            if game == "osrs":
+                find("#player").tap()
+                assert find("#outfitDialog").is_visible()
+                find("#outfitDialog .icon").tap()
         panel("browse")
         layout(1270, 900)
         page.wait_for_selector("body:not(.compact)")

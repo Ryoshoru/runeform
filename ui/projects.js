@@ -1,3 +1,4 @@
+import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
@@ -10,6 +11,7 @@ export function settings() {
   );
 }
 export function checkProject(p) {
+  if (p?.hills !== undefined && !validHills(p.hills)) throw Error('Invalid terrain brush settings.');
   const valid = Array.isArray;
   const within = (v, n) => Number.isFinite(v) && Math.abs(v) <= n;
   const rgb = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;

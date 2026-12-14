@@ -245,6 +245,7 @@ export async function hollow(mesh, { wall, diameter, vent, axis = 'z' }) {
       verts: cycle(shell.verts, (3 - offset) % 3),
       removed: mesh.removed,
       baseSize: mesh.baseSize,
+      footprint: mesh.footprint,
       drains,
       saved,
     };

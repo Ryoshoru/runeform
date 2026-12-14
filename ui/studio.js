@@ -61,10 +61,12 @@ export function miniature(canvas, parts, source = parts, side = 0) {
     bottom = -Infinity;
   const triangles = [];
   for (const [k, p] of parts.entries()) {
-    if (p.visible === false) continue;
+    if (p.visible === false || source[k]?.visible === false) continue;
     const v = p.xyz;
     const colors = source[k]?.colors;
+    const hidden = new Set(p.markers ?? source[k]?.markers);
     for (let i = 0; i < v.length; i += 9) {
+      if (hidden.has(i / 9)) continue;
       const t = [];
       for (let j = i; j < i + 9; j += 3) {
         const q = project(v[j], v[j + 1], v[j + 2]);
@@ -178,7 +180,7 @@ function poseWorkspace(model) {
 // Cache only the six thumbnails for the last sequence on a loaded body.
 // They are unedited reference frames, independent of the current IK pose.
 const poseStrips = new WeakMap();
-export function posing(model, state, apply, options, getClip) {
+export function posing(model, state, apply, options, getClip, sourceParts = model.parts) {
   const workspace = poseWorkspace(model);
   const { content, box, notice, active } = workspace;
   const close = workspace.close;
@@ -283,7 +285,7 @@ export function posing(model, state, apply, options, getClip) {
       if (!active() || seq !== version) return;
       const track = await getClip(model, sequence);
       if (!active() || seq !== version) return;
-      view.load({ ...data, frame }, model.parts, edits.studio);
+      view.load({ ...data, frame }, sourceParts, edits.studio);
       player.set(track, frame);
       panel.querySelector('.poseTimeline').inert = false;
       again.hidden = !edits.rotations && !edits.goal;
@@ -320,8 +322,9 @@ export function posing(model, state, apply, options, getClip) {
     edits = structuredClone(edit);
     const token = ++series;
     const cached = poseStrips.get(model);
-    frames = cached?.sequence === sequence ? cached.frames : new Map();
-    poseStrips.set(model, { sequence, frames });
+    const visible = sourceParts.map((p) => (p.visible === false ? 0 : 1)).join('');
+    frames = cached?.sequence === sequence && visible === cached.visible ? cached.frames : new Map();
+    poseStrips.set(model, { sequence, visible, frames });
     strip.replaceChildren();
     await draw();
     for (const f of [0, 20, 40, 60, 80, 100]) {
@@ -336,7 +339,7 @@ export function posing(model, state, apply, options, getClip) {
           if (!active() || token !== series) return;
           const d = await sample(f);
           if (!active() || token !== series) return;
-          frames.set(f, thumbnail(d.parts, model.parts));
+          frames.set(f, thumbnail(d.parts, sourceParts));
         }
         const b = action(f + '%', () => {
           frame = f;

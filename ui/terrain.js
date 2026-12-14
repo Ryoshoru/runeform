@@ -5,7 +5,7 @@ import { relief } from './relief.js';
 export function terrain(
   kernel,
   keep,
-  { shape, x, y, a, b, height, surface, border, wrap, seed, deck, seat },
+  { shape, x, y, a, b, height, surface, border, wrap, seed, deck, seat, raise, sculpt },
   paint,
 ) {
   const reliefAt = relief(surface, seed);
@@ -76,9 +76,12 @@ export function terrain(
         h = h + (0.94 + 0.11 * Math.sin(t * Math.PI) - h) * Math.min(1, (1 - t) * 3.5);
       }
       const actualY = front(px, py);
+      const ink = h;
+      if (sculpt) h += sculpt(px, actualY, distance);
+      if (raise) h = raise(x + px, y + actualY, h);
       if (seat) h = seat(px, actualY, h);
       if (deck) h = deck.crown(px, actualY, h);
-      const k = vertex(px, py, height + h, h);
+      const k = vertex(px, py, height + h, raise || sculpt ? ink : h);
       if (i && j) quad(k - nx - 2, k - nx - 1, k, k - 1, true);
       const slot =
         j === 0 ? i : i === nx ? nx + j : j === ny ? 2 * nx + ny - i : i === 0 ? 2 * nx + 2 * ny - j : -1;

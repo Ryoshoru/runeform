@@ -10,7 +10,7 @@ import { diagnose, deviation, tips } from './diagnostics.js';
 import { crosses, crossings } from './intersections.js';
 import { repair } from './repair.js';
 import { subdivide } from './smooth.js';
-import { contactPosts } from './contacts.js';
+import { raisedContacts } from './contacts.js';
 import { addBase } from './base.js';
 import { withoutMarkers, arrange, expandFaces, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
@@ -120,7 +120,8 @@ self.onmessage = async ({ data }) => {
     plans = null;
     let changes = [],
       cutFaces = 0,
-      postCount = null;
+      contactCount = null,
+      cleanup;
     // A worker belongs to a single figure and preparation recipe. Only
     // display-base edits reuse it. Keep the unlifted mesh and reference
     // separate from the active result, filtered pieces and split plans.
@@ -165,7 +166,10 @@ self.onmessage = async ({ data }) => {
           : overridden
             ? { ...original, colors: input }
             : original;
-      if (preset === 'clean' && kept && result.removed) result.textureParents = new Uint32Array(kept);
+      if (preset === 'clean') {
+        if (kept && result.removed) result.textureParents = new Uint32Array(kept);
+        cleanup = { removed: result.removed, before: original.bad, after: result.bad };
+      }
       // Keep references in the print coordinate frame. Every smoothing pass
       // and the final wall repair can re-centre, ground and scale the figure.
       // Only transform coordinates, never change the reference topology.
@@ -231,11 +235,11 @@ self.onmessage = async ({ data }) => {
       result = { ...result };
       if (data.base) {
         partBounds = [];
-        const posts = data.base.connect
-          ? contactPosts(prepared.rest, original, result, data.base.embed, data.wall)
+        const contacts = data.base.connect
+          ? raisedContacts(prepared.rest, original, result, data.base.embed, data.wall)
           : [];
-        result = await addBase(result, data.base, posts);
-        if (data.base.connect) postCount = posts.length;
+        result = await addBase(result, data.base, contacts);
+        if (data.base.connect) contactCount = contacts.length;
         original = { ...original, verts: original.verts.map((x, i) => x + result.translation[i % 3]) };
       }
       if (preset === 'sla' && data.hollow) result = await hollow(result, data.hollow);
@@ -273,7 +277,8 @@ self.onmessage = async ({ data }) => {
       excluded,
       attached,
       printPreset: solid,
-      postCount,
+      contactCount,
+      cleanup,
       cutFaces,
       sourceMesh: (solid && review?.items.length > 1) || active !== result ? result : null,
       changes,
