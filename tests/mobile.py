@@ -30,6 +30,13 @@ def exercise(page, url):
                   .every(el => el.scrollWidth <= el.clientWidth + 1)"""
         )
 
+    def check_viewport_bars():
+        assert not find("#stage .gameMark").count()
+        view = find("#topview .toolbar").bounding_box()
+        camera = find("#angles").bounding_box()
+        assert abs(view["height"] - camera["height"]) < 1, (view, camera)
+        assert find("#topview .toolbar").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+
     def pose_toolbars():
         # Include the draggable grips. Text labels may truncate, but controls
         # must stay inside the stage and in their own hit areas.
@@ -64,6 +71,8 @@ def exercise(page, url):
         find("#settingsDialog form button").tap()
 
     ready()
+    check_viewport_bars()
+    assert find("#mobileTitle .gameMark").is_visible()
     assert not find(".paneToggle:visible").count()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
@@ -269,12 +278,21 @@ def exercise(page, url):
     find("#dock").wait_for(state="hidden")
     assert find("#query").is_visible() and find("#printProfile").is_visible()
     assert find("#printProfile").input_value() == "detail"
+    check_viewport_bars()
     assert not find("header .paneToggle").count()
     width = canvas.bounding_box()["width"]
     for side in ("Left", "Right"):
-        find(f"#{side.lower()} #toggle{side}").click()
+        button = find(f"#{side.lower()} #toggle{side}")
+        before = button.bounding_box()
+        button.click()
         handle = find(f"#stage #toggle{side}")
         assert handle.get_attribute("aria-expanded") == "false"
+        after = handle.bounding_box()
+        assert abs(after["y"] - before["y"]) < 1
+        assert abs(after["height"] - before["height"]) < 1
+        if side == "Right":
+            bar = find("#topview .toolbar").bounding_box()
+            assert bar["x"] + bar["width"] < after["x"]
         assert canvas.bounding_box()["width"] > width
         width = canvas.bounding_box()["width"]
     page.keyboard.press("/")

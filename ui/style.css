@@ -34,7 +34,6 @@ header,
 footer,
 .row,
 .caption,
-.chip,
 .brand,
 .icon,
 .toolbar,
@@ -166,7 +165,7 @@ aside {
 }
 #left {
   border-right: 1px solid var(--border);
-  padding: 23px 17px 0;
+  padding: var(--pane-control-top, 23px) 17px 0;
 }
 #right {
   border-left: 1px solid var(--border);
@@ -352,26 +351,28 @@ kbd {
   gap: 15px;
 }
 #topview {
-  top: 18px;
+  top: calc(var(--pane-control-top, 22px) - 4px);
+  justify-content: flex-end;
+}
+/* Leave room for each corner tab when the viewport expands. */
+body.hideRight:not(.compact, .poseEditing) #topview {
+  right: 44px;
+}
+body.hideLeft:not(.compact, .poseEditing) #topview {
+  left: 44px;
 }
 #bottomview {
   bottom: 19px;
   gap: 24px;
 }
-.chip,
 .toolbar {
+  --control-height: 32px;
   border-radius: 8px;
   border: 1px solid #414c57;
   background: #131a22d9;
   padding: 3px;
   gap: 2px;
   pointer-events: auto;
-}
-.chip {
-  padding: 8px 11px;
-  font-size: 11px;
-  gap: 8px;
-  color: #c3d0db;
 }
 .dot {
   display: inline-block;
@@ -386,9 +387,12 @@ kbd {
   background: #283b40;
   color: var(--accent);
 }
+#stage .toolbar > :is(button, .icon) {
+  height: var(--control-height);
+}
 #angles button {
   font-size: 11px;
-  padding: 7px 10px;
+  padding: 0 10px;
 }
 .readout strong {
   display: block;
@@ -655,7 +659,7 @@ dialog p {
     right: 10px;
   }
   #angles button {
-    padding: 6px;
+    padding-inline: 6px;
   }
 }
 
@@ -1278,15 +1282,6 @@ body.compact {
     font-weight: 600;
     letter-spacing: -0.25px;
   }
-  & #mobileTitle .chip {
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--muted);
-    gap: 6px;
-    min-width: 0;
-    font-size: 10px;
-  }
   & .dot {
     width: 5px;
     height: 5px;
@@ -1387,9 +1382,11 @@ body.compact {
     grid-column: span 2;
     grid-row: 1;
   }
+  & .toolbar {
+    --control-height: 42px;
+  }
   & #angles button {
     min-width: 48px;
-    min-height: 38px;
     font-size: 12px;
   }
   & .readout {
@@ -1780,10 +1777,12 @@ body.compact {
   }
 }
 @container (width < 300px) {
+  body.compact .toolbar {
+    --control-height: 36px;
+  }
   body.compact .toolbar .icon,
   body.compact #inspectPrint {
     width: 34px;
-    height: 36px;
   }
 }
 
@@ -1805,10 +1804,10 @@ body.compact {
     left: auto;
   }
   body.compact #stage .toolbar {
+    --control-height: 36px;
     flex-direction: column;
   }
-  body.compact #stage .toolbar button {
-    height: 36px;
+  body.compact #stage .toolbar :is(button, .icon) {
     width: 40px;
     min-width: 40px;
     min-height: 36px;
@@ -2086,7 +2085,6 @@ body.poseEditing
     #brush,
     #compare,
     #inspectPrint,
-    #topview .chip,
     #bottomview .readout
   ),
 body.compact.poseEditing #left,
@@ -2522,7 +2520,7 @@ body.compact.poseEditing main {
 }
 body.compact.poseEditing .ikHeading,
 body.compact.poseEditing .ikHint,
-body.compact.poseEditing #mobileTitle .chip {
+body.compact.poseEditing #mobileTitle #activeGame {
   display: none;
 }
 body.compact.poseEditing #right {
@@ -2717,6 +2715,7 @@ body.compact.poseEditing .ikPanel .toggle {
 }
 body:not(.compact) {
   grid-template-rows: calc(60px * var(--ui)) minmax(0, 1fr) calc(32px * var(--ui));
+  --pane-control-top: 22px;
   --left-pane: calc(clamp(255px, 21vw, 338px) * var(--ui));
   --right-pane: calc(clamp(294px, 23vw, 358px) * var(--ui));
 }
@@ -2797,18 +2796,18 @@ body.poseEditing #bottomview .spacer {
     flex-wrap: wrap;
     gap: 10px;
   }
-  #topview .chip,
   .ikHint {
     display: none;
-  }
-  #topview {
-    justify-content: flex-end;
   }
 }
 @container (max-width:480px) {
   #topview .toolbar {
-    flex-wrap: wrap;
-    justify-content: center;
+    min-width: 0;
+  }
+  #topview .toolbar .icon {
+    flex-shrink: 1;
+    min-width: 0;
+    padding-inline: 0;
   }
   body:not(.compact) #bottomview .readout {
     display: none;
@@ -2839,7 +2838,7 @@ body.compact.poseEditing #stage #bottomview {
   }
   body.compact.poseEditing #stage #angles button {
     min-width: 36px;
-    min-height: 32px;
+    height: 32px;
   }
 }
 @container (height < 420px) and (width >= 540px) {
@@ -3049,7 +3048,7 @@ dialog#studio:has(.gallery) {
 }
 
 /* A single camera with a draggable divider over the live canvas. */
-#stage.comparing :is(#topview .chip, #brush, #inspectPrint, #bottomview .readout) {
+#stage.comparing :is(#brush, #inspectPrint, #bottomview .readout) {
   display: none;
 }
 .wipe {
@@ -3269,7 +3268,7 @@ body.compact dialog {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 30px;
+  height: 32px;
 }
 .modelMeta #variant {
   width: auto;
@@ -3331,6 +3330,7 @@ body.compact.largeUI .exportInfo {
   flex-wrap: wrap;
 }
 body:not(.compact) #modelHeader {
+  padding-top: calc(var(--pane-control-top) - var(--scroll-inset, 0px));
   position: sticky;
   top: 0;
   z-index: 2;
@@ -3591,7 +3591,6 @@ body.compact #mobileTitle {
   gap: 7px;
 }
 body.compact #mobileTitle #activeGame {
-  order: -1;
   flex: none;
 }
 body.compact #mobileTitle .gameMark {
@@ -3859,7 +3858,6 @@ body.compact #editSize {
   &
     :is(
       .toolbar,
-      .chip:not(#activeGame),
       #paintTools,
       #message,
       .ikHint,
@@ -3941,9 +3939,6 @@ body.compact #editSize {
   }
   & #modelHeader {
     background: var(--bg);
-  }
-  & #activeGame {
-    background: none;
   }
   & .wipeLine {
     background: var(--accent);
@@ -4032,8 +4027,12 @@ body.compact #editSize {
   & #modelHeader {
     background: #24211f;
   }
+  & body:not(.compact) {
+    --pane-control-top: 28px;
+    --scroll-inset: 20px;
+  }
   & body:not(.compact) #scroll {
-    margin-top: 20px;
+    margin-top: var(--scroll-inset);
   }
   & body:not(.compact) #modelHeader {
     margin-top: 0;
@@ -4046,7 +4045,7 @@ body.compact #editSize {
   }
   & body:not(.compact) #left {
     padding-inline: 24px;
-    padding-block: 21px;
+    padding-bottom: 21px;
   }
   & :is(.search, .segment, #paint, #results, #profilePanel, .tool, select) {
     border-color: #191714;
@@ -4357,6 +4356,17 @@ body.compact #editSize {
   opacity: 0;
   padding: 0;
 }
+@container (width < 410px) {
+  body:not(.compact) #topview .toolbar {
+    gap: 0;
+  }
+  body:not(.compact) #topview :is(#shaded, #frame) {
+    margin-left: 0;
+  }
+  body:not(.compact) #topview :is(#shaded, #frame)::before {
+    display: none;
+  }
+}
 @container (width < 430px) {
   body.compact #stage .toolbar .icon {
     width: clamp(27px, calc((100cqw - 68px) / 8), 42px);
@@ -4439,7 +4449,7 @@ body.compact #editSize {
   width: 100%;
   margin-top: 5px;
 }
-body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools, #gameBadge) {
+body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   visibility: hidden;
 }
 #terrainTools3D {
@@ -4747,11 +4757,9 @@ body:not(.compact) #identity {
 }
 #stage > .paneToggle {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  top: var(--pane-control-top);
   z-index: 3;
   zoom: var(--ui);
-  height: 44px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--muted);

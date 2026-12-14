@@ -3,7 +3,6 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
   const compact = matchMedia('(max-width: 1023px), (max-height: 540px)');
   const root = document.body;
   const buttons = Array.from($('dock').querySelectorAll('button'));
-  const chip = $('topview').querySelector('.chip');
   const source = $('cacheSource');
   const title = {
     browse: 'Browse models',
@@ -121,13 +120,8 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     root.classList.toggle('compact', compact.matches);
     root.classList.remove('focusView');
     change(null);
-    if (compact.matches) {
-      $('mobileTitle').append(chip);
-      $('cacheChoice').append(source);
-    } else {
-      $('topview').prepend(chip);
-      $('focusView').before(source);
-    }
+    if (compact.matches) $('cacheChoice').append(source);
+    else $('focusView').before(source);
   }
   compact.addEventListener('change', sync);
   sync();
