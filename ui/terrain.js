@@ -50,6 +50,7 @@ export function terrain(
     else f.push(a, b, d, b, c, d);
   }
   const rim = [];
+  const influence = [];
   const borderSize = Math.min(1.9, Math.min(ax, by) * 0.38);
   for (let j = 0; j <= ny; j++)
     for (let i = 0; i <= nx; i++) {
@@ -77,10 +78,20 @@ export function terrain(
       }
       const actualY = front(px, py);
       const ink = h;
-      if (sculpt) h += sculpt(px, actualY, distance);
-      if (raise) h = raise(x + px, y + actualY, h);
-      if (seat) h = seat(px, actualY, h);
-      if (deck) h = deck.crown(px, actualY, h);
+
+      if (raise) {
+        const fade = Math.max(0, Math.min(1, distance / 2));
+        h += (raise(x + px, y + actualY, h) - h) * fade * fade * (3 - 2 * fade);
+      }
+      const before = h;
+      const fit = (t) => {
+        if (seat) t = seat(px, actualY, t);
+        return deck ? deck.crown(px, actualY, t) : t;
+      };
+      h = fit(h);
+      const edge = Math.max(0, Math.min(1, distance / 1.5));
+      if (!kernel) influence.push((fit(before + 1) - h) * edge * edge * (3 - 2 * edge));
+      if (sculpt) h = fit(before + sculpt(px, actualY, distance));
       const k = vertex(px, py, height + h, raise || sculpt ? ink : h);
       if (i && j) quad(k - nx - 2, k - nx - 1, k, k - 1, true);
       const slot =
@@ -129,6 +140,8 @@ export function terrain(
   ring(({ dx, dy }) => vertex(dx * a, dy * b, 0, neutral));
   const mid = vertex(0, 0, 0, neutral);
   for (let i = 0; i < prev.length; i++) f.push(mid, prev[(i + 1) % prev.length], prev[i]);
+  if (!kernel)
+    return { verts: new Float32Array(v), faces: new Uint32Array(f), influence: new Float32Array(influence) };
   const { Mesh, Manifold } = kernel;
   const props = { numProp: 3 };
   let indices = f;

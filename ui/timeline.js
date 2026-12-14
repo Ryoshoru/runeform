@@ -8,15 +8,16 @@ export function clips(query) {
   return function open(model, sequence, source) {
     const key = String(sequence);
     if (cache.get(model)?.key === key) return cache.get(model).task;
+    const original = key.startsWith('rest-');
     const task = query('pose', {
       kind: model.kind,
       id: model.id,
       ...(source ? { source } : {}),
-      sequence: key,
+      sequence: original ? key.slice(5) : key,
       percent: 0,
       timeline: 1,
     })
-      .then(motion)
+      .then((packet) => motion(packet, original ? model.parts : null))
       .catch((e) => {
         if (cache.get(model)?.task === task) cache.delete(model);
         throw e;

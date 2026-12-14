@@ -57,7 +57,7 @@ function mean(points, indices) {
 
 // Animate in cache space. Convert to millimetre-independent Z-up coordinates
 // only after applying all group operations in their original order.
-export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
+export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }, originalParts = null) {
   const total = ticks.reduce((a, b) => a + b, 0),
     duration = total * 0.02;
   const rest = [],
@@ -91,60 +91,61 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
     let cx = 0,
       cy = 0,
       cz = 0;
-    for (let i = 0; i < ops.length; i++) {
-      const { type } = ops[i],
-        ids = targets[i];
-      if (type === 5) {
-        const fade = 8 * (a[i][0] + mix * (b[i][0] - a[i][0]));
-        for (const group of ops[i].data) fades[group] += fade;
+    if (!originalParts)
+      for (let i = 0; i < ops.length; i++) {
+        const { type } = ops[i],
+          ids = targets[i];
+        if (type === 5) {
+          const fade = 8 * (a[i][0] + mix * (b[i][0] - a[i][0]));
+          for (const group of ops[i].data) fades[group] += fade;
+        }
+        if (type > 3) continue;
+        // A full turn is 256 units. Interpolate through the nearest angle.
+        const value = (k) => {
+          const d = b[i][k] - a[i][k];
+          return a[i][k] + mix * (type === 2 ? ((d + 128) & 255) - 128 : d);
+        };
+        const x = value(0),
+          y = value(1),
+          z = value(2);
+        if (type === 0) {
+          const [u, v, w] = mean(points, ids);
+          cx = u + x;
+          cy = v + y;
+          cz = w + z;
+        } else if (type === 1) {
+          for (const j of ids) {
+            points[j] += x;
+            points[j + 1] += y;
+            points[j + 2] += z;
+          }
+        } else if (type === 3) {
+          for (const j of ids) {
+            points[j] = cx + ((points[j] - cx) * x) / 128;
+            points[j + 1] = cy + ((points[j + 1] - cy) * y) / 128;
+            points[j + 2] = cz + ((points[j + 2] - cz) * z) / 128;
+          }
+        } else if (x || y || z) {
+          const r = Math.PI / 128;
+          const sx = Math.sin(x * r),
+            sy = Math.sin(y * r),
+            sz = Math.sin(z * r);
+          const ax = Math.cos(x * r),
+            ay = Math.cos(y * r),
+            az = Math.cos(z * r);
+          for (const j of ids) {
+            const u = points[j] - cx,
+              v = points[j + 1] - cy,
+              w = points[j + 2] - cz;
+            const h = u * az + v * sz,
+              k = v * az - u * sz,
+              l = w * ax + k * sx;
+            points[j] = cx + h * ay + l * sy;
+            points[j + 1] = cy + k * ax - w * sx;
+            points[j + 2] = cz + l * ay - h * sy;
+          }
+        }
       }
-      if (type > 3) continue;
-      // A full turn is 256 units. Interpolate through the nearest angle.
-      const value = (k) => {
-        const d = b[i][k] - a[i][k];
-        return a[i][k] + mix * (type === 2 ? ((d + 128) & 255) - 128 : d);
-      };
-      const x = value(0),
-        y = value(1),
-        z = value(2);
-      if (type === 0) {
-        const [u, v, w] = mean(points, ids);
-        cx = u + x;
-        cy = v + y;
-        cz = w + z;
-      } else if (type === 1) {
-        for (const j of ids) {
-          points[j] += x;
-          points[j + 1] += y;
-          points[j + 2] += z;
-        }
-      } else if (type === 3) {
-        for (const j of ids) {
-          points[j] = cx + ((points[j] - cx) * x) / 128;
-          points[j + 1] = cy + ((points[j + 1] - cy) * y) / 128;
-          points[j + 2] = cz + ((points[j + 2] - cz) * z) / 128;
-        }
-      } else if (x || y || z) {
-        const r = Math.PI / 128;
-        const sx = Math.sin(x * r),
-          sy = Math.sin(y * r),
-          sz = Math.sin(z * r);
-        const ax = Math.cos(x * r),
-          ay = Math.cos(y * r),
-          az = Math.cos(z * r);
-        for (const j of ids) {
-          const u = points[j] - cx,
-            v = points[j + 1] - cy,
-            w = points[j + 2] - cz;
-          const h = u * az + v * sz,
-            k = v * az - u * sz,
-            l = w * ax + k * sx;
-          points[j] = cx + h * ay + l * sy;
-          points[j + 1] = cy + k * ax - w * sx;
-          points[j + 2] = cz + l * ay - h * sy;
-        }
-      }
-    }
     for (let j = 0; j < points.length; j += 3) {
       const y = points[j + 1];
       points[j] *= scale[0];
@@ -170,6 +171,12 @@ export function oldSchoolMotion({ base, ops, frames, ticks, meshes, scale }) {
         const owner = rig.owner[labels[v] + 1];
         if (owner == null) weights.push(0);
         else weights.push(1, owner, 1);
+      }
+      if (originalParts) {
+        const source = originalParts[index];
+        if (source?.id !== id || source.xyz.length !== xyz.length)
+          throw Error('Original geometry does not match the rig.');
+        xyz.set(source.xyz);
       }
       return {
         id,

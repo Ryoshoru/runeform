@@ -192,6 +192,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
     '.' +
     (model.kind === 'player' ? 'player' : model.id);
   const fav = stored(key, []);
+  const original = 'rest-' + options[0].id;
   const selector = create('select');
   selector.setAttribute('aria-label', 'Animation');
   const strip = create('div', null, 'poseStrip');
@@ -286,7 +287,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
       const track = await getClip(model, sequence);
       if (!active() || seq !== version) return;
       view.load({ ...data, frame }, sourceParts, edits.studio);
-      player.set(track, frame);
+      player.set(sequence === original ? null : track, frame);
       panel.querySelector('.poseTimeline').inert = false;
       again.hidden = !edits.rotations && !edits.goal;
       stage.inert = false;
@@ -318,6 +319,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
   }
   async function load(next, percent = 35, edit = {}) {
     sequence = selector.value = String(next);
+    row.hidden = strip.hidden = sequence === original;
     frame = percent;
     edits = structuredClone(edit);
     const token = ++series;
@@ -327,6 +329,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
     poseStrips.set(model, { sequence, visible, frames });
     strip.replaceChildren();
     await draw();
+    if (token !== series || sequence === original) return;
     for (const f of [0, 20, 40, 60, 80, 100]) {
       if (!active() || token !== series) return;
       try {
@@ -375,12 +378,16 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
       'Use pose',
       () => {
         close();
-        apply({ sequence, percent: frame, edit: edits }, [...selector.options]);
+        if (sequence === original && !edits.studio) apply({ sequence: '', percent: 35 });
+        else apply({ sequence, percent: frame, edit: edits });
       },
       'tool primary',
     ),
     action('Save favourite', () => {
-      const label = selector.selectedOptions[0].text.split(' · ')[0] + ' ' + frame + '%';
+      const label =
+        sequence === original
+          ? 'Custom pose'
+          : selector.selectedOptions[0].text.split(' · ')[0] + ' ' + frame + '%';
       fav.unshift({ sequence, percent: frame, edit: structuredClone(edits), label });
       fav.length = Math.min(16, fav.length);
       if (!persist(key, fav)) notice.textContent = 'Could not save this pose locally.';
@@ -397,9 +404,12 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
   selector.onchange = () => load(selector.value);
   tools.inert = true;
   notice.textContent = 'Reading pose list…';
-  selector.append(...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)));
+  selector.append(
+    new Option('Original', original),
+    ...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
+  );
   favorites();
-  load(state.sequence || options[0].id, state.percent, state.edit);
+  load(state.sequence || original, state.percent, state.edit);
 }
 
 export function wardrobe(model, wear, query) {

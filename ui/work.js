@@ -10,7 +10,7 @@ import { diagnose, deviation, tips } from './diagnostics.js';
 import { crosses, crossings } from './intersections.js';
 import { repair } from './repair.js';
 import { subdivide } from './smooth.js';
-import { raisedContacts } from './contacts.js';
+import { raisedContacts, solePoints } from './contacts.js';
 import { addBase } from './base.js';
 import { withoutMarkers, arrange, expandFaces, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
@@ -23,6 +23,14 @@ function palette({ limit, threshold, protectedColors }) {
 }
 self.onmessage = async ({ data }) => {
   try {
+    if (data.editTerrain) {
+      if (!prepared?.base) throw Error('Choose a display base first.');
+      const { recipe, contacts, layout, key, marks, translation } = prepared.base;
+      const { verts, faces, colors } = prepared.result;
+      const surface = await addBase(prepared.result, recipe, contacts, layout, true);
+      self.postMessage({ editor: { surface, figure: { verts, faces, colors }, translation, key, marks } });
+      return;
+    }
     if (data.distances) {
       self.postMessage({
         removed: deviation(data.original, data.current),
@@ -235,10 +243,31 @@ self.onmessage = async ({ data }) => {
       result = { ...result };
       if (data.base) {
         partBounds = [];
-        const contacts = data.base.connect
-          ? raisedContacts(prepared.rest, original, result, data.base.embed, data.wall)
-          : [];
-        result = await addBase(result, data.base, contacts);
+        const recipe = data.base;
+        const key = (prepared.key ??= meshKey(result));
+        const marks = recipe.paint?.key === key ? recipe.paint.marks : [];
+        if (recipe.paint && !marks.length) changes.push('Figure changed · contact paint reset');
+        const soles = (prepared.soles ??= solePoints(prepared.rest, original));
+        // A veto must not pull the rim (or existing brush strokes) back
+        // towards the grounded foot. Reserve room for the original stance
+        // even when a rise is disabled. A new painted target can widen it.
+        const { embed } = recipe;
+        const { wall } = data;
+        if (!prepared.stance || prepared.stance.embed !== embed || prepared.stance.wall !== wall) {
+          const rises = raisedContacts(prepared.rest, original, result, embed, wall);
+          prepared.stance = { embed, wall, rises };
+        }
+        const automatic = prepared.stance.rises;
+        const detected = marks.length
+          ? raisedContacts(prepared.rest, original, result, embed, wall, marks)
+          : automatic;
+        const contacts = recipe.connect ? detected : [];
+        const targets = marks.length ? automatic.concat(detected.filter((c) => c.manual)) : automatic;
+        const layout = [...soles, ...targets.map(({ x, y, core }) => ({ x, y, radius: core }))];
+        prepared.base = { recipe, contacts, layout, key, marks };
+        result = await addBase(result, recipe, contacts, layout);
+        prepared.base.translation = result.translation;
+        result.contactKey = key;
         if (data.base.connect) contactCount = contacts.length;
         original = { ...original, verts: original.verts.map((x, i) => x + result.translation[i % 3]) };
       }

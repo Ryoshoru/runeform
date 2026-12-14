@@ -20,6 +20,10 @@ export function footprint(verts, shape, margin, embed, contacts = []) {
   for (let i = 0; i < verts.length; i += 3)
     if (verts[i + 2] <= embed + 0.5) near.push(verts[i], verts[i + 1], 0);
   for (const { x, y, radius } of contacts) {
+    if (!radius) {
+      near.push(x, y, 0);
+      continue;
+    }
     for (const dx of [-radius, radius]) for (const dy of [-radius, radius]) near.push(x + dx, y + dy, 0);
   }
   if (!near.length) throw Error('No bed contact for this base.');
@@ -132,6 +136,8 @@ export async function addBase(
     accent = color,
   },
   contacts = [],
+  layout = contacts,
+  preview = false,
 ) {
   if (mesh.open || mesh.bad)
     throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
@@ -149,7 +155,7 @@ export async function addBase(
     shape,
     Math.max(margin, scenic || border ? 2.5 : 1),
     embed,
-    contacts,
+    layout,
   );
   if (label) {
     footprintSize.a = Math.max(footprintSize.a, 10, Math.min(24, label.width * 0.034));
@@ -157,6 +163,15 @@ export async function addBase(
     if (shape === 'round') footprintSize.a = footprintSize.b = Math.max(footprintSize.a, footprintSize.b);
   }
   const { x, y, a, b } = footprintSize;
+  const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
+  if (contacts.length) dims.raise = moundField(contacts, crown, embed);
+  if (hills.length) dims.sculpt = sculptField(hills, a, b);
+  if (scenic || dims.sculpt || contacts.length || preview) dims.seat = contactField(mesh, dims, embed, crown);
+  if (label) dims.deck = nameDeck(label, dims);
+  if (preview) {
+    delete dims.sculpt;
+    return { ...terrain(null, null, dims), x, y, a, b, lift, color };
+  }
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
   const objects = [];
@@ -176,15 +191,6 @@ export async function addBase(
     });
     const body = keep(new Manifold(input));
     const part = keep(body.translate([0, 0, lift]));
-    const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
-    if (contacts.length) dims.raise = moundField(mesh, contacts, crown, embed);
-    if (hills.length) dims.sculpt = sculptField(hills, a, b);
-    if (scenic || dims.sculpt) dims.seat = contactField(mesh, dims, embed, crown);
-    const feet = contacts.map((c) => [(c.x - x) / a, (c.y - y) / b, c.core]);
-    for (let k = 0; k < mesh.verts.length && feet.length < 2048; k += 3)
-      if (mesh.verts[k + 2] <= embed + 0.65)
-        feet.push([(mesh.verts[k] - x) / a, (mesh.verts[k + 1] - y) / b, 0.55]);
-    if (label) dims.deck = nameDeck(label, dims);
     const paint = detail != null && surface !== 'plain' ? {} : null;
     const base =
       label || border || scenic || contacts.length || dims.sculpt
@@ -233,7 +239,7 @@ export async function addBase(
       ...result,
       translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift],
       baseSize: [width, depth, height],
-      footprint: { a, b, round: shape !== 'rectangle', feet },
+      footprint: { a, b, x, y, lift },
     };
   } finally {
     for (const obj of objects.reverse()) obj.delete();

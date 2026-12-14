@@ -93,8 +93,7 @@ function cavity(mesh, wall, Manifold, keep) {
     return tree.closestPointToPoint(point, nearest, 0, wall + 2 * step)?.distance ?? wall + 2 * step;
   }
   const inside = keep(Manifold.levelSet(distance, { min, max }, step, wall + step * 0.12));
-  if (inside.isEmpty())
-    throw Error('No room for this cavity. Reduce wall thickness or enlarge the figure.');
+  if (inside.isEmpty()) throw Error('No room for this cavity. Reduce wall thickness or enlarge the figure.');
   const pieces = inside
     .decompose()
     .map(keep)
@@ -123,9 +122,7 @@ function openings(inner, outer, diameter, vent) {
         if (depth < radius || Math.abs(outside - z) < 0.1) continue;
         // Do not drill through another part (e.g. a base under a raised torso).
         const sign = up ? 1 : -1;
-        if (
-          external.some((h) => (h.position[2] - z) * sign > 0 && (outside - h.position[2]) * sign > 0.0001)
-        )
+        if (external.some((h) => (h.position[2] - z) * sign > 0 && (outside - h.position[2]) * sign > 0.0001))
           continue;
         const end = z - sign * Math.min(depth * 0.45, diameter);
         options.push({ x, y, z, outside, up, end, score: z * sign - Math.abs(outside - z) * 0.2 });
@@ -245,6 +242,7 @@ export async function hollow(mesh, { wall, diameter, vent, axis = 'z' }) {
       verts: cycle(shell.verts, (3 - offset) % 3),
       removed: mesh.removed,
       baseSize: mesh.baseSize,
+      contactKey: mesh.contactKey,
       footprint: mesh.footprint,
       drains,
       saved,

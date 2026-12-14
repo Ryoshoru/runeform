@@ -105,14 +105,17 @@ test('OSRS frame masks, translation and looping use absolute cache-space poses',
   const a = readFrame(Buffer.from([0, 5, 2, 0, 7, 64, 64, 64]), 5, ops);
   const b = readFrame(Buffer.from([0, 5, 2, 0, 7, 72, 66, 65]), 5, ops);
   assert.throws(() => readFrame(Buffer.from([0, 5, 2, 0, 7, 72]), 5, ops));
-  const clip = oldSchoolMotion({
+  const legacy = {
     base: 5,
     ops,
     frames: [a, b],
     ticks: [2, 3],
     scale: [2, 1],
     meshes: [{ id: 1, vertices: [1, 2, 3], labels: [0], indices: [0] }],
-  });
+  };
+  const clip = oldSchoolMotion(legacy);
+  const original = oldSchoolMotion(legacy, [{ id: 1, xyz: [2, 4, 3] }]);
+  assert.deepEqual([...original.sample(40).parts[0].xyz], [2, 4, 3]);
   assert.equal(clip.duration, 0.1);
   assert.deepEqual([...clip.sample(40).parts[0].xyz], [18, 6, 1]);
   assert.deepEqual([...clip.sample(20).parts[0].xyz], [10, 5, 2]);
@@ -156,6 +159,8 @@ test('OSRS skeletal packets preserve multi-weight vertices, parent order and abs
     meshes: [{ id: 1, xyz: [1, 2, -3], indices: [0], weights: [2, 0, 0.25, 1, 0.75] }],
   };
   const player = motion(packet);
+  const original = motion(packet, [{ id: 1, xyz: [2, 6, 6] }]);
+  assert.deepEqual([...original.sample(80, {}, true).parts[0].xyz], [2, 6, 6]);
   assert.equal(player.duration, 0.2);
   for (const t of [50, 100, 0, 30]) {
     const shot = player.sample(t, {}, true);

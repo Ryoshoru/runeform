@@ -11,7 +11,7 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <svg aria-hidden="true" width="0" height="0" class="iconFilters">
       <defs>
         <filter id="launcherAlpha" color-interpolation-filters="sRGB">
           <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  2 5 1 0 -1.48" />
@@ -371,7 +371,8 @@
                     <input id="connectFeet" type="checkbox" />Connect raised feet
                   </label>
                   <p id="contactStatus" class="helper" role="status" hidden></p>
-                  <div class="baseLine"><p id="baseSize"></p><button class="tool" id="sculpt" disabled>Sculpt terrain</button></div>
+                  <p id="baseSize"></p>
+                  <button class="tool" id="sculpt" disabled>Sculpt &amp; connect</button>
                 </div>
               </div>
               <div class="printStep" id="partsStep">
@@ -398,7 +399,7 @@
                     </p>
                   </div>
                 </details>
-                <button id="suggestSplit" hidden>Preview automatic split</button>
+                <button id="suggestSplit" hidden>Find a printable split</button>
                 <div id="splitPlan" hidden>
                   <div class="row">
                     <select id="plane" aria-label="Suggested cut"></select
@@ -445,6 +446,30 @@
         <button id="restoreView" class="icon" aria-label="Show controls">
           <i data-lucide="minimize-2"></i>
         </button>
+        <section id="terrainTools3D" hidden aria-label="Sculpt terrain">
+          <div class="terrainPanel">
+            <div class="terrainRow">
+              <select id="terrainMode" aria-label="Terrain tool">
+                <option value="raise">Raise terrain</option>
+                <option value="lower">Lower terrain</option>
+                <option value="enforce">Enforce contact</option>
+                <option value="block">Block contact</option>
+                <option value="erase">Erase contact paint</option>
+                <option value="orbit">Orbit</option>
+              </select>
+              <button id="terrainUndo" class="tool">Undo</button>
+              <button id="terrainClear" class="tool">Clear</button>
+            </div>
+            <label>Radius<input type="range" id="hillRadius" min="2" max="20" value="6" step=".5" /><output id="radiusValue"></output></label>
+            <label>Height<input type="range" id="hillHeight" min=".25" max="5" value="1" step=".25" /><output id="heightValue"></output></label>
+            <span id="terrainHint"></span>
+            <div class="terrainRow">
+              <span id="terrainCount"></span>
+              <button class="tool" id="terrainCancel">Cancel</button>
+              <button class="tool" id="terrainApply">Apply</button>
+            </div>
+          </div>
+        </section>
         <div id="view"></div>
         <button id="exitPreview" hidden>Exit export preview</button>
         <div id="cursor" hidden></div>
@@ -553,15 +578,6 @@
       <div class="spacer"></div>
       <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to focus</span>
     </footer>
-    <dialog id="sculptDialog" aria-labelledby="sculptTitle">
-      <form method="dialog"><button class="icon" title="Cancel"><i data-lucide="x"></i></button></form>
-      <h2 id="sculptTitle">Sculpt terrain</h2>
-      <p>Tap the top view to raise a hill. Blue marks show foot contacts. The front faces down.</p>
-      <canvas id="sculptMap" width="560" height="560" tabindex="0" aria-label="Base viewed from above. Move with arrow keys and press Enter to add a hill."></canvas>
-      <label>Radius<input id="hillRadius" type="range" min="2" max="20" value="6" /><output id="hillRadiusText"></output></label>
-      <label>Height<input id="hillHeight" type="range" min="0.25" max="5" step="0.25" value="1.5" /><output id="hillHeightText"></output></label>
-      <div class="toolRow"><button class="tool" id="hillUndo">Undo</button><button class="tool" id="hillClear">Clear</button><span id="hillCount"></span><button class="tool primary" id="hillApply">Apply</button></div>
-    </dialog>
     <dialog id="outfitDialog" aria-labelledby="outfitTitle">
       <form method="dialog"><button class="icon" title="Close outfit"><i data-lucide="x"></i></button></form>
       <h2 id="outfitTitle">Old School outfit</h2>

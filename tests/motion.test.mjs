@@ -12,7 +12,7 @@ test('animation seeks backwards after the last key and keeps the original bind t
   const clip = new AnimationClip('sample', 1, [
     new VectorKeyframeTrack('bone_0.position', [0, 1], [0, 0, 0, 2, 4, 6]),
   ]);
-  const track = motion({
+  const packet = {
     ...hierarchy,
     clip: AnimationClip.toJSON(clip),
     inverse: [new Matrix4().toArray()],
@@ -21,8 +21,13 @@ test('animation seeks backwards after the last key and keeps the original bind t
     scaleXZ: 1,
     scaleY: 1,
     meshes: [{ id: 2, xyz: [1, 0, 0], weights: [1, 0, 1], indices: [0] }],
-  });
+  };
+  const track = motion(packet);
+  const original = motion(packet, [{ id: 2, xyz: [8, 9, 10] }]);
   for (const percent of [0, 50, 100, 12.5, 0]) {
+    const bind = original.sample(percent, {}, false, true);
+    assert.deepEqual([...bind.parts[0].xyz], [8, 9, 10]);
+    assert.deepEqual(bind.joints[0].xyz, [0, 0, 0]);
     const t = percent / 100;
     const frame = track.sample(percent, {}, false, true);
     assert.deepEqual([...frame.parts[0].xyz], [1 + 2 * t, 6 * t, 4 * t]);

@@ -183,7 +183,12 @@ export function poseView(host, panel, box, create, action, changed) {
   all.parentElement.title =
     'Show every joint, including small pivots. The default shows named handles or a spaced selection on unnamed rigs.';
   const control = create('section', null, 'ikControls');
-  control.append(create('h3', 'Joint controls'), select, tools, opts, pole, explain, checks, report);
+  select.setAttribute('aria-label', 'Selected joint');
+  const group = create('div', null, 'jointSetup');
+  group.append(select, explain, pole, tools);
+  const options = create('div', null, 'jointOptions');
+  options.append(opts, checks);
+  control.append(create('h3', 'Joint controls'), group, options, report);
   panel.append(control);
   let sampleFrame,
     rig,
@@ -197,6 +202,7 @@ export function poseView(host, panel, box, create, action, changed) {
     size,
     floor,
     drag,
+    preferred = 'move',
     mode = 'move',
     stack,
     cursor,
@@ -321,7 +327,7 @@ export function poseView(host, panel, box, create, action, changed) {
       ? 'Mirror changes to ' + name(chosen.twin)
       : 'No matching joint on the other side';
     move.disabled = axes.disabled = !chosen.movable || !!chosen.pin;
-    if (move.disabled) mode = 'rotate';
+    mode = move.disabled ? 'rotate' : preferred;
     for (const [b, key] of [
       [move, 'move'],
       [axes, 'translate'],
@@ -340,10 +346,12 @@ export function poseView(host, panel, box, create, action, changed) {
           : mode === 'translate'
             ? 'Drag an arrow to move along one axis.'
             : 'Drag a dot to move the limb. Orbit to change the drag plane.';
+    explain.title = '';
     if (!chosen.pin && !chosen.translate) {
       const pivot = mode === 'rotate' ? chosen : chosen.two ? chosen.up.up : chosen.up;
       const path = chosen === pivot ? [pivot] : chosen.two ? [pivot, chosen.up, chosen] : [pivot, chosen];
-      explain.textContent += ' ' + path.map((n) => '#' + n.id).join(' → ') + '. Children follow the pivot.';
+      explain.title =
+        'Pivot chain ' + path.map((n) => '#' + n.id).join(' → ') + '. Children follow the pivot.';
     }
     hint.textContent = 'Orbit on empty space  ·  Scroll to zoom  ·  Right-drag to pan';
     status.textContent =
@@ -352,11 +360,13 @@ export function poseView(host, panel, box, create, action, changed) {
         ? '  ·  Pinned'
         : mode === 'rotate'
           ? '  ·  Rotation'
-          : chosen.translate
-            ? '  ·  Move body'
-            : chosen.two
-              ? '  ·  Two-bone IK'
-              : '  ·  Pivot');
+          : mode === 'translate'
+            ? '  ·  Axis move'
+            : chosen.translate
+              ? '  ·  Move body'
+              : chosen.two
+                ? '  ·  Two-bone IK'
+                : '  ·  Pivot');
     status.title = status.textContent;
     gizmo.detach();
     if (mode !== 'move') {
@@ -369,12 +379,12 @@ export function poseView(host, panel, box, create, action, changed) {
     render();
   }
   function setMode(next) {
-    mode = next;
+    preferred = next;
     refresh();
   }
   function choose(n) {
     chosen = n;
-    mode = n.movable && !n.pin ? 'move' : 'rotate';
+
     refresh();
   }
   select.onchange = () => choose(rig.index.get(+select.value));
@@ -486,7 +496,7 @@ export function poseView(host, panel, box, create, action, changed) {
       n.pin = enable ? n.pos.clone() : null;
       n.lock = n.world.clone();
     }
-    if (!enable) mode = 'move';
+
     commit();
   }
   function start() {
@@ -546,6 +556,7 @@ export function poseView(host, panel, box, create, action, changed) {
     dot.onpointerdown = (e) => {
       if (e.button !== 0 || drag) return;
       if (n !== chosen) choose(n);
+      if (mode === 'translate') return;
       if (mode === 'rotate') {
         start();
         drag.pointer = e.pointerId;

@@ -125,8 +125,8 @@ function prepareClip(packet) {
   return { ...packet, root, bones, inv, seek, duration, used: new Set(packet.used) };
 }
 
-export function motion(packet) {
-  if (packet.type === 'oldschool') return oldSchoolMotion(packet);
+export function motion(packet, originalParts = null) {
+  if (packet.type === 'oldschool') return oldSchoolMotion(packet, originalParts);
   const {
     root,
     bones,
@@ -161,17 +161,27 @@ export function motion(packet) {
       final: new Float32Array(indices.length * 3),
     };
   });
+  // Use the animation packet only as a source of joint identities,
+  // bind transforms and weights when the user selected Original.
+  const pivots =
+    originalParts &&
+    inv.map((m, i) => {
+      if (packet.type === 'osrs-skin') return rest[i];
+      const v = m.clone().invert().elements;
+      return [v[12] * scaleXZ, v[14] * scaleXZ, v[13] * scaleY];
+    });
   let previous, bind;
   function sample(percent, edits = {}, live = false, includeJoints = false) {
     if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw Error('Invalid pose position.');
     if (previous) bones.forEach((b, i) => b.quaternion.copy(previous[i]));
-    seek(percent);
+    if (!originalParts) seek(percent);
     const manual = edits?.rotations || edits?.goal;
     previous = manual ? bones.map((b) => b.quaternion.clone()) : null;
     const joints =
       manual || live || includeJoints || edits?.studio
         ? editRig(bones, edits, type === 'skin', scaleXZ, scaleY).filter((n) => used.has(n.id))
         : null;
+    if (pivots && joints) for (const j of joints) j.xyz = pivots[j.id];
     root.updateMatrixWorld(true);
     // Skeletal ownership and mirror pairs depend only on the bind pose.
     // Legacy pivots are recomputed from their animated group positions.
@@ -188,35 +198,42 @@ export function motion(packet) {
     matrices.forEach((m, i) => m.multiplyMatrices(bones[i].matrixWorld, inv[i]));
     const parts = buffers.map((buffer, index) => {
       const { id, starts, xyz, weights, indices, vertices, output, final } = buffer;
-      for (let i = 0; i < starts.length; i++) {
-        let k = starts[i];
-        const count = weights[k++],
-          j = i * 3,
-          x = xyz[j],
-          y = xyz[j + 1],
-          z = xyz[j + 2];
-        let u = count < 0 ? x : 0,
-          v = count < 0 ? y : 0,
-          w = count < 0 ? z : 0;
-        for (let r = 0; r < count; r++) {
-          const m = matrices[weights[k++]].elements,
-            f = weights[k++];
-          u += (m[0] * x + m[4] * y + m[8] * z + m[12]) * f;
-          v += (m[1] * x + m[5] * y + m[9] * z + m[13]) * f;
-          w += (m[2] * x + m[6] * y + m[10] * z + m[14]) * f;
+      const source = originalParts?.[index];
+      if (originalParts && (source?.id !== id || source.xyz.length !== output.length))
+        throw Error('Original geometry does not match the rig.');
+      if (source) output.set(source.xyz);
+      else
+        for (let i = 0; i < starts.length; i++) {
+          let k = starts[i];
+          const count = weights[k++],
+            j = i * 3,
+            x = xyz[j],
+            y = xyz[j + 1],
+            z = xyz[j + 2];
+          let u = count < 0 ? x : 0,
+            v = count < 0 ? y : 0,
+            w = count < 0 ? z : 0;
+          for (let r = 0; r < count; r++) {
+            const m = matrices[weights[k++]].elements,
+              f = weights[k++];
+            u += (m[0] * x + m[4] * y + m[8] * z + m[12]) * f;
+            v += (m[1] * x + m[5] * y + m[9] * z + m[13]) * f;
+            w += (m[2] * x + m[6] * y + m[10] * z + m[14]) * f;
+          }
+          vertices[j] = u * scaleXZ;
+          vertices[j + 1] = w * scaleXZ;
+          vertices[j + 2] = v * scaleY;
         }
-        vertices[j] = u * scaleXZ;
-        vertices[j + 1] = w * scaleXZ;
-        vertices[j + 2] = v * scaleY;
-      }
       const links = buffer.links ?? [];
       for (let i = 0; i < indices.length; i++) {
         const index = indices[i],
           j = index * 3,
           t = i * 3;
-        output[t] = vertices[j];
-        output[t + 1] = vertices[j + 1];
-        output[t + 2] = vertices[j + 2];
+        if (!source) {
+          output[t] = vertices[j];
+          output[t + 1] = vertices[j + 1];
+          output[t + 2] = vertices[j + 2];
+        }
         if (!rig || buffer.links) continue;
         const start = links.length;
         links.push(0);
@@ -236,7 +253,7 @@ export function motion(packet) {
       return {
         id,
         xyz: drive ? deform(output, links, drive.index, final) : output,
-        ...(markers ? { markers: markers(meshes[index]) } : {}),
+        ...(source ? { markers: source.markers } : markers ? { markers: markers(meshes[index]) } : {}),
         ...(live ? { weights: links } : {}),
       };
     });

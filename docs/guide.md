@@ -32,6 +32,8 @@ Open **Gallery** above the results for 12 previews per page. It starts with your
 
 Open an NPC or player body. The **Pose** menu loads automatically. Pick an animation and press **Play**, or drag the slider to find a frame. Pause or release the slider to prepare that frame for export.
 
+**Pose studio** opens on **Original** unless you already chose a pose. Use the animation menu to pick a sequence and reveal its timeline. Edits to Original appear as **Custom pose** in the main view. The editor remembers your tool when you change joints. If a joint only supports rotation, your move tool returns on the next compatible joint.
+
 On desktop, **Pose studio** folds away the left sidebar and puts animation and joint controls on the right. Camera direction, relative zoom, grid, shading and the angle buttons carry across. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
 
 ![Pose studio showing Amascut’s right knee, the floating rotation tool and the animation timeline in the sidebar](pose-studio.png)
@@ -178,7 +180,7 @@ Use **Attach to body** to restore a detail with a permanent bridge to the neares
 
 ## Split a connected print
 
-Choose FDM or SLA, keep one connected group and select **Print setup → Model parts → Preview automatic split**. This option is available for 3MF and STL. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
+Choose FDM or SLA, keep one connected group and select **Print setup → Model parts → Find a printable split**. This option is available for 3MF and STL. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
 
 The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut.
 
@@ -266,11 +268,15 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. Use the arrows beside **Surface pattern** to browse numbered variations. Go back one step to restore the previous layout. The project saves the pattern number. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
 
-For a walking pose, enable **Connect raised feet** under **Display base**. Runeform finds low areas in the original pose, follows them into the selected pose and checks for solid material above the base. It widens the base as needed and raises the selected terrain to meet the underside of each detected foot. The slopes become part of the print. Turn the option off to leave the gaps open.
+The base follows both feet through a stride, even with **Connect raised feet** off. Runeform tracks low points from the original pose and checks the underside of the prepared mesh. Enable **Connect raised feet** to blend slopes into the terrain beneath raised soles. Leave it off to keep the gaps open.
 
 Check the terrain rise count and orbit underneath before slicing. Detection uses geometry, so it may pick up a low tail or miss a foot that starts above the ground. A foot needs enough thickness for the join. The tool skips uncertain contacts and cannot guarantee balance or strength. Try a different frame or **Plant feet** if needed.
 
-Choose **Sculpt terrain** to place hills by tapping a top view of the base. Blue marks show estimated contacts, and the nameplate faces down. Set radius and height before each tap. Hills can overlap up to 6 mm of added relief. **Undo** removes the last hill, **Clear** removes all manual hills and **Apply** rebuilds the surface. The outline shows placement only. Inspect the final joins in 3D before slicing. Projects save up to 32 hills with relative positions and millimetre dimensions.
+Choose **Sculpt & connect** to work directly in 3D. Drag on the base to raise it. **Lower terrain** removes added height. Adjust the brush radius and height in millimetres. Choose **Orbit** or hold Alt while dragging to rotate. Undo reverses a stroke and Clear resets the current layer. Projects save up to 256 brush dabs with a maximum combined rise of 6 mm.
+
+**Enforce contact** and **Block contact** hide the base and show the soles from below. Paint green on an exposed underside to request a rise or red to suppress an automatic connection. **Erase contact paint** restores automatic detection. Painting enables connections on Apply. Changing the figure mesh or pose resets paint tied to its triangles.
+
+**Apply** rebuilds the joins and restores the finished surface, colours and lettering. The brush preview omits the final union and print checks. Inspect the result from below and review the slicer preview. **Cancel** discards the session.
 
 Under **Size and edges**, **Wrap sides** is on by default. It rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border separates the top and side details. Enter a short name to extend the front of the base with a matching surface and a level area for the letters. Choose **Pixel** (Jersey 10), **Modern** (Inter Bold) or **Smooth**. Smooth extrudes the outlines of Inter directly, including the openings in letters. Names with characters outside the bundled Latin font fall back to Modern. Check small letter strokes in the slicer.
 

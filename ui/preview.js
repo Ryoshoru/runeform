@@ -1,3 +1,4 @@
+import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { measure, fitDistance } from './framing.js';
@@ -31,7 +32,7 @@ export function preview(host) {
   }
   const edges = hiddenLines();
   function drawSurface() {
-    if (mat.wireframe) edges.draw(renderer, scene, camera, moving?.mesh ?? mesh);
+    if (mat.wireframe && (moving || mesh.visible)) edges.draw(renderer, scene, camera, moving?.mesh ?? mesh);
     else renderer.render(scene, camera);
   }
   function draw() {
@@ -315,6 +316,22 @@ export function preview(host) {
     },
     frame,
     directions,
+    sculpt(data, hills, apply) {
+      const objects = [mesh, marker, ghost, ground, grid];
+      const saved = objects.map((o) => o.visible);
+      const shadows = renderer.shadowMap.enabled;
+      terrainEditor({ scene, camera, controls, canvas, render, directions }, data, hills, (draft) => {
+        objects.forEach((o, i) => (o.visible = saved[i]));
+        renderer.shadowMap.enabled = shadows;
+        host.classList.remove('painting');
+        render();
+        apply(draft);
+      });
+      host.classList.add('painting');
+      renderer.shadowMap.enabled = false;
+      for (const o of objects) o.visible = false;
+      render();
+    },
     zoom: () => camera.position.distanceTo(controls.target) / framedDistance,
     direction: () => camera.position.clone().sub(controls.target).normalize().toArray(),
     orient(dir, zoom) {

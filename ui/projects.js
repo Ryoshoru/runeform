@@ -12,6 +12,25 @@ export function settings() {
 }
 export function checkProject(p) {
   if (p?.hills !== undefined && !validHills(p.hills)) throw Error('Invalid terrain brush settings.');
+  if (p?.contactPaint != null) {
+    const { key, marks } = p.contactPaint;
+    if (
+      typeof key !== 'string' ||
+      key.length > 100 ||
+      !Array.isArray(marks) ||
+      marks.length > 100000 ||
+      !marks.every(
+        (m) =>
+          Array.isArray(m) &&
+          m.length === 2 &&
+          Number.isInteger(m[0]) &&
+          m[0] >= 0 &&
+          m[0] < 10000000 &&
+          [1, -1].includes(m[1]),
+      )
+    )
+      throw Error('Invalid painted contacts.');
+  }
   const valid = Array.isArray;
   const within = (v, n) => Number.isFinite(v) && Math.abs(v) <= n;
   const rgb = (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffff;

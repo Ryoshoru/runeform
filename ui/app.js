@@ -1,4 +1,3 @@
-import { editHills } from './sculpt.js';
 import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
@@ -635,6 +634,7 @@ for (const input of themes)
     persist('theme', input.value);
     if (lightPreset.value === 'theme') lightPreset.onchange();
   };
+movable($('terrainTools3D'), $('stage'), 'Terrain');
 movable($('analysis'), $('stage'), 'Inspection');
 movable($('paintTools'), $('stage'), 'Paint');
 movable($('topview').querySelector('.toolbar'), $('stage'), 'View');
@@ -933,6 +933,7 @@ function showAssembly() {
   highlight();
   drawParts();
 }
+let contactPaint = null;
 let hills = [],
   baseMap;
 let sources = [],
@@ -949,6 +950,7 @@ function capture() {
     mode,
     fields: settings(),
     hills,
+    contactPaint,
     pose: poseState,
     profile: printing() ? $('printProfile').value : null,
     parts: parts.map(({ group, index, id, offset, visible, angle, factor, override }) => ({
@@ -1065,6 +1067,7 @@ async function restoreProject(data) {
     parts = next;
     sources = data.models;
     hills = data.hills ?? [];
+    contactPaint = data.contactPaint ?? null;
     slicer = null;
     brush.clear();
     edits = new Map(data.edits);
@@ -1137,6 +1140,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       }
       parts = [];
       hills = [];
+      contactPaint = null;
       baseMap = null;
       $('sculpt').disabled = true;
       $('cutouts').checked = false;
@@ -1272,7 +1276,7 @@ const playback = timeline({
 // request, and the normal load path reports errors or retries if necessary.
 $('poseStudio').onpointerenter = (e) => {
   if (e.pointerType === 'mouse' && ready && !busy && availablePoses.length)
-    getClip(model, poseState.sequence || availablePoses[0].id).catch(() => {});
+    getClip(model, poseState.sequence || 'rest-' + availablePoses[0].id).catch(() => {});
 };
 $('poseStudio').onclick = () => {
   previewFile(false);
@@ -1291,7 +1295,7 @@ $('poseStudio').onclick = () => {
         JSON.stringify(state.edit ?? {}) === JSON.stringify(poseState.edit ?? {})
       )
         return;
-      $('sequence').value = state.sequence;
+      poseChoice(state.sequence);
       $('percent').value = state.percent;
       applyPose(state.edit, true);
     },
@@ -1345,10 +1349,21 @@ async function readPoses(options) {
   }
 }
 $('findPoses').onclick = () => readPoses();
+function poseChoice(sequence) {
+  const list = $('sequence');
+  list.querySelector('[data-custom]')?.remove();
+  if (sequence.startsWith('rest-')) {
+    const option = new Option('Custom pose', sequence);
+    option.dataset.custom = '';
+    list.options[0].after(option);
+  }
+  list.value = sequence;
+}
 function showPose() {
-  $('sequence').value = poseState.sequence;
-  playback.set(track, poseState.percent);
-  $('poseTime').hidden = !poseState.sequence;
+  poseChoice(poseState.sequence);
+  const animated = poseState.sequence && !poseState.sequence.startsWith('rest-');
+  playback.set(animated ? track : null, poseState.percent);
+  $('poseTime').hidden = !animated;
 }
 async function applyPose(edit, fromStudio = false) {
   if (busy) return;
@@ -1709,10 +1724,14 @@ $('sculpt').onclick = () => {
   // Keep Undo and Clear available if a particular brush stroke
   // failed the fusion check. The next edit will retry the full build.
   if (busy || !baseMap) return;
-  editHills(baseMap, hills, (next) => {
-    hills = next;
-    updateBase();
-  });
+  closeCompare();
+  closePlan();
+  pieces.stop();
+  if (!$('analysis').hidden) toggleInspection();
+  brush.stop();
+  mobile.close();
+  block('Preparing terrain…');
+  worker.postMessage({ editTerrain: true });
 };
 function updateBase() {
   processMesh(false, false, true);
@@ -1800,6 +1819,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   const base = baseOn
     ? {
         hills,
+        paint: contactPaint,
         shape: $('base').value,
         connect: $('connectFeet').checked,
         surface: $('terrain').value,
@@ -1833,6 +1853,32 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   if (!reuseBase) worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
+    if (r.editor) {
+      block('');
+      const panels = [$('panels'), document.querySelector('header'), $('dock')];
+      const hidden = $('view').hidden;
+      $('view').hidden = false;
+      try {
+        view.sculpt(r.editor, hills, (draft) => {
+          document.body.classList.remove('sculpting');
+          for (const panel of panels) panel.inert = false;
+          $('view').hidden = hidden;
+          mobile.open('print');
+          $('sculpt').focus({ preventScroll: true });
+          if (!draft) return;
+          hills = draft.hills;
+          contactPaint = draft.marks.length ? { key: r.editor.key, marks: draft.marks } : null;
+          if (contactPaint && draft.painted) $('connectFeet').checked = true;
+          updateBase();
+        });
+        document.body.classList.add('sculpting');
+        for (const panel of panels) panel.inert = true;
+      } catch (e) {
+        $('view').hidden = hidden;
+        fail(e);
+      }
+      return;
+    }
     if (r.error) {
       restoring = null;
       if (ready) {
@@ -1965,7 +2011,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
       if (r.baseSize) {
         baseMap = r.footprint;
         $('sculpt').disabled = !baseMap;
-        show('sculpt', hills.length ? 'Sculpt terrain (' + hills.length + ')' : 'Sculpt terrain');
+        if (contactPaint && contactPaint.key !== r.contactKey) contactPaint = null;
         show('baseSize', r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm');
         $('contactStatus').hidden = r.contactCount == null;
         show(
@@ -1974,7 +2020,9 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
             ? r.contactCount +
                 (r.contactCount === 1 ? ' terrain rise' : ' terrain rises') +
                 ' · Check the contact points.'
-            : 'No raised contacts detected.',
+            : contactPaint
+              ? 'No rises added. Check painted areas from below.'
+              : 'No raised contacts detected.',
         );
       }
     }
@@ -2224,6 +2272,7 @@ for (const id of ['wire', 'shaded'])
     $('shaded').classList.toggle('on', id === 'shaded');
   };
 document.addEventListener('keydown', (e) => {
+  if (document.body.classList.contains('sculpting')) return;
   if (
     e.ctrlKey ||
     e.altKey ||

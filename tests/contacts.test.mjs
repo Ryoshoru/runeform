@@ -46,6 +46,31 @@ test('planted feet, missing surfaces and unrelated higher geometry get no raised
   assert.deepEqual(raisedContacts(rest, posed, inspect(foot(8, 20)), base.embed), []);
 });
 
+test('painted undersides can request or veto a rise and leave planted feet alone', async () => {
+  const mesh = inspect(step, false, colors);
+  const mark = [];
+  for (let f = 0; f < mesh.faces.length; f += 3) {
+    if (mesh.faces.slice(f, f + 3).every((i) => mesh.verts[i * 3 + 2] === 4)) mark.push([f / 3, 1]);
+  }
+  assert.equal(mark.length, 2);
+  const marks = (hints, paint) => raisedContacts(hints, mesh, mesh, base.embed, 0.5, paint);
+  assert.deepEqual(
+    marks(
+      rest,
+      mark.map(([id]) => [id, -1]),
+    ),
+    [],
+  );
+  assert.deepEqual(marks(step, []), []);
+  const forced = marks(step, mark);
+  assert.equal(forced.length, 1);
+  assert.equal(forced[0].manual, true);
+  const joined = await addBase(mesh, base, forced);
+  assert.equal(joined.shells, 1);
+  assert.equal(joined.open + joined.bad, 0);
+  assert.equal(marks(rest, []).length, 1);
+});
+
 test('base-only changes match a full build and never accumulate a lift or hills', async (t) => {
   let output;
   globalThis.self = { postMessage: (r) => (output = r) };
@@ -67,6 +92,23 @@ test('base-only changes match a full build and never accumulate a lift or hills'
     for (const field of ['faces', 'verts', 'colors', 'compareSource', 'changes'])
       assert.deepEqual(cached[field], fresh[field]);
     const noHills = await run({ reuseBase: true, preset, base: { ...base, connect: false } });
+    assert.deepEqual(noHills.baseSize, cached.baseSize);
+    const { editor } = await run({ editTerrain: true });
+    assert.equal(editor.key, cached.contactKey);
+    assert.deepEqual(editor.figure.verts, before.sourceMesh.verts);
+    assert.ok(editor.surface.influence.length > 0);
+    assert.ok(editor.surface.verts.every(Number.isFinite));
+    const veto = { key: editor.key, marks: Array.from(editor.figure.colors, (_, i) => [i, -1]) };
+    const blocked = await run({ reuseBase: true, preset, base: { ...base, paint: veto } });
+    assert.deepEqual(blocked.baseSize, cached.baseSize);
+    assert.equal(blocked.contactCount, 0);
+    const stale = await run({
+      reuseBase: true,
+      preset,
+      base: { ...base, paint: { key: 'old', marks: [[1, -1]] } },
+    });
+    assert.match(stale.changes.join(' '), /contact paint reset/);
+    assert.equal(stale.contactCount, 1);
     assert.equal(noHills.contactCount, null);
     assert.equal(noHills.excluded.length, 1);
     const off = await run({ reuseBase: true, preset });
@@ -104,8 +146,11 @@ test('sculpted hills taper to the edge, cap overlapping brush strokes and keep t
   assert.equal(field(5.8, 0, 0), 0);
   assert.equal(field(1, 1, 1), 0);
   assert.equal(sculptField(Array(8).fill(hills[0]), 10, 10)(5.8, 0, 4), 6);
+  const lower = [0.58, 0, 3, -3];
+  assert.equal(sculptField([...hills, lower], 10, 10)(5.8, 0, 4), 0);
+  assert.equal(sculptField([lower, ...hills], 10, 10)(5.8, 0, 4), 2);
   assert.ok(!validHills([[Infinity, 0, 6, 2]]));
-  assert.ok(!validHills(Array(33).fill(hills[0])));
+  assert.ok(!validHills(Array(257).fill(hills[0])));
   const mesh = inspect(foot(0, 0), false, new Uint32Array(12));
   for (const surface of ['plain', 'rock']) {
     const opts = { ...base, margin: 12, surface, shape: 'round', wrap: true };
