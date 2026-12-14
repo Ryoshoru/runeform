@@ -29,6 +29,25 @@ def exercise(page, url):
                   .every(el => el.scrollWidth <= el.clientWidth + 1)"""
         )
 
+    def pose_toolbars():
+        # Include the draggable grips. Text labels may truncate, but controls
+        # must stay inside the stage and in their own hit areas.
+        controls = [".ikTop", ".ikStatus", ".ikHint", ".ikModes", "#topview .toolbar", "#angles"]
+        stage = find("#stage").bounding_box()
+        visible = {}
+        for name in controls:
+            box = find(name).bounding_box()
+            if not box:
+                continue
+            x, y = box["x"], box["y"]
+            right, bottom = x + box["width"], y + box["height"]
+            assert stage["x"] <= x and right <= stage["x"] + stage["width"] + 1, (name, box)
+            assert stage["y"] <= y and bottom <= stage["y"] + stage["height"] + 1, (name, box)
+            for other, (a, b, c, d) in visible.items():
+                assert x >= c or y >= d or a >= right or b >= bottom, (name, other, box)
+            visible[name] = (x, y, right, bottom)
+        assert ".ikTop" in visible and ".ikModes" in visible
+
     def panel(name):
         find(f'#dock button[data-panel="{name}"]').tap()
 
@@ -142,6 +161,7 @@ def exercise(page, url):
     find("#poseStudio").tap()
     find(".ikDot.selected").wait_for(timeout=90000)
     assert not find("#studio").is_visible()
+    pose_toolbars()
     find(".ikTabs button[value=Joints]").tap()
     assert find(".ikControls select").is_visible()
     assert find("#angles").is_visible()
@@ -153,6 +173,9 @@ def exercise(page, url):
     find(".ikCollapse").tap()
     layout(818, 344)
     assert find(".ikStage").bounding_box()["width"] > 400
+    pose_toolbars()
+    layout(915, 412)
+    pose_toolbars()
     layout(344, 818)
     page.get_by_role("button", name="Cancel", exact=True).tap()
     find("#resizeSheet").tap()
@@ -208,6 +231,17 @@ def exercise(page, url):
     assert find("#query").is_visible() and find("#printProfile").is_visible()
     assert find("#printProfile").input_value() == "detail"
     original = find("#triangles").inner_text()
+    for scale in ["130", "100"]:
+        find("#settingsButton").click()
+        find("#interfaceScale").select_option(scale)
+        find("#settingsDialog form button").click()
+        find("#poseStudio").click()
+        find(".ikDot.selected").wait_for(timeout=90000)
+        assert find("#topview .toolbar").is_visible() and find("#angles").is_visible()
+        pose_toolbars()
+        page.keyboard.press("Escape")
+        assert not find(".ikTop").count()
+        assert find("#export").is_enabled() and find("#triangles").inner_text() == original
     find("#suggestSplit").click()
     ready()
     assert "pin" in find("#pinInfo").inner_text()

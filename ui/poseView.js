@@ -12,11 +12,32 @@ const reflect = (q) => new T.Quaternion(q.x, -q.y, -q.z, q.w);
 const mirror = (v) => new T.Vector3(-v.x, v.y, v.z);
 const radians = Math.PI / 180;
 
-// One renderer per open studio, reused while sampling animation frames.
-// All pointer moves stay in this document. Only Use pose runs print preparation.
+// Keep one WebGL context warm for repeated visits. Controls and model
+// geometry belong to a single session and are always released on close.
+let cachedRenderer, retire;
+function studioRenderer() {
+  clearTimeout(retire);
+  if (!cachedRenderer || cachedRenderer.getContext().isContextLost()) {
+    cachedRenderer?.dispose();
+    cachedRenderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+  }
+  const ratio = Math.min(2, devicePixelRatio);
+  if (cachedRenderer.getPixelRatio() !== ratio) cachedRenderer.setPixelRatio(ratio);
+  return cachedRenderer;
+}
+function releaseRenderer(renderer) {
+  // A retained canvas must not keep the detached controls and rig alive.
+  renderer.domElement.remove();
+  renderer.renderLists.dispose();
+  retire = setTimeout(() => {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    cachedRenderer = null;
+  }, 60000);
+}
+
 export function poseView(host, panel, box, create, action, changed) {
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  const renderer = studioRenderer();
   const canvas = renderer.domElement;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.1, 1e6);
@@ -52,11 +73,18 @@ export function poseView(host, panel, box, create, action, changed) {
   const lines = create('canvas', null, 'ikLines'),
     handles = create('div', null, 'ikHandles');
   const top = create('div', null, 'ikTop toolRow');
+  top.setAttribute('role', 'toolbar');
+  top.setAttribute('aria-label', 'Pose history');
   const status = create('div', null, 'ikStatus');
   const hint = create('div', null, 'ikHint');
   const goal = create('div', null, 'ikGoal');
   goal.hidden = true;
-  host.append(canvas, lines, handles, top, status, hint, goal);
+  host.append(canvas, lines, handles, goal);
+  // History and the shared viewport controls participate in the same flex
+  // row. No assumed toolbar widths, even with zoom or a different theme.
+  const stage = host.parentElement;
+  stage.querySelector('#topview').prepend(status, top);
+  stage.querySelector('#bottomview').prepend(hint);
   const chain = lines.getContext('2d');
   const select = create('select');
   select.setAttribute('aria-label', 'Joint');
@@ -132,14 +160,16 @@ export function poseView(host, panel, box, create, action, changed) {
   modes.append(move, axes, rotate);
   host.append(modes);
   const releaseModes = movable(modes, host, 'Pose');
-  const releaseHistory = movable(top, host, 'History');
+  const releaseHistory = movable(top, stage, 'History');
   tools.append(pin, feet, plant);
   history.append(undo, redo, reset);
   top.append(history);
   const viewport = host.parentElement.viewport;
   const enabled = (id) => document.getElementById(id).classList.contains('on');
-  grid.visible = enabled('grid');
-  mat.wireframe = enabled('wire');
+  const initialGrid = enabled('grid'),
+    initialWire = enabled('wire');
+  grid.visible = initialGrid;
+  mat.wireframe = initialWire;
   host.cameraTools = {
     frame: (label) => frame(viewport.directions[label]),
     grid() {
@@ -179,7 +209,10 @@ export function poseView(host, panel, box, create, action, changed) {
   function footNodes() {
     return rig.nodes.filter((n) => / (foot|paw)$/.test(n.label ?? '') && n.movable);
   }
-  let extent, distance;
+  let extent, distance, width, height, pendingRender;
+  const initialDirection = vector().fromArray(viewport.direction());
+  const initialZoom = viewport.zoom();
+  const initialAngle = document.querySelector('#angles .on').textContent;
   function fit() {
     return fitDistance(camera, host, size * 0.6, extent);
   }
@@ -198,13 +231,20 @@ export function poseView(host, panel, box, create, action, changed) {
   }
   function project(p) {
     const v = p.clone().project(camera);
-    return [((v.x + 1) * host.clientWidth) / 2, ((1 - v.y) * host.clientHeight) / 2, v.z];
+    return [((v.x + 1) * width) / 2, ((1 - v.y) * height) / 2, v.z];
   }
+  // Orbit, gizmo, mesh and selection can all change in the same frame.
+  // Project the handles only once, without re-reading layout after each dot.
   function render() {
+    if (!rig || !chosen || disposed || pendingRender) return;
+    pendingRender = requestAnimationFrame(drawScene);
+  }
+  function drawScene() {
+    pendingRender = null;
     if (!rig || !chosen || disposed) return;
     renderer.render(scene, camera);
     if (host.classList.contains('ikPlaying')) return;
-    chain.clearRect(0, 0, host.clientWidth, host.clientHeight);
+    chain.clearRect(0, 0, width, height);
     const active = new Set([chosen, chosen.up, chosen.two ? chosen.up?.up : null]);
     // Keep the real path through helper bones without adding their
     // handles. Stop at each actual root, including multi-root legacy rigs.
@@ -241,8 +281,11 @@ export function poseView(host, panel, box, create, action, changed) {
   function resize() {
     const w = host.clientWidth,
       h = host.clientHeight;
-    if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    if (!w || !h || (width === w && height === h)) return;
+    width = w;
+    height = h;
+    const current = renderer.getSize(new T.Vector2());
+    if (current.x !== w || current.y !== h) renderer.setSize(w, h, false);
     lines.width = w * 2;
     lines.height = h * 2;
     chain.scale(2, 2);
@@ -314,6 +357,7 @@ export function poseView(host, panel, box, create, action, changed) {
             : chosen.two
               ? '  ·  Two-bone IK'
               : '  ·  Pivot');
+    status.title = status.textContent;
     gizmo.detach();
     if (mode !== 'move') {
       target.position.copy(chosen.pos);
@@ -682,8 +726,12 @@ export function poseView(host, panel, box, create, action, changed) {
     },
     dispose() {
       disposed = true;
+      cancelAnimationFrame(pendingRender);
       releaseModes();
       releaseHistory();
+      top.remove();
+      status.remove();
+      hint.remove();
       clearTimeout(timer);
       checking?.terminate();
       observer.disconnect();
@@ -692,16 +740,20 @@ export function poseView(host, panel, box, create, action, changed) {
       gizmo.dispose();
       mesh.geometry.dispose();
       mat.dispose();
-      if (rig && distance)
-        viewport.orient(
-          camera.position.clone().sub(orbit.target).normalize().toArray(),
-          camera.position.distanceTo(orbit.target) / distance,
-        );
-      if (grid.visible !== enabled('grid')) viewport.grid();
-      viewport.wire(enabled('wire'));
+      if (rig && distance) {
+        const direction = camera.position.clone().sub(orbit.target).normalize();
+        const zoom = camera.position.distanceTo(orbit.target) / distance;
+        if (
+          direction.distanceToSquared(initialDirection) > 1e-12 ||
+          Math.abs(zoom - initialZoom) > 1e-6 ||
+          initialAngle !== document.querySelector('#angles .on').textContent
+        )
+          viewport.orient(direction.toArray(), zoom);
+      }
+      if (grid.visible !== initialGrid) viewport.grid();
+      if (mat.wireframe !== initialWire) viewport.wire(mat.wireframe);
       grid.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
+      releaseRenderer(renderer);
     },
   };
 }

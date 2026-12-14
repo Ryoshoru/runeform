@@ -127,11 +127,6 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     } else {
       $('topview').prepend(chip);
       $('focusView').before(source);
-      // The desktop column transition belongs to opening or closing Pose
-      // studio. Interpolating from the compact rail puts the viewport in
-      // the zero-width middle column while unfolding or resizing.
-      for (const effect of root.querySelector('main').getAnimations())
-        if (effect.transitionProperty === 'grid-template-columns') effect.finish();
     }
   }
   compact.addEventListener('change', sync);

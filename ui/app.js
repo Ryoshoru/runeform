@@ -1208,6 +1208,12 @@ const playback = timeline({
     fail(e);
   },
 });
+// Start decoding on desktop intent. Opening the studio shares this same
+// request, and the normal load path reports errors or retries if necessary.
+$('poseStudio').onpointerenter = (e) => {
+  if (e.pointerType === 'mouse' && ready && !busy && availablePoses.length)
+    getClip(model, poseState.sequence || availablePoses[0].id).catch(() => {});
+};
 $('poseStudio').onclick = () => {
   previewFile(false);
   closeCompare();
@@ -1217,9 +1223,17 @@ $('poseStudio').onclick = () => {
     model,
     poseState,
     (state) => {
+      // Reusing an already applied pose must not discard the prepared
+      // base, loose-piece decisions or paint by restarting the worker.
+      if (
+        state.sequence === poseState.sequence &&
+        state.percent === poseState.percent &&
+        JSON.stringify(state.edit ?? {}) === JSON.stringify(poseState.edit ?? {})
+      )
+        return;
       $('sequence').value = state.sequence;
       $('percent').value = state.percent;
-      applyPose(state.edit);
+      applyPose(state.edit, true);
     },
     availablePoses,
     getClip,
@@ -1272,7 +1286,7 @@ function showPose() {
   playback.set(track, poseState.percent);
   $('poseTime').hidden = !poseState.sequence;
 }
-async function applyPose(edit) {
+async function applyPose(edit, fromStudio = false) {
   if (busy) return;
   const sequence = $('sequence').value,
     percent = Number($('percent').value);
@@ -1292,7 +1306,12 @@ async function applyPose(edit) {
     poseState = { sequence, percent, edit };
     track = next;
     showPose();
-    processMesh(switching, !switching);
+    // Display the applied pose while the worker seals the new mesh and
+    // fits the base. Export stays disabled until the final surface arrives.
+    if (fromStudio && printing() && parts.some((p) => p.visible)) {
+      view.animate(posed, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
+    }
+    processMesh(switching && !fromStudio, !switching);
   } catch (e) {
     showPose();
     fail(e);

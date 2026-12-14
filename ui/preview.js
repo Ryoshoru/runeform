@@ -18,7 +18,18 @@ export function preview(host) {
   const controls = new OrbitControls(camera, renderer.domElement);
   let comparison,
     split = 0.5;
+  // Geometry, colours, overlays and camera are often updated together.
+  // Submit the final state once, before the next browser paint.
+  let paused = false,
+    dirty = false;
   function render() {
+    if (dirty) return;
+    dirty = true;
+    if (!paused) queueMicrotask(draw);
+  }
+  function draw() {
+    if (paused || !dirty) return;
+    dirty = false;
     if (!comparison) return renderer.render(scene, camera);
     const { width: w, height: h } = renderer.getSize(new T.Vector2());
     const cut = Math.round(w * split);
@@ -150,9 +161,12 @@ export function preview(host) {
     controls.update();
     render();
   }
-  new ResizeObserver(() => {
+  const drawingSize = new T.Vector2();
+  function resize() {
+    if (paused) return;
     const { clientWidth: w, clientHeight: h } = host;
-    if (!w || !h) return;
+    renderer.getSize(drawingSize);
+    if (!w || !h || (framedDistance && drawingSize.x === w && drawingSize.y === h)) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     if (!framedDistance) return frame();
@@ -165,7 +179,8 @@ export function preview(host) {
     framedDistance = distance;
     controls.update();
     render();
-  }).observe(host);
+  }
+  new ResizeObserver(resize).observe(host);
   // Both halves use the same camera, lighting and pixel coordinates. Reuse
   // the live surface on the right, including paint, texture and mono modes.
   function surface(data, parts, hide) {
@@ -241,6 +256,18 @@ export function preview(host) {
     tap = null;
   });
   return {
+    // Keep the prepared mesh (including the display base) and its last
+    // rendered frame intact while the rig editor covers the viewport.
+    pauseForPose() {
+      paused = true;
+      return () => {
+        paused = false;
+        // An orientation change can leave the host at the same size it
+        // was while paused. Reconcile it even if no resize event follows.
+        resize();
+        if (dirty) queueMicrotask(draw);
+      };
+    },
     compare(a, b, parts, hide) {
       comparison?.forEach((s) => s?.dispose());
       comparison = a ? [surface(a, parts, hide), surface(b)] : null;
@@ -281,7 +308,8 @@ export function preview(host) {
       render();
     },
     snapshot() {
-      render();
+      dirty = true;
+      draw();
       const canvas = document.createElement('canvas');
       const source = renderer.domElement;
       const ratio = Math.min(240 / source.width, 170 / source.height);

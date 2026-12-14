@@ -151,7 +151,8 @@ function poseWorkspace(model) {
   stage.tabIndex = -1;
   field('right').append(content);
   field('stage').append(stage);
-  const inactive = [field('left'), field('projects'), field('cacheSource')];
+  const resume = field('stage').viewport.pauseForPose();
+  const inactive = [field('left'), field('projects'), field('cacheSource'), field('view')];
   for (const node of inactive) node.inert = true;
   document.body.classList.add('poseEditing');
   const active = () => content.isConnected;
@@ -168,11 +169,15 @@ function poseWorkspace(model) {
     stage.remove();
     content.remove();
     document.body.classList.remove('poseEditing', 'poseCollapsed');
+    resume();
     field('poseStudio').focus({ preventScroll: true });
   }
   return { box, content, notice, active, stage, close };
 }
 
+// Cache only the six thumbnails for the last sequence on a loaded body.
+// They are unedited reference frames, independent of the current IK pose.
+const poseStrips = new WeakMap();
 export function posing(model, state, apply, options, getClip) {
   const workspace = poseWorkspace(model);
   const { content, box, notice, active } = workspace;
@@ -235,7 +240,7 @@ export function posing(model, state, apply, options, getClip) {
     edits = structuredClone(state.edit ?? {}),
     version = 0,
     sequence;
-  const frames = new Map();
+  let frames;
   let series = 0;
   try {
     view = poseView(stage, panel, box, create, action, (studio) => {
@@ -245,6 +250,7 @@ export function posing(model, state, apply, options, getClip) {
       'leave',
       () => {
         player.cancel();
+        for (const canvas of frames?.values() ?? []) canvas.remove();
         view.dispose();
       },
       { once: true },
@@ -313,24 +319,31 @@ export function posing(model, state, apply, options, getClip) {
     frame = percent;
     edits = structuredClone(edit);
     const token = ++series;
+    const cached = poseStrips.get(model);
+    frames = cached?.sequence === sequence ? cached.frames : new Map();
+    poseStrips.set(model, { sequence, frames });
     strip.replaceChildren();
     await draw();
     for (const f of [0, 20, 40, 60, 80, 100]) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
       if (!active() || token !== series) return;
       try {
-        const id = sequence + '/' + f;
-        if (!frames.has(id)) {
+        if (!frames.has(f)) {
+          // Give handles and input priority over painting the pose strip.
+          await new Promise((resolve) => {
+            if (window.requestIdleCallback) window.requestIdleCallback(resolve, { timeout: 350 });
+            else requestAnimationFrame(resolve);
+          });
+          if (!active() || token !== series) return;
           const d = await sample(f);
-          frames.set(id, thumbnail(d.parts, model.parts));
+          if (!active() || token !== series) return;
+          frames.set(f, thumbnail(d.parts, model.parts));
         }
-        if (!active() || token !== series) return;
         const b = action(f + '%', () => {
           frame = f;
           draw();
         });
         b.value = f;
-        b.prepend(frames.get(id));
+        b.prepend(frames.get(f));
         b.classList.toggle('chosen', frame === f);
         strip.append(b);
       } catch {

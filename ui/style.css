@@ -1797,7 +1797,8 @@ body.compact {
 }
 
 @container (height < 420px) and (height >= 240px) and (width >= 540px) {
-  body.compact:not(.focusView) #stage:not(:has(.painting)) :is(#bottomview, #topview) {
+  body.compact:not(.focusView) #stage:not(:has(.painting)) #bottomview,
+  body.compact:not(.focusView, .poseEditing) #stage:not(:has(.painting)) #topview {
     display: flex;
     top: 50%;
     bottom: auto;
@@ -2101,6 +2102,9 @@ body.compact.poseEditing #left,
 body.poseEditing #stage > :not(.ikStage, #view, #topview, #bottomview) {
   display: none !important;
 }
+body.poseEditing #view canvas {
+  object-fit: contain;
+}
 body.poseEditing #stage {
   grid-column: 1;
   grid-row: 1;
@@ -2189,7 +2193,8 @@ body.poseEditing #right {
   display: grid;
   place-items: center;
 }
-.ikStage .icon svg {
+.ikStage .icon svg,
+.ikTop .icon svg {
   width: 18px;
   height: 18px;
 }
@@ -2204,7 +2209,8 @@ body.poseEditing #right {
   background: var(--active);
   color: var(--accent);
 }
-.ikStage.ikPlaying :is(.ikHandles, .ikLines, .ikStatus, .ikModes, .ikTop, .ikGoal) {
+#stage:has(.ikStage:is(.ikPlaying, [inert])) #topview :is(.ikStatus, .ikTop),
+.ikStage.ikPlaying :is(.ikHandles, .ikLines, .ikModes, .ikGoal) {
   display: none;
 }
 .ikPanel select {
@@ -2360,28 +2366,25 @@ body.animating #analysis {
 .ikTop,
 .ikHint,
 .ikStatus {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  left: 14px;
-  top: 14px;
   font-size: 12px;
 }
-.ikHint {
-  bottom: 14px;
-  top: auto;
+.ikTop,
+.ikTop .toolRow {
+  flex: none;
+  flex-wrap: nowrap;
+  pointer-events: auto;
 }
 .ikHint,
 .ikStatus {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: #c3d0de;
   background: #10171eda;
   padding: 9px;
   border-radius: 7px;
-}
-.ikTop {
-  left: auto;
-  right: 14px;
+  margin-right: auto;
 }
 .ikStatus {
   color: #ffcb84;
@@ -2553,14 +2556,7 @@ body.compact.poseEditing .ikTop button.icon {
   width: 39px;
   height: 39px;
 }
-body.compact.poseEditing .ikTop {
-  right: 6px;
-  top: 6px;
-}
 body.compact.poseEditing .ikStatus {
-  left: 6px;
-  top: 6px;
-  max-width: calc(100% - 190px);
   font-size: 11px;
   padding: 6px;
 }
@@ -2691,11 +2687,11 @@ body:not(.compact) {
   --left-pane: calc(clamp(255px, 21vw, 338px) * var(--ui));
   --right-pane: calc(clamp(294px, 23vw, 358px) * var(--ui));
 }
+/* Resize the WebGL surface once. Slide the sidebar independently. */
 body:not(.compact) main {
   grid-template-columns: var(--left-pane) minmax(0, 1fr) var(--right-pane);
-  transition: grid-template-columns 0.26s ease;
 }
-body:not(.compact) :is(aside, header, footer, #topview, #bottomview, #analysis, .ikModes, .ikTop, .ikStatus),
+body:not(.compact) :is(aside, header, footer, #topview, #bottomview, #analysis, .ikModes),
 body.compact :is(#scroll, #save, #browserTools, #paint, .ikPanel),
 dialog {
   zoom: var(--ui);
@@ -2711,7 +2707,11 @@ dialog#studio {
 body:not(.compact) #left {
   min-width: 0;
   overflow: hidden;
-  transition: opacity 0.16s ease;
+  width: calc(var(--left-pane) / var(--ui));
+  z-index: 1;
+  transition:
+    translate 0.22s ease,
+    opacity 0.18s ease;
 }
 body:not(.compact).poseEditing main {
   grid-template-columns: 0px minmax(0, 1fr) var(--right-pane);
@@ -2723,6 +2723,7 @@ body:not(.compact).poseEditing #right {
   grid-column: 3;
 }
 body:not(.compact).poseEditing #left {
+  translate: -100% 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -2745,12 +2746,18 @@ body.poseEditing #stage :is(#topview, #bottomview),
 .ikStage.loaded {
   opacity: 1;
 }
-body:not(.compact) .ikTop {
-  right: 182px;
-  top: 21px;
+body.poseEditing #stage :is(#topview, #bottomview) {
+  flex-wrap: nowrap;
 }
-body:not(.compact) .ikStatus {
-  top: 19px;
+body.poseEditing #stage #topview {
+  gap: 10px;
+}
+body.poseEditing #stage :is(#topview .toolbar, #angles) {
+  flex: none;
+  flex-wrap: nowrap;
+}
+body.poseEditing #bottomview .spacer {
+  display: none;
 }
 @container (max-width:680px) {
   #bottomview {
@@ -2764,10 +2771,6 @@ body:not(.compact) .ikStatus {
   #topview {
     justify-content: flex-end;
   }
-  body:not(.compact) .ikTop {
-    top: 62px;
-    right: 16px;
-  }
 }
 @container (max-width:480px) {
   #topview .toolbar {
@@ -2778,11 +2781,61 @@ body:not(.compact) .ikStatus {
     display: none;
   }
 }
-body.compact.poseEditing #topview {
+/* The history row stays horizontal even on short landscape screens. */
+body.compact.poseEditing #stage #topview {
+  display: flex;
+  inset: 6px 6px auto;
+  transform: none;
+  width: auto;
+  gap: 6px;
+}
+body.compact.poseEditing #stage #topview .toolbar {
   display: none;
 }
+body.compact.poseEditing #stage #bottomview {
+  gap: 0;
+}
+@container (height >= 240px) and (height < 310px) and (width < 540px) {
+  body.compact.poseEditing #stage #bottomview {
+    display: flex;
+    justify-content: flex-end;
+    bottom: 4px;
+  }
+  body.compact.poseEditing #stage #angles {
+    margin: 0;
+  }
+  body.compact.poseEditing #stage #angles button {
+    min-width: 36px;
+    min-height: 32px;
+  }
+}
+@container (height < 420px) and (width >= 540px) {
+  body.compact.poseEditing #stage #bottomview {
+    top: calc(50% + 24px);
+  }
+}
+@container (height < 320px) and (width >= 540px) {
+  body.compact.poseEditing #stage #angles button {
+    min-height: 28px;
+    height: 28px;
+  }
+}
+@container (height < 240px) {
+  body.compact.poseEditing #stage .ikModes {
+    top: 52px;
+    flex-direction: row;
+    transform: none;
+  }
+  body.compact.poseEditing #stage .ikModes button.grip {
+    width: 17px;
+    height: 36px;
+  }
+  body.compact.poseEditing .ikModes .grip::before {
+    transform: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  body:not(.compact) :is(main, #left),
+  body:not(.compact) #left,
   .ikStage {
     transition: none;
   }
@@ -3780,7 +3833,7 @@ body.compact #editSize {
       #player,
       #suggestSplit,
       .edit input,
-      .ikStage .ikTop,
+      .ikTop,
       .ikPanel .tool,
       .studioBody select
     ) {
