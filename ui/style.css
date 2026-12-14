@@ -4502,3 +4502,202 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools, #gameBadg
 #terrainCount {
   margin-right: auto;
 }
+
+#reportProblem {
+  position: relative;
+}
+#problemBadge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 16px;
+  padding: 2px 4px;
+  line-height: 12px;
+  font-size: 10px;
+  font-weight: 750;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #15211f;
+}
+#message:not(.error) #reportError {
+  display: none;
+}
+#reportError {
+  color: inherit;
+  text-decoration: underline;
+  flex: none;
+}
+#problemDialog {
+  width: min(440px, calc(100vw - 20px));
+  max-width: calc(100% - 14px);
+  max-height: calc(100dvh - 26px);
+  padding: 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#problemDialog h2 {
+  margin: 0 36px 5px 0;
+  font-size: 19px;
+}
+#issueContext {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  margin: 0 0 17px;
+}
+#problemDialog label[for] {
+  font-size: 13px;
+  font-weight: 600;
+}
+#issueDescription {
+  display: block;
+  width: 100%;
+  margin: 7px 0 12px;
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 84px;
+  font: inherit;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--well);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#issueDescription:focus {
+  outline: 1px solid var(--accent);
+}
+#issueAttachments {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--well);
+  padding: 10px;
+}
+#issueAttachments > div {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+#issueSummary {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#issuePreview {
+  width: 26%;
+  height: 68px;
+  object-fit: contain;
+  background: #19242d;
+  border-radius: 5px;
+}
+#problemDialog .toggle {
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.35;
+  gap: 7px;
+  color: var(--fg);
+}
+#problemDialog .helper,
+#issueNotice {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+#issueNotice {
+  color: #ffcb98;
+}
+.issueActions {
+  display: flex;
+  gap: 8px;
+}
+#problemDialog .issueActions button {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 38px;
+  padding: 8px 4px;
+  font-size: 13px;
+}
+#problemDialog .issueActions svg {
+  width: 16px;
+  height: 16px;
+}
+#problemDialog button:disabled {
+  opacity: 0.5;
+}
+#issueQueue {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+#issueQueue summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+#issueList {
+  display: grid;
+  max-height: 27vh;
+  overflow: auto;
+  margin: 10px 0;
+}
+#issueList > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  padding: 5px 0;
+}
+#issueList span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+#issueList button {
+  padding: 9px 5px;
+  color: var(--accent);
+  flex: none;
+}
+#issueList button:last-child {
+  color: var(--muted);
+}
+@media (max-width: 480px) {
+  #problemDialog {
+    padding: 15px;
+  }
+  #issueDescription {
+    font-size: 16px;
+  }
+  #problemDialog .issueActions button {
+    font-size: 12px;
+  }
+}
+#extraImage {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+#extraImage button {
+  padding: 5px 0;
+  color: var(--accent);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#extraImage img {
+  width: 80px;
+  height: 46px;
+  object-fit: contain;
+  background: var(--well);
+  border-radius: 4px;
+}

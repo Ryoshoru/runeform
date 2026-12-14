@@ -59,6 +59,7 @@
         <i data-lucide="maximize-2"></i>
       </button>
       <button id="settingsButton" class="icon" title="Settings" aria-label="Settings"><i data-lucide="settings"></i></button>
+      <button id="reportProblem" class="icon" title="Report a problem (F8)" aria-label="Report a problem"><i data-lucide="bug"></i><span id="problemBadge" hidden></span></button>
       <button id="help" class="icon" title="Help and shortcuts" aria-label="Help">
         <i data-lucide="circle-help"></i>
       </button>
@@ -553,7 +554,7 @@
         <div id="message" hidden role="status">
           <div class="spinner"></div>
           <button id="cancel" hidden>Cancel to Original</button> <span></span
-          ><button hidden id="dismiss" class="icon" title="Dismiss"><i data-lucide="x"></i></button>
+          ><button id="reportError" title="Report this error">Report</button><button hidden id="dismiss" class="icon" title="Dismiss"><i data-lucide="x"></i></button>
         </div>
         <div id="bottomview">
           <button id="editSize" class="readout" title="Edit figure size" aria-label="Edit figure size"><span>Dimensions · mm <i data-lucide="pencil"></i></span><strong id="bounds">—</strong></button>
@@ -666,11 +667,48 @@
         <p id="cacheStatus" role="status"></p>
       </section>
     </dialog>
+    <dialog id="problemDialog" aria-labelledby="problemHeading">
+      <form method="dialog"><button class="icon" aria-label="Close report"><i data-lucide="x"></i></button></form>
+      <h2 id="problemHeading">Report a problem</h2>
+      <div id="issueContext"></div>
+      <label for="issueDescription">What went wrong?</label>
+      <textarea id="issueDescription" rows="4" maxlength="6000" placeholder="What did you do, what happened, and what did you expect?"></textarea>
+      <div id="issueAttachments">
+        <img id="issuePreview" alt="Captured 3D viewport" hidden />
+        <div>
+          <div id="issueSummary"></div>
+          <label class="toggle"><input id="issueImage" type="checkbox" />Include viewport image</label>
+          <label class="toggle" hidden><input id="issuePrivate" type="checkbox" /><span id="issuePrivateLabel"></span></label>
+        </div>
+      </div>
+      <div id="extraImage">
+        <input type="file" id="issuePicker" accept="image/png,image/jpeg,image/webp" hidden />
+        <img id="issueExtraPreview" alt="Attached screenshot" hidden />
+        <button id="attachImage">Attach a screenshot</button>
+        <span id="issuePasteHint">or paste one for UI bugs</span>
+      </div>
+      <p class="helper">Includes settings, recent actions, errors and browser details. Review images before sharing. Nothing is sent automatically.</p>
+      <div class="issueActions">
+        <button id="queueIssue" class="tool">Save for later</button>
+        <button id="downloadIssue" class="tool primary"><i data-lucide="download"></i>Download ZIP</button>
+      </div>
+      <p id="issueNotice" role="status" hidden></p>
+      <details id="issueQueue" hidden>
+        <summary id="issueTotal"></summary>
+        <div id="issueList"></div>
+        <div class="issueActions">
+          <button id="clearIssues" class="tool">Clear saved</button>
+          <button id="downloadIssues" class="tool primary">Download saved</button>
+        </div>
+        <p class="helper">Saved in this browser until cleared. Downloading keeps the saved copies.</p>
+      </details>
+    </dialog>
     <dialog id="about">
       <form method="dialog">
         <button class="icon" title="Close"><i data-lucide="x"></i></button>
       </form>
       <h2>Runeform 1.3</h2>
+      <button class="tool" id="reportHelp">Report a problem · F8</button>
 
       <p>
         Browse RuneScape 3 or Old School by name or ID. OSRS supports NPCs, items, scenery and raw models. Try Callisto for skeletal poses. Some textures and animation formats are unavailable. Choose Player to build an OSRS outfit from item IDs or import an RS3 appearance. Use the cache menu to change builds. The first

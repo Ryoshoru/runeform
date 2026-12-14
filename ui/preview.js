@@ -343,6 +343,16 @@ export function preview(host) {
       controls.update();
       render();
     },
+    reportFrame() {
+      dirty = true;
+      draw();
+      return {
+        canvas,
+        position: camera.position.toArray(),
+        target: controls.target.toArray(),
+        split: comparison ? split : null,
+      };
+    },
     snapshot() {
       dirty = true;
       draw();

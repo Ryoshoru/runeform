@@ -1,4 +1,5 @@
 import { letterOutlines } from './scripts/lettering.mjs';
+import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { mkdir, copyFile, rm, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -99,10 +100,23 @@ await copyFile(
 );
 await copyFile('node_modules/manifold-3d/manifold.wasm', outdir + '/manifold.wasm');
 
-const { license, dependencies } = JSON.parse(await readFile('package.json', 'utf8'));
+const { license, dependencies, version } = JSON.parse(await readFile('package.json', 'utf8'));
+// Identify the actual running bundle, including private builds and offline copies.
+const revision = process.env.GITHUB_SHA;
+const fingerprint = createHash('sha256');
+for (const file of ['app.js', 'work.js', 'style.css', 'index.html', pages ? 'cache.js' : 'server.cjs']) {
+  fingerprint.update(await readFile(outdir + '/' + file));
+}
+const html = await readFile(outdir + '/index.html', 'utf8');
+await writeFile(
+  outdir + '/index.html',
+  html.replace(
+    '</head>',
+    `<meta name="runeform-build" content="${version}+${fingerprint.digest('hex').slice(0, 12)}${/^[a-f0-9]{40}$/.test(revision) ? '.' + revision.slice(0, 12) : ''}"/></head>`,
+  ),
+);
 const rsmvRef = dependencies.alt1cache.split('/').pop();
 const source = 'https://github.com/Ryoshoru/runeform';
-const revision = process.env.GITHUB_SHA;
 const notices = [
   [
     'Runeform — Copyright (C) 2026 Runeform contributors',
@@ -155,7 +169,6 @@ await writeFile(outdir + '/notices.txt', notices.join('\n\n------------\n\n'));
 await copyFile('LICENSE', outdir + '/license.txt');
 
 if (pages) {
-  const { createHash } = await import('node:crypto');
   const { PNG } = await import('pngjs');
   const icons = [];
   // Rasterise the same hexagonal outline as the app header at install sizes.

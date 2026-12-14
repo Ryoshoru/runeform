@@ -2,6 +2,7 @@
 
 import os
 import sys
+from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
 
@@ -65,6 +66,16 @@ def exercise(page, url):
     ready()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
+    find("#reportProblem").tap()
+    assert find("#problemDialog").evaluate("e => e.scrollWidth === e.clientWidth")
+    assert find("#issueImage").is_checked()
+    find("#issueDescription").fill("Mobile viewport test")
+    with page.expect_download() as downloaded:
+        find("#downloadIssue").tap()
+    with ZipFile(downloaded.value.path()) as archive:
+        assert archive.read("issue-01/viewport.png").startswith(b"\x89PNG")
+        assert "issue-01/project.runeform" in archive.namelist()
+    find("#problemDialog").wait_for(state="hidden")
     if os.getenv("OSRS_LIVE") and find("#game button").count() == 2:
         panel("browse")
         original = find("#query").bounding_box()

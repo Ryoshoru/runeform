@@ -756,6 +756,21 @@ export function poseView(host, panel, box, create, action, changed) {
   }
   return {
     load,
+    reportFrame() {
+      cancelAnimationFrame(pendingRender);
+      drawScene();
+      return {
+        canvas: renderer.domElement,
+        position: camera.position.toArray(),
+        target: orbit.target.toArray(),
+        joint: chosen?.id,
+        tool: mode,
+        mirror: symmetry.checked,
+        limits: limits.checked,
+        allJoints: all.checked,
+        handles: show.checked,
+      };
+    },
     showFrame(data) {
       if (gizmo.object) gizmo.detach();
       clearTimeout(timer);

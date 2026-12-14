@@ -7,7 +7,7 @@ import { paintSurface } from './strokes.js';
 // the expensive boolean union, painting and shell checks once on Apply.
 export function terrainEditor(
   { scene, camera, controls, canvas, render, directions },
-  { surface, figure, translation = [0, 0], marks },
+  { surface, figure, translation = [0, 0], marks, key },
   saved,
   done,
 ) {
@@ -290,7 +290,9 @@ export function terrainEditor(
     info();
     render();
   });
+  canvas.terrainDraft = () => ({ hills, marks: [...patches], key, painted });
   function close(apply) {
+    delete canvas.terrainDraft;
     controller.abort();
     cancelAnimationFrame(frame);
     panel.hidden = true;
@@ -309,6 +311,7 @@ export function terrainEditor(
   on($('terrainApply'), 'click', () => close(true));
   on($('terrainCancel'), 'click', () => close(false));
   on(window, 'keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') close(false);
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') undo();
     else return;

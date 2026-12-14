@@ -6,7 +6,7 @@
 - **Build a scene** · [Projects](#projects-and-the-gallery) · [Pose studio](#pose-studio-and-scenes) · [Display bases](#poses-and-display-bases)
 - **Prepare a print** · [Presets](#print-presets) · [Smoothing](#smoothing) · [Texture cutouts](#physical-texture-cutouts) · [Loose pieces](#review-and-export-loose-pieces) · [Splitting](#split-a-connected-print) · [Resin](#sla-resin)
 - **Add colour** · [Textures](#view-the-original-textures) · [Filament matching](#matching-your-own-filaments) · [Painting](#paint-the-print-surface) · [Colour export](#colour-workflow)
-- **Reference** · [Limitations](#geometry-and-limitations) · [GitHub Pages](#github-pages) · [Development](#development) · [Attribution](#attribution-and-use)
+- **Reference** · [Report a problem](#report-a-problem) · [Limitations](#geometry-and-limitations) · [GitHub Pages](#github-pages) · [Development](#development) · [Attribution](#attribution-and-use)
 
 Runeform runs in the browser or on desktop using [Skillbert’s RSMV](https://github.com/skillbert/rsmv) decoder, [OpenRS2](https://archive.openrs2.org/) snapshots and Three.js. No in-game plugin or account login is needed.
 
@@ -17,6 +17,14 @@ Use the launch link above in a current browser with WebGL 2 and WebAssembly. No 
 - Runeform uses IndexedDB to reuse downloads when available. Choose **Settings → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
 - For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
 - The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
+
+## Report a problem
+
+Click the bug icon beside Help or press **F8** while the problem is visible. Describe what you expected and what happened. Runeform captures the current state when you open the form, including pending pose or terrain edits. **Download ZIP** exports just this issue. For a testing session, choose **Save for later** for each problem, then open **Saved reports → Download saved**. The badge shows the number saved in this browser. The queue holds up to 20 reports or 40 MB. Downloading leaves them in place until you remove them or clear site data.
+
+- Check **Include viewport image** for an automatic 3D snapshot. For a sidebar or toolbar problem, take a screenshot before opening the form and paste it or choose **Attach a screenshot**.
+- Each folder contains a description, diagnostics and, when available, a project you can extract and open through **Projects → Open file**. Rebuilding needs the same cache. Diagnostics include the build, browser, viewport, selected tools, recent control changes and errors.
+- Player appearance and custom nameplate text are opt-in. The viewport image starts off for those scenes. Player projects need appearance data to reopen. Review attachments before sharing the ZIP. Reports stay local and never submit a GitHub issue automatically.
 
 ## Projects and the gallery
 

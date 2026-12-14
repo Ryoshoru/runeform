@@ -1,3 +1,4 @@
+import { problemReports, problem, activity } from './problemReports.js';
 import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
@@ -13,6 +14,7 @@ import { request as browserRequest } from '../browser/client.js';
 import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
+  Bug,
   Columns2,
   Settings,
   Pencil,
@@ -78,6 +80,7 @@ createIcons({
   icons: {
     User,
     Boxes,
+    Bug,
     Columns2,
     Settings,
     Pencil,
@@ -549,6 +552,7 @@ $('modes').onclick = (e) => {
 };
 const names = { player: 'Player', npc: 'NPC', loc: 'Scenery', item: 'Item', model: 'Raw model' };
 function message(text, error = false) {
+  if (error) problem(text, { type: 'app' });
   $('message').hidden = !text;
   $('message').classList.toggle('error', error);
   $('message').querySelector('span').textContent = text;
@@ -684,8 +688,20 @@ if (__PAGES__) {
   };
 }
 async function api(endpoint, params = {}) {
-  if (__PAGES__) return browserRequest(endpoint, { kind, source: $('source').value, ...params });
-  const url = '/api/' + endpoint + '?' + new URLSearchParams({ kind, source: $('source').value, ...params });
+  if (['model', 'poses', 'pose', 'sources'].includes(endpoint)) {
+    activity(endpoint, {
+      kind: params.kind ?? kind,
+      source: params.source ?? $('source').value,
+      id: /^\d{1,7}$/.test(params.id) ? Number(params.id) : undefined,
+      sequence: Number(params.sequence) || undefined,
+      variant: params.variant,
+    });
+  }
+  const query = { kind, source: $('source').value, ...params };
+  return __PAGES__ ? browserRequest(endpoint, query) : localRequest(endpoint, query);
+}
+async function localRequest(endpoint, query) {
+  const url = '/api/' + endpoint + '?' + new URLSearchParams(query);
   const r = await fetch(url);
   const data = await r.json();
   if (!r.ok) throw Error(data.error);
@@ -852,6 +868,7 @@ $('avatarFile').onchange = async () => {
   }
 };
 function avatarError(msg) {
+  problem(msg, { type: 'player import' });
   show('avatarError', msg);
   $('avatarError').hidden = false;
 }
@@ -1855,7 +1872,11 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   worker.onmessage = ({ data: r }) => {
     if (r.editor) {
       block('');
-      const panels = [$('panels'), document.querySelector('header'), $('dock')];
+      const panels = [
+        $('panels'),
+        ...document.querySelectorAll('header > :not(#reportProblem,#help)'),
+        $('dock'),
+      ];
       const hidden = $('view').hidden;
       $('view').hidden = false;
       try {
@@ -2406,6 +2427,119 @@ async function boot() {
     fail(e);
   }
 }
+// Take one immutable copy before the report dialog changes focus. Opening a
+// report must not commit an animation, finish a brush or change undo history.
+function captureProblem() {
+  const stage = document.querySelector('.ikStage');
+  const terrain = $('view').querySelector('canvas')?.terrainDraft?.();
+  let frame;
+  try {
+    frame = stage ? stage.reportState?.() : view?.reportFrame();
+  } catch {
+    /* WebGL may be the failing component. */
+  }
+  const { canvas, pose, ...camera } = frame ?? {};
+  const game = document.body.classList.contains('oldschool') ? 'OSRS' : 'RS3';
+  const player = sources.some((m) => m.kind === 'player');
+  const label = model
+    ? model.kind === 'player'
+      ? 'Player'
+      : model.name + ' · ' + model.kind + ' ' + model.id
+    : 'No model';
+  const workspace = stage
+    ? 'Pose Studio'
+    : terrain
+      ? 'Sculpt & connect'
+      : stopCompare
+        ? 'Compare'
+        : !$('paintTools').hidden
+          ? 'Paint'
+          : !$('analysis').hidden
+            ? 'Inspect'
+            : planIndex != null
+              ? 'Split'
+              : 'Model';
+  const values = settings();
+  const privateScene = player || !!values.baseName;
+  const { baseName, ...safeFields } = values;
+  const diagnostics = {
+    game,
+    source: $('source').value,
+    workspace,
+    mode,
+    preset,
+    format,
+    busy,
+    ready,
+    platform: __PAGES__ ? 'pages' : 'local',
+    models: model
+      ? sources.map(({ kind, id, variant }) => ({ kind, id: kind === 'player' ? 'avatar' : id, variant }))
+      : [],
+    fields: safeFields,
+    view: camera,
+    ui: {
+      theme: document.documentElement.dataset.theme,
+      scale: $('interfaceScale').value,
+      lighting: $('lightPreset').value,
+      wire: $('wire').classList.contains('on'),
+      grid: $('grid').classList.contains('on'),
+      mobile: mobile.active,
+      panel: document.body.dataset.panel,
+      dialog: document.querySelector('dialog[open]')?.id,
+      overlay: $('overlay').value,
+      section: $('section').value,
+      splitIndex: planIndex,
+      exportPreview: previewingFile,
+      separateFiles: $('separateFiles').checked,
+      slicerProject: $('slicerProject').checked,
+      splitPlane: planIndex != null ? $('plane').value : undefined,
+      paintTool: $('tool').value,
+      paintDiameter: $('diameter').value,
+      terrainTool: terrain ? $('terrainMode').value : undefined,
+      radius: terrain ? $('hillRadius').value : undefined,
+      height: terrain ? $('hillHeight').value : undefined,
+    },
+    pose: pose ?? poseState,
+    playing: animating,
+    mesh: currentMesh
+      ? {
+          size: currentMesh.size,
+          triangles: currentMesh.faces.length / 3,
+          open: currentMesh.open,
+          edgeConflicts: currentMesh.bad,
+          shells: currentMesh.shells,
+          intersections: currentMesh.crossing,
+          base: currentMesh.baseSize,
+          contacts: currentMesh.contactCount,
+        }
+      : null,
+  };
+  let project = null;
+  if (model && parts.length && brush) {
+    try {
+      const data = structuredClone(capture());
+      if (pose) data.pose = structuredClone(pose);
+      else if (animating && data.pose) data.pose.percent = Number($('percent').value);
+      if (terrain) {
+        data.hills = structuredClone(terrain.hills);
+        data.contactPaint = terrain.marks.length ? { key: terrain.key, marks: terrain.marks } : null;
+        if (terrain.painted && data.contactPaint) data.fields.connectFeet = true;
+      }
+      checkProject(data);
+      project = data;
+    } catch {
+      diagnostics.invalidProject = true;
+    }
+  }
+  return {
+    diagnostics: structuredClone(diagnostics),
+    project,
+    canvas,
+    privateScene,
+    label: [game, label, workspace].join(' · '),
+  };
+}
+problemReports(captureProblem);
 boot();
 if (__PAGES__ && 'serviceWorker' in navigator) {
   navigator.serviceWorker

@@ -258,6 +258,12 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
       },
       { once: true },
     );
+    stage.reportState = () => ({
+      ...view.reportFrame(),
+      pose: { sequence, percent: player.active ? Number(input.value) : frame, edit: edits },
+      playing: player.active,
+      tab: content.dataset.tab,
+    });
     panel.append(library);
   } catch (error) {
     content.classList.add('ikError');
