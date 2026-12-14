@@ -4,7 +4,7 @@
 
 - **Get started** · [First print](#try-a-first-print) · [Old School RuneScape](#old-school-runescape) · [Player import](#import-a-player) · [Phones and foldables](#phones-and-foldables) · [Windows setup](#start-on-windows)
 - **Build a scene** · [Projects](#projects-and-the-gallery) · [Pose studio](#pose-studio-and-scenes) · [Display bases](#poses-and-display-bases)
-- **Prepare a print** · [Presets](#print-presets) · [Smoothing](#smoothing) · [Loose pieces](#review-and-export-loose-pieces) · [Splitting](#split-a-connected-print) · [Resin](#sla-resin)
+- **Prepare a print** · [Presets](#print-presets) · [Smoothing](#smoothing) · [Texture cutouts](#physical-texture-cutouts) · [Loose pieces](#review-and-export-loose-pieces) · [Splitting](#split-a-connected-print) · [Resin](#sla-resin)
 - **Add colour** · [Textures](#view-the-original-textures) · [Filament matching](#matching-your-own-filaments) · [Painting](#paint-the-print-surface) · [Colour export](#colour-workflow)
 - **Reference** · [Limitations](#geometry-and-limitations) · [GitHub Pages](#github-pages) · [Development](#development) · [Attribution](#attribution-and-use)
 
@@ -140,7 +140,7 @@ For non-player models select another cache under **Settings → Comparison** to 
 
 ## Review an export
 
-The export panel summarises what your file contains. For a textured model going to 3MF, choose **Preview export** to see the sampled triangle colours. For a coloured model going to STL, it shows the bare geometry. Exit the preview to restore your original view. The preview leaves the file settings, paint and camera alone.
+The viewport already shows the export mesh. A preview button appears only when the file will look different. **Show 3MF colours** replaces the original textures with sampled triangle colours. **Show STL** hides all colour and textures. Exit the preview to restore your original view. The preview leaves the file settings, paint and camera alone.
 
 Open the mesh status next to **Export** for counts and loose-piece review. On phones the details appear directly in **Export**. Edge checks alone cannot guarantee a successful print. Verify the sliced layers.
 
@@ -152,13 +152,13 @@ New models open in **Full colour**. Select **Original** or **Clean** and choose 
 - **3MF** uses sampled face colours. **STL** contains the triangles only. In Full colour, Original and Clean keep the underlying triangles at transparent pixels.
 - Filaments, Mono, FDM solid and SLA resin show the printable triangles. For supported skillcapes these modes trace the small transparent emblem layer into a shallow relief. Other decals and printed detail inside the icon can still lose colour or disappear at small sizes. Check loose pieces and the sliced preview. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
 
-## Physical texture cutouts (beta)
+## Physical texture cutouts
 
-For the King Black Dragon, select **FDM solid → Advanced settings → Physical texture cutouts** and look at the wings from **Top**. This option is also available for SLA. It appears on models with suitable material types. It starts off and resets when you choose a new preset or replace the assembly.
+In **Print setup → Print preset**, choose **FDM solid** or **SLA resin**. On a model with a suitable transparent texture, enable **Physical texture cutouts**. Try the RS3 King Black Dragon (NPC 50) and look at the wings from **Top**. The status below the switch tells you whether Runeform found printable openings. Cutouts start off and are reset when you replace the assembly or choose a new quality preset.
 
-Runeform samples the source UVs and texture alpha, removes small details and cuts a shallow opening through the sealed surface before local reinforcement, base fusion and hollowing. The extra edges inherit the originating face colour. You can export the result as STL, 3MF or GLB. The mesh remains independent of the selected colour mode.
+Runeform samples the texture at the figure’s print scale and filters out tiny openings. It cuts each sealed component before joining the model, so a separate surface behind the wing stays intact. The new edges inherit the source face colour. The cuts are geometry in STL, 3MF and GLB, independent of colour mode.
 
-This is an approximation. The filter suppresses small holes, thick areas can end up with recesses, and a nearby surface can be cut. Smoothing changes the surface relative to the original UVs. Check both sides, look for loose fragments and inspect the sliced layers. At 120 mm with 0.5 mm sheets and no smoothing, NPC 50 on snapshot 2798 went from 12,198 to 17,142 faces. The Fine detail mesh stayed in one shell with zero open edges and edge conflicts. It still had intersections.
+Check both sides with **Inspect print** and review the sliced layers. Thick areas may only get recesses. Folded surfaces in the same component can still overlap the cut, and smoothing can change its outline. If a detail is missing, try increasing the figure size. In a 120 mm test with the Balanced FDM preset and smoothing off, the dragon on snapshot 2798 went from 12,198 to 19,784 triangles. It had one shell and no open edges or edge conflicts, but the intersection check still flagged faces.
 
 ## Review and export loose pieces
 
@@ -174,13 +174,19 @@ Use **Attach to body** to restore a detail with a permanent bridge to the neares
 
 ## Split a connected print
 
-Choose FDM or SLA, keep one connected group and select **Preview automatic split** in Export. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
+Choose FDM or SLA, keep one connected group and select **Print setup → Model parts → Preview automatic split**. This option is available for 3MF and STL. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
 
 The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut.
 
 ## Print presets
 
-Choose **FDM solid** or **SLA resin** in Print setup. The preset summary tells you which changes will be applied to the preview and export. These are starting points. Check fine details and supports in the slicer.
+The numbered sections in **Print setup** follow the order of a typical print. You can return to any section.
+
+1. **Print preset** — Choose **FDM solid** or **SLA resin**, set the figure size and pick a quality profile. Adjust smoothing and texture cutouts here. The summary shows which repairs will run.
+2. **Display base** — Optionally choose a shape, surface and nameplate.
+3. **Model parts** — Review loose pieces or preview an automatic split when the mesh supports it.
+
+Choose the file format in **Export**. Check fine details and supports in the slicer.
 
 | Mode | Preset | When to use it |
 | --- | --- | --- |
@@ -254,9 +260,9 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 ![Eight terrain samples with continuous relief around the walls](terrain.png)
 
-Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. **Shuffle** generates another arrangement and saves the variation in the project. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
+Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. Use the arrows beside **Surface pattern** to browse numbered variations. Go back one step to restore the previous layout. The project saves the pattern number. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
 
-Under **Size and edges**, **Wrap sides** is on by default. It rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border separates the top and side details. Enter a short name to extend the front of the base with a matching surface and a level area for the letters. Choose **Pixel** (Jersey 10) or **Modern** (Inter Bold). Check small letter strokes in the slicer.
+Under **Size and edges**, **Wrap sides** is on by default. It rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border separates the top and side details. Enter a short name to extend the front of the base with a matching surface and a level area for the letters. Choose **Pixel** (Jersey 10), **Modern** (Inter Bold) or **Smooth**. Smooth extrudes the outlines of Inter directly, including the openings in letters. Names with characters outside the bundled Latin font fall back to Modern. Check small letter strokes in the slicer.
 
 Try a 5–6 mm base with wrapped lava fissures and a dark base colour, or a slim raised border around temple rings. Height is measured before the raised relief, which adds up to about 1.2 mm. Check the figure’s contact with the finished surface. Complex terrain adds triangles and can slow down processing, especially with a second colour. Older projects using the previous terrain generator rebuild with the new relief. Review any face-specific paint and loose-piece choices after loading.
 

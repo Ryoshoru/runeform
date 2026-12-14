@@ -1,3 +1,4 @@
+import { letterOutlines } from './scripts/lettering.mjs';
 import { build } from 'esbuild';
 import { mkdir, copyFile, rm, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -76,18 +77,26 @@ await bundle({
   format: 'esm',
   external: ['node:module'],
   target: 'es2022',
-  define: { __PAGES__: String(pages) },
+  define: { __PAGES__: String(pages), __LETTER_GLYPHS__: JSON.stringify(letterOutlines()) },
   minify: pages,
   outdir,
 });
-await Promise.all(
-  ['index.html', 'style.css', 'launcher.webp'].map((name) => copyFile('ui/' + name, outdir + '/' + name)),
-);
+await Promise.all(['index.html', 'launcher.webp'].map((name) => copyFile('ui/' + name, outdir + '/' + name)));
+// Keep the decorative frames self-contained in both offline builds.
+let css = await readFile('ui/style.css', 'utf8');
+for (const name of ['slab.svg', 'castle.svg']) {
+  const svg = await readFile('ui/' + name);
+  css = css.replace('./' + name, 'data:image/svg+xml;base64,' + svg.toString('base64'));
+}
+await writeFile(outdir + '/style.css', css);
 await copyFile(
   'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2',
   outdir + '/inter.woff2',
 );
-await copyFile('node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2', outdir + '/jersey.woff2');
+await copyFile(
+  'node_modules/@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2',
+  outdir + '/jersey.woff2',
+);
 await copyFile('node_modules/manifold-3d/manifold.wasm', outdir + '/manifold.wasm');
 
 const { license, dependencies } = JSON.parse(await readFile('package.json', 'utf8'));

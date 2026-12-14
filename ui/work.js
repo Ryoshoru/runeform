@@ -141,14 +141,14 @@ self.onmessage = async ({ data }) => {
       }
     }
     const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
-    const kept = preset === 'clean' && !baked ? [] : null;
+    const kept = (preset === 'clean' && !baked) || data.cutouts ? [] : null;
     result =
       baked || preset !== 'raw'
         ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
         : overridden
           ? { ...original, colors: input }
           : original;
-    if (kept && result.removed) result.textureParents = new Uint32Array(kept);
+    if (preset === 'clean' && kept && result.removed) result.textureParents = new Uint32Array(kept);
     // Keep references in the print coordinate frame. Every smoothing pass
     // and the final wall repair can re-centre, ground and scale the figure.
     // Only transform coordinates, never change the reference topology.
@@ -160,18 +160,21 @@ self.onmessage = async ({ data }) => {
         part.size = part.max.map((x, i) => x - part.min[i]);
       }
     };
-    if (data.levels)
-      result = subdivide(result, data.levels, length, data.smoothMethod, (transform) => {
-        followFit(transform);
-        if (data.cutouts) for (let i = 0; i < xyz.length; i++) xyz[i] = transform(xyz[i], i);
-      });
+    if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod, followFit);
+    let cutFaces = 0;
     const changes = [];
     if (baked) changes.push('Cape emblem traced from texture');
     if (solid) {
       const masks = data.cutouts
-        ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked)
+        ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked, {
+            kept,
+            parents: baked?.parents,
+            levels: data.smoothMethod === 'taubin' ? 0 : data.levels,
+            smoothed: result,
+          })
         : [];
       result = await repair(result, length, data.wall, masks, followFit);
+      cutFaces = result.cutFaces ?? 0;
       if (data.cutouts)
         changes.push(
           result.cutFaces
@@ -240,6 +243,7 @@ self.onmessage = async ({ data }) => {
       excluded,
       attached,
       printPreset: solid,
+      cutFaces,
       sourceMesh: (solid && review?.items.length > 1) || active !== result ? result : null,
       changes,
       size: bounds(active.verts).size,

@@ -78,6 +78,7 @@ def exercise(page, url):
         layout(344, 818)
     panel("save")
     find('#formats button[value="stl"]').tap()
+    assert find("#previewFile").inner_text() == "Show STL"
     find("#previewFile").tap()
     assert find("#exitPreview").is_visible()
     find("#exitPreview").tap()
@@ -175,6 +176,9 @@ def exercise(page, url):
             assert find("#triangles").inner_text() == original
     find('#presets button[value="solid"]').tap()
     ready()
+    assert find("#printSetup #cutouts").is_visible()
+    assert not find("#advanced #cutouts").count()
+    assert find("#printSetup #suggestSplit").is_visible()
     find("#printProfile").select_option("detail")
     ready()
     panel("print")
@@ -208,7 +212,12 @@ def exercise(page, url):
     ready()
     assert "pin" in find("#pinInfo").inner_text()
     assert "ZIP" in find("#export").inner_text()
-    find("#whole").click()
+    layout(344, 818)
+    panel("save")
+    assert "ZIP" in find("#export").inner_text()
+    panel("print")
+    assert find("#splitPlan").is_visible()
+    find("#whole").tap()
     assert find("#triangles").inner_text() == original
     assert not errors, errors
 

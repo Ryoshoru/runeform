@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 800" preserveAspectRatio="none">
+  <!-- One continuous chiselled perimeter, stretched over the entire panel. -->
+  <defs>
+    <linearGradient id="stone" x2=".28" y2="1">
+      <stop stop-color="#393633"/><stop offset=".43" stop-color="#302e2b"/><stop offset="1" stop-color="#282623"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#100f0e"/><stop offset=".016" stop-color="#292724"/>
+      <stop offset=".043" stop-color="#48443d"/><stop offset=".053" stop-color="#24221e"/>
+      <stop offset=".946" stop-color="#191714"/><stop offset=".966" stop-color="#383631"/>
+      <stop offset=".99" stop-color="#242320"/><stop offset="1" stop-color="#0e0d0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="300" height="800" fill="url(#rim)"/>
+  <path fill="#131211" d="M3 0L295 2 300 13 287 9 271 11 190 6 161 10 101 7 28 11 4 15Z"/>
+  <path fill="#504c46" d="M4 13L9 4 29 6 95 4 146 6 182 3 247 5 282 4 292 9 278 18 143 17 26 15 10 74 5 54Z"/>
+  <path fill="url(#stone)" d="M12 14L32 10 91 9 137 11 187 8 207 10 265 9 285 13
+    289 36 286 63 289 135 285 150 291 186 289 227 286 287 289 329 287 388 291 439
+    289 451 289 529 286 571 291 594 289 640 286 653 290 714 287 736 289 778 281 789
+    240 788 227 792 182 789 158 791 110 787 80 789 19 787 11 778 10 725 14 689 10 630
+    11 613 8 593 12 552 9 515 13 502 11 460 12 431 8 414 12 381 10 303 13 287 10 232
+    14 213 9 180 12 166 10 96 14 84 10 55Z"/>
+  <path fill="#c6bda8" opacity=".14" d="M4 141L12 166 9 180 5 192ZM9 515L13 502 10 459 6 492ZM8 591L13 542 7 568ZM278 10L289 36 286 63 292 29ZM289 227L286 287 291 305ZM287 388L291 439 289 451 294 431ZM286 653L290 714 293 693Z"/>
+  <path fill="#100e0b" opacity=".34" d="M14 84L10 96 5 75ZM10 232L14 213 10 198 7 216ZM12 381L8 414 14 435ZM11 613L14 689 7 644ZM285 150L291 186 295 167 289 135ZM286 571L291 594 294 547ZM287 736L289 778 294 761Z"/>
+  <path fill="#191815" d="M0 784L11 778 19 787 80 789 110 787 158 791 182 789 227 792 240 788 281 789 289 778 300 789V800H0Z"/>
+  <path fill="#524d45" d="M12 791L80 789 110 787 102 790 60 793ZM182 789L227 792 200 793ZM240 788L281 789 281 791 251 791Z"/>
+</svg>

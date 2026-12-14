@@ -20,6 +20,22 @@ function diffuse(image, layer) {
 
 // Each subdivision emits four children in this order. Interpolate within
 // the parent triangle so UV seams never leak across material boundaries.
+const mid = (a, b) => a.map((x, i) => (x + b[i]) / 2);
+function emitTriangle(a, b, c, depth, visit) {
+  if (!depth) return visit(a, b, c);
+  const ab = mid(a, b),
+    bc = mid(b, c),
+    ca = mid(c, a);
+  emitTriangle(a, ab, ca, depth - 1, visit);
+  emitTriangle(ab, b, bc, depth - 1, visit);
+  emitTriangle(ca, bc, c, depth - 1, visit);
+  emitTriangle(ab, bc, ca, depth - 1, visit);
+}
+export function textureTriangles(data, j, levels, visit) {
+  const view = (i) => (data.subarray ? data.subarray(i, i + 6) : data.slice(i, i + 6));
+  emitTriangle(view(j), view(j + 6), view(j + 12), levels, visit);
+}
+
 export function textureGeometry(original, parts, hideMarkers, levels, sourceFaces, textureParents) {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', original.attributes.position);
@@ -44,21 +60,10 @@ export function textureGeometry(original, parts, hideMarkers, levels, sourceFace
     uv.set(v.subarray(4, 6), cursor * 2);
     cursor++;
   }
-  const mid = (a, b) => a.map((x, i) => (x + b[i]) / 2);
-  function face(a, b, c, depth) {
-    if (!depth) {
-      corner(a);
-      corner(b);
-      corner(c);
-      return;
-    }
-    const ab = mid(a, b),
-      bc = mid(b, c),
-      ca = mid(c, a);
-    face(a, ab, ca, depth - 1);
-    face(ab, b, bc, depth - 1);
-    face(ca, bc, c, depth - 1);
-    face(ab, bc, ca, depth - 1);
+  function emit(a, b, c) {
+    corner(a);
+    corner(b);
+    corner(c);
   }
   function group(start, layer, image, translucent) {
     if (start === cursor) return;
@@ -110,7 +115,7 @@ export function textureGeometry(original, parts, hideMarkers, levels, sourceFace
       for (let j = 0; j < data.length; j += 18, index++)
         if (!skip.has(index) && included()) {
           translucent ||= Math.min(data[j + 3], data[j + 9], data[j + 15]) < 1;
-          face(data.subarray(j, j + 6), data.subarray(j + 6, j + 12), data.subarray(j + 12, j + 18), levels);
+          textureTriangles(data, j, levels, emit);
         }
       group(start, layer, part.maps[layer.id], translucent);
     }

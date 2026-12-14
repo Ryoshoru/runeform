@@ -187,204 +187,221 @@
             </section>
             <section id="printSetup">
               <h2>Print setup</h2>
-              <div class="segment" id="presets">
-                <button value="raw" class="on">Original</button><button value="clean">Clean</button
-                ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
-              </div>
-              <label class="row" id="figureSize" title="Scale the combined model before adding the display base">
-                <span>Figure size <small>Longest side</small></span>
-                <span class="field"><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span>
-              </label>
-              <p id="description">Keep the original triangles at the selected scale.</p>
-
-              <div id="profilePanel" hidden>
-                <div class="row">
-                  <label for="printProfile">Print preset</label>
-                  <span id="modified" hidden
-                    >Modified
-                    <button type="button" id="resetProfile" title="Restore this preset’s settings">
-                      Reset
-                    </button></span
-                  >
+              <div class="printStep">
+                <h3 class="stepTitle"><span>1</span>Print preset</h3>
+                <div class="segment" id="presets">
+                  <button value="raw" class="on">Original</button><button value="clean">Clean</button
+                  ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
                 </div>
-                <select id="printProfile" aria-describedby="profileSummary"></select>
-                <p id="profileSummary" aria-live="polite"></p>
+                <label class="row" id="figureSize" title="Scale the combined model before adding the display base">
+                  <span>Figure size <small>Longest side</small></span>
+                  <span class="field"><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span>
+                </label>
+                <p id="description">Keep the original triangles at the selected scale.</p>
+
+                <div id="profilePanel" hidden>
+                  <div class="row">
+                    <label for="printProfile">Quality</label>
+                    <span id="modified" hidden
+                      >Modified
+                      <button type="button" id="resetProfile" title="Restore this preset’s settings">
+                        Reset
+                      </button></span
+                    >
+                  </div>
+                  <select id="printProfile" aria-describedby="profileSummary"></select>
+                  <p id="profileSummary" aria-live="polite"></p>
+                </div>
+                <div id="basicSettings">
+                  <label id="fdmSettings" hidden
+                    >Nozzle<select id="nozzle">
+                      <option value="0.2">0.2 mm</option>
+                      <option value="0.4" selected>0.4 mm</option>
+                      <option value="0.6">0.6 mm</option>
+                      <option value="0.8">0.8 mm</option>
+                    </select></label
+                  >
+                  <label
+                    class="row" id="smoothingSetting"
+                    title="Smooth the physical mesh while protecting sharp edges."
+                  >
+                    Mesh smoothing<select id="levels">
+                      <option value="0">Off</option>
+                      <option value="1">Light · 4× faces</option>
+                      <option value="2">Fine · 16× faces</option>
+                    </select>
+                  </label>
+                  <label class="row" id="smoothRow" hidden>Method
+                    <select id="smoothMethod">
+                      <option value="pn">Preserve points</option>
+                      <option value="loop">Loop · round</option>
+                      <option value="taubin">Taubin · relax</option>
+                    </select>
+                  </label>
+                </div>
+                <p id="smoothHint" class="helper" hidden></p>
+                <div id="cutoutOptions" hidden>
+                  <label class="toggle"><input id="cutouts" type="checkbox" />Physical texture cutouts</label>
+                  <p class="helper" id="cutoutStatus" role="status"></p>
+                </div>
+                <details id="advanced" hidden>
+                  <summary>Advanced settings</summary>
+                  <label class="row"
+                    >Sheet thickness<span class="field"
+                      ><input type="number" id="wall" min="0.1" max="5" step="0.05" value="0.5" />mm</span
+                    ></label
+                  >
+                  <p id="wallHint">Only open sheets gain thickness. Overlapping sheets can be thicker.</p>
+                  <label class="row"
+                    >Wall target<span class="field"
+                      ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
+                    ></label
+                  >
+                  <p class="helper" id="targetHint"></p>
+                  <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
+                  <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
+                  <p class="helper" id="changes" hidden></p>
+                  <div id="resinSettings" hidden>
+                    <label class="toggle"
+                      ><input type="checkbox" id="hollow" />Hollow and drill two holes</label
+                    >
+                    <div id="drainSettings" hidden>
+                      <label class="row"
+                        >Shell wall<span class="field"
+                          ><input
+                            type="number"
+                            id="shellWall"
+                            min="0.6"
+                            max="10"
+                            step="0.1"
+                            value="2"
+                          />mm</span
+                        ></label
+                      >
+                      <label class="row"
+                        >Hole diameter<span class="field"
+                          ><input type="number" id="drain" min="1" max="12" step=".1" value="3" />mm</span
+                        ></label
+                      >
+                      <label class="row"
+                        >Drill from<select id="axis">
+                          <option value="z">Bottom · Z</option>
+                          <option value="y">Front · Y</option>
+                          <option value="x">Left · X</option>
+                        </select></label
+                      >
+                      <label class="row"
+                        >Openings<select id="vent">
+                          <option value="bottom">Same side</option>
+                          <option value="top">Opposite sides</option>
+                        </select></label
+                      >
+                      <p class="helper">
+                        Largest cavity only. Inspect the holes in section and keep them clear of the build
+                        plate.
+                      </p>
+                      <p id="cavity" class="helper" hidden></p>
+                    </div>
+                  </div>
+                </details>
               </div>
-              <div id="basicSettings">
-                <label id="fdmSettings" hidden
-                  >Nozzle<select id="nozzle">
-                    <option value="0.2">0.2 mm</option>
-                    <option value="0.4" selected>0.4 mm</option>
-                    <option value="0.6">0.6 mm</option>
-                    <option value="0.8">0.8 mm</option>
-                  </select></label
-                >
-                <label
-                  class="row" id="smoothingSetting"
-                  title="Smooth the physical mesh while protecting sharp edges."
-                >
-                  Mesh smoothing<select id="levels">
-                    <option value="0">Off</option>
-                    <option value="1">Light · 4× faces</option>
-                    <option value="2">Fine · 16× faces</option>
-                  </select>
-                </label>
-                <label class="row" id="smoothRow" hidden>Method
-                  <select id="smoothMethod">
-                    <option value="pn">Preserve points</option>
-                    <option value="loop">Loop · round</option>
-                    <option value="taubin">Taubin · relax</option>
-                  </select>
-                </label>
-                <label id="baseRow" hidden
-                  >Display base<select id="base">
+              <div class="printStep">
+                <label class="stepTitle" id="baseRow" hidden>
+                  <span>2</span>Display base<select id="base">
                     <option value="off">None</option>
                     <option value="round">Round</option>
                     <option value="oval">Oval</option>
                     <option value="rectangle">Rectangle</option>
                   </select></label
                 >
-              </div>
-              <p id="smoothHint" class="helper" hidden></p>
-              <div id="baseSettings" hidden>
-                <div class="baseLine">
-                  <select id="terrain" aria-label="Surface">
-                    <option value="plain">Plain</option>
-                    <option value="rock">Broken slate</option>
-                    <option value="cobbles">Cobblestone</option>
-                    <option value="grass">Grass tufts</option>
-                    <option value="sand">Windblown sand</option>
-                    <option value="dungeon">Dungeon tiles</option>
-                    <option value="timber">Tavern floor</option>
-                    <option value="lava">Lava fissures</option>
-                    <option value="temple">Temple rings</option>
-                  </select>
-                  <button class="tool" id="variation" title="Try another arrangement">Shuffle</button>
-                  <input type="hidden" id="seed" value="0" />
-                </div>
-                <div class="baseLine swatches">
-                  <label>Base<input id="baseColor" type="color" value="#54443b" /></label>
-                  <div id="terrainTools" hidden>
-                    <label class="toggle"><input id="inlay" type="checkbox" />Detail</label>
-                    <input id="terrainColor" type="color" value="#df6730" aria-label="Detail colour" hidden />
-                  </div>
-                  <button id="resetColors" title="Restore surface and lettering colours">Reset colours</button>
-                </div>
-                <div class="baseLine">
-                  <input id="baseName" maxlength="24" placeholder="Optional nameplate" aria-label="Nameplate text" />
-                  <div id="letterRow" hidden>
-                    <select id="letterStyle" aria-label="Lettering style">
-                      <option value="pixel">Pixel</option><option value="modern">Modern</option>
+                <div id="baseSettings" hidden>
+                  <div class="baseLine">
+                    <select id="terrain" aria-label="Surface">
+                      <option value="plain">Plain</option>
+                      <option value="rock">Broken slate</option>
+                      <option value="cobbles">Cobblestone</option>
+                      <option value="grass">Grass tufts</option>
+                      <option value="sand">Windblown sand</option>
+                      <option value="dungeon">Dungeon tiles</option>
+                      <option value="timber">Tavern floor</option>
+                      <option value="lava">Lava fissures</option>
+                      <option value="temple">Temple rings</option>
                     </select>
-                    <input type="color" id="accent" value="#ebc47a" aria-label="Letter colour" />
+                    <input type="hidden" id="seed" value="0" />
                   </div>
-                </div>
-                <details>
-                  <summary>Size and edges</summary>
-                  <div class="baseFields">
-                    <label>Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5" /></label>
-                    <label>Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5" /></label>
-                    <label>Embed · mm<input type="number" id="embed" value="0.12" min="0.05" max="29" step="0.01" /></label>
+                  <div class="baseLine" id="patternRow">
+                    Surface pattern
+                    <div class="patternPicker">
+                      <button id="previousPattern" aria-label="Previous pattern" title="Previous pattern">‹</button>
+                      <output id="patternNumber" aria-label="Pattern number"></output>
+                      <button id="variation" aria-label="Next pattern" title="Next pattern">›</button>
+                    </div>
+                  </div>
+                  <div class="baseLine swatches">
+                    <label>Base<input id="baseColor" type="color" value="#54443b" /></label>
+                    <div id="terrainTools" hidden>
+                      <label class="toggle"><input id="inlay" type="checkbox" />Detail</label>
+                      <input id="terrainColor" type="color" value="#df6730" aria-label="Detail colour" hidden />
+                    </div>
+                    <button id="resetColors" title="Restore surface and lettering colours">Reset colours</button>
                   </div>
                   <div class="baseLine">
-                    <label class="toggle"><input id="wrap" type="checkbox" checked />Wrap sides</label>
-                    <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
+                    <input id="baseName" maxlength="24" placeholder="Optional nameplate" aria-label="Nameplate text" />
+                    <div id="letterRow" hidden>
+                      <select id="letterStyle" aria-label="Lettering style">
+                        <option value="pixel">Pixel</option><option value="modern">Modern</option><option value="smooth">Smooth</option>
+                      </select>
+                      <input type="color" id="accent" value="#ebc47a" aria-label="Letter colour" />
+                    </div>
+                  </div>
+                  <details>
+                    <summary>Size and edges</summary>
+                    <div class="baseFields">
+                      <label>Rim · mm<input type="number" id="rim" value="5" min="1" max="100" step="0.5" /></label>
+                      <label>Height · mm<input type="number" id="baseHeight" value="3" min="1" max="30" step="0.5" /></label>
+                      <label>Embed · mm<input type="number" id="embed" value="0.12" min="0.05" max="29" step="0.01" /></label>
+                    </div>
+                    <div class="baseLine">
+                      <label class="toggle"><input id="wrap" type="checkbox" checked />Wrap sides</label>
+                      <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
+                    </div>
+                  </details>
+                  <p id="baseSize"></p>
+                </div>
+              </div>
+              <div class="printStep" id="partsStep">
+                <h3 class="stepTitle"><span>3</span>Model parts</h3>
+                <details id="pieces" hidden>
+                  <summary id="pieceTitle">Review loose pieces</summary>
+                  <p id="pieceNote" class="helper"></p>
+                  <div id="pieceControls" hidden>
+                    <label for="pieceList" class="caption">Select a piece or tap it on the model</label>
+                    <select id="pieceList"></select>
+                    <p id="pieceInfo" class="helper" role="status"></p>
+                    <div id="supportActions" class="pieceActions" hidden>
+                      <button id="attachPiece">Attach to body</button>
+                      <button id="attachAll">Attach all</button>
+                    </div>
+                    <div class="pieceActions">
+                      <button id="omitPiece">Exclude</button>
+                      <button id="onlyPiece">Keep only</button>
+                      <button id="allPieces">Restore all</button>
+                    </div>
+                    <p class="helper">
+                      Teal marks the selection. Orange marks other loose pieces. Close to see normal colours.
+                      Geometry edits reset the selection and bridges.
+                    </p>
                   </div>
                 </details>
-                <p id="baseSize"></p>
+                <button id="suggestSplit" hidden>Preview automatic split</button>
+                <div id="splitPlan" hidden>
+                  <div class="row">
+                    <select id="plane" aria-label="Suggested cut"></select
+                    ><button id="whole">Keep whole</button>
+                  </div>
+                  <p id="pinInfo" class="helper" role="status"></p>
+                </div>
               </div>
-
-              <details id="advanced" hidden>
-                <summary>Advanced settings</summary>
-                <label class="row"
-                  >Sheet thickness<span class="field"
-                    ><input type="number" id="wall" min="0.1" max="5" step="0.05" value="0.5" />mm</span
-                  ></label
-                >
-                <p id="wallHint">Only open sheets gain thickness. Overlapping sheets can be thicker.</p>
-                <label class="row"
-                  >Wall target<span class="field"
-                    ><input type="number" id="target" min="0.1" max="5" step="0.01" value="0.45" />mm</span
-                  ></label
-                >
-                <p class="helper" id="targetHint"></p>
-                <label class="toggle"><input type="checkbox" id="fix" />Repair local intersections</label>
-                <label class="toggle"><input type="checkbox" id="reinforce" />Reinforce thin areas</label>
-                <div id="cutoutOptions" hidden>
-                  <label class="toggle"
-                    ><input id="cutouts" type="checkbox" />Physical texture cutouts · Beta</label
-                  >
-                  <p class="helper">
-                    Carve transparent details into the mesh. Inspect thin areas and nearby parts for stray
-                    cuts.
-                  </p>
-                </div>
-                <p class="helper" id="changes" hidden></p>
-                <div id="resinSettings" hidden>
-                  <label class="toggle"
-                    ><input type="checkbox" id="hollow" />Hollow and drill two holes</label
-                  >
-                  <div id="drainSettings" hidden>
-                    <label class="row"
-                      >Shell wall<span class="field"
-                        ><input
-                          type="number"
-                          id="shellWall"
-                          min="0.6"
-                          max="10"
-                          step="0.1"
-                          value="2"
-                        />mm</span
-                      ></label
-                    >
-                    <label class="row"
-                      >Hole diameter<span class="field"
-                        ><input type="number" id="drain" min="1" max="12" step=".1" value="3" />mm</span
-                      ></label
-                    >
-                    <label class="row"
-                      >Drill from<select id="axis">
-                        <option value="z">Bottom · Z</option>
-                        <option value="y">Front · Y</option>
-                        <option value="x">Left · X</option>
-                      </select></label
-                    >
-                    <label class="row"
-                      >Openings<select id="vent">
-                        <option value="bottom">Same side</option>
-                        <option value="top">Opposite sides</option>
-                      </select></label
-                    >
-                    <p class="helper">
-                      Largest cavity only. Inspect the holes in section and keep them clear of the build
-                      plate.
-                    </p>
-                    <p id="cavity" class="helper" hidden></p>
-                  </div>
-                </div>
-              </details>
-              <details id="pieces" hidden>
-                <summary id="pieceTitle">Review loose pieces</summary>
-                <p id="pieceNote" class="helper"></p>
-                <div id="pieceControls" hidden>
-                  <label for="pieceList" class="caption">Select a piece or tap it on the model</label>
-                  <select id="pieceList"></select>
-                  <p id="pieceInfo" class="helper" role="status"></p>
-                  <div id="supportActions" class="pieceActions" hidden>
-                    <button id="attachPiece">Attach to body</button>
-                    <button id="attachAll">Attach all</button>
-                  </div>
-                  <div class="pieceActions">
-                    <button id="omitPiece">Exclude</button>
-                    <button id="onlyPiece">Keep only</button>
-                    <button id="allPieces">Restore all</button>
-                  </div>
-                  <p class="helper">
-                    Teal marks the selection. Orange marks other loose pieces. Close to see normal colours.
-                    Geometry edits reset the selection and bridges.
-                  </p>
-                </div>
-              </details>
               <div id="check" hidden>
                 <i data-lucide="activity"></i>
                 <div>
@@ -405,21 +422,13 @@
             <label class="toggle" id="splitRow" hidden
               ><input id="separateFiles" type="checkbox" /> <span id="splitHint"></span
             ></label>
-            <button id="suggestSplit" hidden>Preview automatic split</button>
-            <div id="splitPlan" hidden>
-              <div class="row">
-                <select id="plane" aria-label="Suggested cut"></select
-                ><button id="whole">Keep whole</button>
-              </div>
-              <p id="pinInfo" class="helper" role="status"></p>
-            </div>
             <label class="toggle" hidden id="projectRow"
               ><input type="checkbox" id="slicerProject" />Painted slicer project · Beta</label
             >
             <div id="outputSummary" hidden>
               <div class="exportInfo">
                 <p id="fileHint" aria-live="polite"></p>
-                <button id="previewFile" aria-pressed="false" hidden>Preview export</button>
+                <button id="previewFile" aria-pressed="false" hidden></button>
               </div>
               <button id="meshAlert" aria-expanded="false" aria-controls="check"></button>
             </div>
@@ -620,7 +629,7 @@
         thin areas and supports in your slicer.
       </p>
       <p>
-        Full colour shows textures and transparency in Original and Clean. GLB keeps the maps. STL and 3MF use geometry. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts under Advanced settings in FDM or SLA. Switch
+        Full colour shows textures and transparency in Original and Clean. GLB keeps the maps. STL and 3MF use geometry. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
         off Original textures for the printable view. Filaments groups similar colours by area. Click a
         swatch to change a group, or expand a part to override its colour. Changing the model or palette
         limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
@@ -646,7 +655,7 @@
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
         FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
-        permanent bridges. In Export, preview a two-part split with a matching pin and socket. Use the pulse icon above the model to check thickness, intersections and resin risks.
+        permanent bridges. Under Model parts, preview a two-part split with a matching pin and socket. Use the pulse icon above the model to check thickness, intersections and resin risks.
       </p>
       <p>
         SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print

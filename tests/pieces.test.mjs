@@ -4,13 +4,13 @@ import { BoxGeometry, DoubleSide, Ray, Vector3 } from 'three';
 import { deflateSync, unzipSync, strFromU8 } from 'fflate';
 import { inspect, bounds } from '../ui/geometry.js';
 import { spatial } from '../ui/intersections.js';
-import { repair } from '../ui/repair.js';
+import { repair, exteriorFaces } from '../ui/repair.js';
 import { findPieces, selectPieces, keptColors, splitFiles } from '../ui/pieces.js';
+import { subdivide } from '../ui/smooth.js';
 import { makeMasks } from '../ui/cutouts.js';
 
 function box(x, size = 2) {
-  return new BoxGeometry(size, size, size).translate(x, 0, size / 2).toNonIndexed().attributes.position
-    .array;
+  return new BoxGeometry(size, size, size).translate(x, 0, size / 2).toNonIndexed().attributes.position.array;
 }
 
 test('overlapping surfaces form one piece, exact gaps and shared coordinate frame survive exclusions', () => {
@@ -88,6 +88,41 @@ test('alpha mask cuts through a sealed sheet, leaving nearby material and colour
   assert.ok(hits(before, 4, -5) > 0);
   assert.equal(hits(after, 4, -5), 0);
   assert.ok(hits(after, -4, -5) > 0);
+  // A second sheet is inside the cutter's depth, with a 0.1 mm gap.
+  const behind = xyz.map((v, i) => (i % 3 === 2 ? v - 0.6 : v));
+  const stack = inspect([...xyz, ...behind], true, [...colors, ...colors]);
+  const layered = await repair(stack, 20, 0.5, masks);
+  assert.equal(layered.open + layered.bad, 0);
+  assert.equal(layered.shells, 2);
+  assert.ok(layered.cutFaces > 0);
+  assert.equal(hits(layered, 4, -5), 2);
+  assert.equal(hits(layered, -4, -5), 4);
+  // An earlier emblem face was replaced. Split each surviving face into
+  // four and check that its UVs still address the same part of the sheet.
+  const smoothed = subdivide(sheet, 1, 20);
+  const mapped = makeMasks([part], xyz, colors, true, 0.5, false, {
+    kept: [1, 2],
+    parents: [null, 0, 1],
+    smoothed,
+    levels: 1,
+  });
+  assert.equal(mapped.length, 8);
+  const curved = await repair(smoothed, 20, 0.5, mapped);
+  assert.equal(curved.shells, 1);
+  assert.equal(hits(curved, 4, -5), 0);
+  assert.ok(hits(curved, -4, -5) > 0);
   layer.alpha = 'opaque';
   assert.equal(makeMasks([part], xyz, colors, true, 0.5).length, 0);
+});
+
+test('only cutter-touched near-zero volume shells are discarded', () => {
+  const shell = inspect(box(0, 0.005), true);
+  const out = { triVerts: shell.faces, vertProperties: shell.verts };
+  assert.equal(exteriorFaces(out).length, 12);
+  assert.equal(exteriorFaces(out, new Map([[2, 0]])).length, 0);
+  const normal = inspect(box(0, 0.1), true);
+  assert.equal(
+    exteriorFaces({ triVerts: normal.faces, vertProperties: normal.verts }, new Map([[2, 0]])).length,
+    12,
+  );
 });

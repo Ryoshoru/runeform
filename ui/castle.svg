@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="270" height="240" viewBox="0 0 270 240">
+  <defs>
+    <!-- Irregular masonry. Opposite boundaries share the same joints. -->
+    <path id="joints" fill="none" stroke-linejoin="round" stroke-linecap="round" d="
+      M-6 34L14 31 37 41 61 24 96 28 116 19 153 38 166 33 179 40 205 23 232 38 250 32 265 35 284 31
+      M-6 89L19 85 48 95 69 78 90 81 113 68 139 71 151 87 183 86 199 73 222 82 245 68 264 89 289 85
+      M-6 143L26 149 42 129 71 143 102 121 132 131 149 124 170 142 201 131 219 145 236 132 252 141 264 143 296 149
+      M-6 201L14 193 28 201 57 192 79 207 111 195 121 204 148 185 178 199 200 192 223 208 242 192 264 201 284 193
+      M28 -39L32 -11 14 31 19 85 8 114 26 149 14 193 M28 201L32 229 14 271
+      M79 -33L58 -2 61 24 69 78 61 99 71 143 57 192 M79 207L58 238 61 264
+      M111 -45L108 -16 116 19 113 68 90 81 102 121 91 159 111 195 M111 195L108 224 116 259
+      M148 -55L141 -13 153 38 139 71 149 124 140 161 148 185 141 227 153 278
+      M200 -48L190 -24 205 23 199 73 201 131 183 86 M200 192L190 216 205 263
+      M223 -32L233 -14 232 38 245 68 M223 208L233 226 232 278
+      M37 41L48 95 42 129 M179 40L183 86 M132 131L121 204 M170 142L178 199 M201 131L200 192 M222 82L236 132 M252 141L242 192"/>
+    <filter id="rough" x="0" y="0" width="100%" height="100%" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".04167" numOctaves="4" seed="3" stitchTiles="stitch" result="cloud"/>
+      <feDisplacementMap in="SourceGraphic" in2="cloud" scale="10" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect width="270" height="240" fill="#201b13"/>
+  <g opacity=".60" stroke="#19140e" filter="url(#rough)">
+    <use href="#joints" transform="translate(0 1.8)" stroke="#352c20" stroke-width="4"/>
+    <use href="#joints" transform="translate(0 -1)" stroke-width="3.6"/>
+    <use href="#joints" stroke="#120e0a" stroke-width="1.9"/>
+  </g>
+</svg>

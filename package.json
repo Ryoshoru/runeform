@@ -31,7 +31,8 @@
     "three-mesh-bvh": "0.10.1"
   },
   "devDependencies": {
-    "electron": "43.3.0"
+    "electron": "43.3.0",
+    "fontkit": "2.0.4"
   },
   "license": "GPL-3.0-only",
   "repository": "github:Ryoshoru/runeform"

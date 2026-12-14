@@ -113,12 +113,14 @@ export function bakeEmblems(parts, xyz, input, hide, depth = 0.8) {
   }
   if (!patches.size) return null;
   const vertices = [],
+    parents = [],
     colors = [];
   for (let f = 0; f < input.length; f++) {
     const patch = patches.get(f);
     if (!patch) {
       vertices.push(...xyz.subarray(f * 9, f * 9 + 9));
       colors.push(input[f]);
+      parents.push(f);
       continue;
     }
     const { layer, j, image, pixels, override } = patch;
@@ -182,5 +184,5 @@ export function bakeEmblems(parts, xyz, input, hide, depth = 0.8) {
       }
   }
   for (const decal of decals) relief(decal, vertices, colors, depth);
-  return { xyz: new Float32Array(vertices), colors: new Uint32Array(colors) };
+  return { parents, xyz: new Float32Array(vertices), colors: new Uint32Array(colors) };
 }

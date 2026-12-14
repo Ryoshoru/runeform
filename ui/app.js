@@ -162,7 +162,7 @@ function previewFile(on) {
   $('stage').classList.toggle('filePreview', on);
   $('exitPreview').hidden = !on;
   $('previewFile').setAttribute('aria-pressed', String(on));
-  show('previewFile', on ? 'Exit preview' : 'Preview export');
+  previewLabel();
   view.filePreview(on ? format : null);
 }
 $('previewFile').onclick = () => previewFile(!previewingFile);
@@ -336,7 +336,7 @@ function showPlan(r) {
   applyColors();
   updateExport();
   block('');
-  $('export').scrollIntoView({ block: 'nearest' });
+  $('splitPlan').scrollIntoView({ block: 'nearest' });
 }
 function closePlan() {
   if (planIndex == null) return;
@@ -354,7 +354,7 @@ $('whole').onclick = closePlan;
 $('dock').addEventListener(
   'click',
   (e) => {
-    if (e.target.closest('[data-panel="print"],[data-panel="colour"]')) closePlan();
+    if (e.target.closest('[data-panel="colour"]')) closePlan();
   },
   true,
 );
@@ -365,7 +365,17 @@ const palette = () => swatches.map((c) => edits.get(c) ?? c);
 let height = 0,
   usingTextures = false;
 let outputColours = 0;
+function previewLabel() {
+  const stl = format === 'stl';
+  show('previewFile', previewingFile ? 'Exit preview' : stl ? 'Show STL' : 'Show 3MF colours');
+  $('previewFile').title = previewingFile
+    ? 'Return to the normal view'
+    : stl
+      ? 'View the mesh without colour'
+      : 'View face colours without original textures';
+}
 function fileHint() {
+  previewLabel();
   $('outputSummary').hidden = !currentMesh;
   if (!currentMesh) return;
   const mono = mode === 'mono' || format === 'stl';
@@ -384,7 +394,7 @@ function fileHint() {
       : fmt(outputColours) + (outputColours === 1 ? ' face colour' : ' face colours');
   const note = maps
     ? ''
-    : alpha && !(printing() && $('cutouts').checked)
+    : alpha && !currentMesh.cutFaces
       ? 'Texture holes stay filled.'
       : format === 'stl' && mode !== 'mono'
         ? 'STL drops colour.'
@@ -1631,7 +1641,8 @@ function processMesh(reset = false, quiet = false) {
   );
   $('terrainTools').hidden = $('terrain').value === 'plain';
   $('terrainColor').hidden = !$('inlay').checked;
-  $('variation').hidden = $('wrap').parentElement.hidden = $('terrainTools').hidden;
+  show('patternNumber', Number($('seed').value) + 1);
+  $('patternRow').hidden = $('wrap').parentElement.hidden = $('terrainTools').hidden;
   $('fdmSettings').hidden = preset !== 'solid';
   $('resinSettings').hidden = preset !== 'sla';
   $('drainSettings').hidden = !$('hollow').checked;
@@ -1646,9 +1657,16 @@ function processMesh(reset = false, quiet = false) {
   );
 
   const eligible = parts.some(
-    (p) => p.visible && p.layers?.some((l) => l.alpha === 'blend' || l.alpha === 'cutoff'),
+    (p) =>
+      p.visible && p.layers?.some((l) => !isEmblem(p, l) && (l.alpha === 'blend' || l.alpha === 'cutoff')),
   );
-  $('cutoutOptions').hidden = !eligible;
+  $('cutoutOptions').hidden = !printing() || !eligible;
+  show(
+    'cutoutStatus',
+    $('cutouts').checked
+      ? 'Tracing transparent areas…'
+      : 'Turn transparent areas into real openings in the mesh.',
+  );
   if (!eligible) $('cutouts').checked = false;
   if (printing()) updatePrintProfile();
   else if (preset === 'raw')
@@ -1720,7 +1738,7 @@ function processMesh(reset = false, quiet = false) {
       $('paint').hidden = true;
       if (printing() && $('cutouts').checked) {
         mobile.open('print');
-        $('advanced').open = true;
+        show('cutoutStatus', 'Try a different thickness or turn off cutouts.');
         $('cutoutOptions').scrollIntoView({ block: 'nearest' });
       } else if (preset === 'sla' && $('hollow').checked) {
         mobile.open('print');
@@ -1788,6 +1806,7 @@ function processMesh(reset = false, quiet = false) {
       height = r.size[2];
     }
     currentMesh = {
+      cutFaces: r.filtered ? currentMesh?.cutFaces : r.cutFaces,
       verts: r.verts,
       faces: r.faces,
       sourceFaces: r.sourceFaces,
@@ -1802,6 +1821,13 @@ function processMesh(reset = false, quiet = false) {
     updateExport();
     if (printing()) updateCut();
     if (!r.filtered) {
+      if (printing() && $('cutouts').checked)
+        show(
+          'cutoutStatus',
+          r.cutFaces
+            ? 'Openings carved. Check thin edges in Inspect.'
+            : 'No printable openings found at this size.',
+        );
       $('changes').hidden = !r.changes.length;
       show('changes', r.changes.join(' · '));
       if (r.drains) {
@@ -1925,10 +1951,12 @@ for (const id of [
   'letterStyle',
 ])
   $(id).onchange = () => processMesh(id === 'length');
-$('variation').onclick = () => {
-  $('seed').value = (Number($('seed').value) + 1) % 10000;
+function changePattern(step) {
+  $('seed').value = (Number($('seed').value) + step + 10000) % 10000;
   processMesh();
-};
+}
+$('previousPattern').onclick = () => changePattern(-1);
+$('variation').onclick = () => changePattern(1);
 // The terrain gallery uses these palettes and pattern variants.
 const finishes = {
   plain: ['#54443b', null, 0],

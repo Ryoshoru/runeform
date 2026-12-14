@@ -57,7 +57,7 @@ function* components({ faces: f, verts: v, colors }) {
       if (winding[index] < 0) flip(tri, tri.length - 3);
       paint.push(colors[index]);
     }
-    if (!conflict) yield { vertices, tri, paint };
+    if (!conflict) yield { vertices, tri, paint, source: queue };
     else {
       // A non-orientable patch cannot be capped coherently. Solidify
       // its triangles individually, then let the union join their rims.
@@ -68,6 +68,7 @@ function* components({ faces: f, verts: v, colors }) {
           vertices: tri.slice(i, i + 3).map((j) => vertices[j].clone()),
           tri: [0, 1, 2],
           paint: [paint[i / 3]],
+          source: [queue[i / 3]],
         };
     }
   }
@@ -166,8 +167,13 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
   const objects = [],
     colors = [];
   try {
+    // Cut each sealed component before union. A mask on a wing must never
+    // punch the same hole into a separate surface just behind it.
+    const solids = [],
+      tints = new Map();
+    const byFace = new Map(masks.map((p) => [p.face, p]));
     for (const component of components(mesh)) {
-      if (objects.length >= 4096) throw Error('Too many parts for a direct union.');
+      if (solids.length >= 4096) throw Error('Too many parts for a direct union.');
       const { verts, faces, colors: paint } = seal(component, thickness);
       const start = colors.length;
       for (const c of paint) colors.push(c);
@@ -182,10 +188,16 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
         }),
       );
       objects.push(body);
+      const patches = masks.length ? component.source.map((f) => byFace.get(f)).filter(Boolean) : [];
+      if (!patches.length) solids.push(body);
+      else {
+        const cut = carve(kernel, body, patches, objects, thickness);
+        solids.push(cut.body);
+        for (const [id, color] of cut.tints) tints.set(id, color);
+      }
     }
-    const whole = Manifold.union(objects);
-    objects.push(whole);
-    const { body, tints } = carve(kernel, whole, masks, objects, thickness);
+    const body = Manifold.union(solids);
+    objects.push(body);
     const out = body.getMesh();
     const cutColors = new Map();
     for (let k = 0; k < out.runOriginalID.length; k++) {
@@ -194,8 +206,8 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
         for (let f = out.runIndex[k] / 3; f < out.runIndex[k + 1] / 3; f++) cutColors.set(f, color);
     }
     // Manifold groups cavities with their outer shell. Split by actual
-    // triangle connectivity and omit only closed, inward-facing walls.
-    const keep = exteriorFaces(out);
+    // triangle connectivity and omit inward-facing walls and cut debris.
+    const keep = exteriorFaces(out, cutColors);
     if (!keep.length) throw Error('No external surface after repair.');
     if (keep.length > 1000000)
       throw Error('More than one million faces after repair. Reduce mesh smoothing.');
@@ -214,7 +226,7 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
     if (masks.length) {
       if (result.open || result.bad)
         throw Error('Cutouts left invalid edges. Disable texture cutouts or change the sheet thickness.');
-      result.cutFaces = cutColors.size;
+      result.cutFaces = keep.reduce((n, f) => n + Number(cutColors.has(f)), 0);
     }
     return result;
   } finally {
@@ -222,7 +234,7 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
   }
 }
 
-export function exteriorFaces({ triVerts: f, vertProperties: v }) {
+export function exteriorFaces({ triVerts: f, vertProperties: v }, cutColors) {
   const roots = Int32Array.from({ length: v.length / 3 }, (_, i) => i);
   function root(i) {
     while (roots[i] !== i) {
@@ -248,6 +260,14 @@ export function exteriorFaces({ triVerts: f, vertProperties: v }) {
           .cross(pos(v, f[i + 2]).sub(origin)),
       );
   }
+  // Tangential booleans can create closed slivers with near-zero volume.
+  // Limit cleanup to shells touched by cutters, below a 0.01 mm cube.
+  // The triple products above accumulate six times the volume in mm³.
+  if (cutColors)
+    for (const face of cutColors.keys()) {
+      const k = root(f[3 * face]);
+      if (volume[k] < 6e-6) volume[k] = 0;
+    }
   const keep = [];
   for (let i = 0; i < f.length; i += 3) if (volume[root(f[i])] > 0) keep.push(i / 3);
   return keep;

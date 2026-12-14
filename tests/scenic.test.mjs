@@ -4,7 +4,8 @@ import { BoxGeometry, IcosahedronGeometry } from 'three';
 import { inspect, bounds } from '../ui/geometry.js';
 import { crossings } from '../ui/intersections.js';
 import { addBase, getKernel } from '../ui/base.js';
-import { terrain, nameDeck } from '../ui/terrain.js';
+import { letterOutlines } from '../scripts/lettering.mjs';
+import { terrain, nameDeck, vectorLabel } from '../ui/terrain.js';
 import { measurements, changes } from '../ui/compare.js';
 import { subdivide } from '../ui/smooth.js';
 import { paintSlots, printPalette } from '../ui/palette.js';
@@ -156,4 +157,23 @@ test('large curved shoulders keep all top faces pointing upwards', async () => {
   } finally {
     base.delete();
   }
+});
+
+test('smooth lettering uses real curved outlines with open counters and fuses with the deck', async () => {
+  const glyphs = letterOutlines();
+  const label = vectorLabel('O8', glyphs);
+  assert.equal(label.spans.length, 5);
+  assert.ok(label.spans[0].some(([x, y], i, path) => i && x !== path[i - 1][0] && y !== path[i - 1][1]));
+  assert.deepEqual(vectorLabel('Rene\u0301', glyphs), vectorLabel('René', glyphs));
+  const kernel = await getKernel();
+  const section = new kernel.CrossSection(label.spans);
+  try {
+    assert.equal(section.numContour(), 5);
+  } finally {
+    section.delete();
+  }
+  const base = await addBase(block, { ...options, label, accent: 0xbbaa33 });
+  assert.equal(base.open + base.bad, 0);
+  assert.equal(base.shells, 1);
+  assert.ok(base.colors.includes(0xbbaa33));
 });

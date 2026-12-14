@@ -994,6 +994,84 @@ input[type='color']::-moz-color-swatch {
   flex: 1 1 auto;
 }
 
+.printStep + .printStep {
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.printStep:has(#baseRow[hidden]),
+#partsStep:has(#pieces[hidden] + #suggestSplit[hidden] + #splitPlan[hidden]) {
+  display: none;
+}
+.stepTitle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 11px;
+}
+.stepTitle > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  background: var(--active);
+  color: var(--accent);
+}
+#baseRow {
+  margin: 0;
+}
+#baseRow select {
+  margin-left: auto;
+  max-width: 45%;
+  font-weight: 400;
+}
+#printSetup:has(#baseRow[hidden]) #partsStep .stepTitle {
+  display: none;
+}
+#partsStep #pieces {
+  border-top: none;
+}
+#partsStep .stepTitle {
+  margin-bottom: 0;
+}
+#cutoutOptions {
+  margin: 12px 0;
+}
+#cutoutOptions .toggle {
+  margin: 0;
+}
+#cutoutStatus {
+  margin: 5px 0 0 24px;
+}
+.patternPicker {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  background: var(--raised, var(--bg));
+  border-radius: 6px;
+}
+.patternPicker button {
+  min-width: 32px;
+  min-height: 30px;
+  font-size: 21px;
+  color: var(--accent);
+}
+.patternPicker button:hover {
+  background: var(--active);
+}
+#patternNumber {
+  min-width: 36px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+body.compact .patternPicker button {
+  min-width: 38px;
+  min-height: 36px;
+}
 #profilePanel {
   background: #19262b;
   border: 1px solid #304648;
@@ -1044,14 +1122,14 @@ input[type='color']::-moz-color-swatch {
   padding-inline: 7px;
 }
 #basicSettings:has(#fdmSettings[hidden]) #smoothingSetting,
-#basicSettings :is(#baseRow, #smoothRow) {
+#basicSettings #smoothRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   grid-column: span 2;
 }
 #basicSettings:has(#fdmSettings[hidden]) #smoothingSetting select,
-#basicSettings :is(#baseRow, #smoothRow) select {
+#basicSettings #smoothRow select {
   width: calc(50% - 6px);
   margin-top: 0;
 }
@@ -1853,9 +1931,6 @@ body.compact:not([data-panel='save']) #reviewPieces {
 }
 #pinInfo {
   margin: 7px 0 0;
-}
-body.compact[data-panel='save']:has(#splitPlan:not([hidden])) {
-  --sheet: min(60%, 398px);
 }
 #suggestSplit {
   justify-content: center;
@@ -3610,17 +3685,17 @@ body.compact #editSize {
 :root[data-theme='gielinor'],
 [value='gielinor'] + .sample {
   --key: #efca80;
-  --pane: #242322;
+  --pane: #2f2c29;
   --gallery-surface: #383837;
   --scene: #515354;
   --bg: var(--pane);
-  --well: #151617;
+  --well: #1d1b19;
   --fg: #f4ead6;
   --border: #48443f;
   --accent: var(--key);
   --active: #483924;
   --muted: #c0ae98;
-  --raised: #302f2e;
+  --raised: #37332f;
 }
 :root[data-theme='moonstone'],
 [value='moonstone'] + .sample {
@@ -3771,8 +3846,8 @@ body.compact #editSize {
 /* Small, seamless procedural tiles. The SVG is local, static and reused
    by the frame only. Scrolling content and dialogs use solid surfaces. */
 :root {
-  --stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Cfilter id='s' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.017 .026' numOctaves='5' stitchTiles='stitch' seed='17' result='m'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.43' numOctaves='3' stitchTiles='stitch' result='g'/%3E%3CfeComposite in='m' in2='g' operator='arithmetic' k2='.56' k3='.44'/%3E%3CfeColorMatrix values='.9 0 0 0 -.28 .85 0 0 0 -.27 .8 0 0 0 -.25 0 0 0 0 .14'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23s)' d='M0 0h224v224H0z'/%3E%3C/svg%3E");
-  --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='p' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .115' numOctaves='5' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .12 0 0 0 0 .03 .3 0 0 0 -.045'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h150v150H0z'/%3E%3C/svg%3E");
+  --stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='224' height='224'%3E%3Cfilter id='s' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.017 .026' numOctaves='5' stitchTiles='stitch' seed='17' result='m'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.43' numOctaves='3' stitchTiles='stitch' result='g'/%3E%3CfeComposite in='m' in2='g' operator='arithmetic' k2='.56' k3='.44'/%3E%3CfeColorMatrix values='.9 0 0 0 -.28 .85 0 0 0 -.27 .8 0 0 0 -.25 0 0 0 0 .065'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23s)' d='M0 0h224v224H0z'/%3E%3C/svg%3E");
+  --paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.055 .115' numOctaves='5' stitchTiles='stitch' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .28 0 0 0 0 .12 0 0 0 0 .03 .3 0 0 0 -.045'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h150v150H0z'/%3E%3C/svg%3E");
 }
 :root:is([data-theme='gielinor'], [data-theme='oldschool']) {
   & :is(header, #left, #right, .ikPanel) {
@@ -3830,12 +3905,67 @@ body.compact #editSize {
   & #stage {
     background: radial-gradient(ellipse at 50% 40%, var(--scene), #303131 65%, #1b1b1c);
   }
-  & :is(#export, #importPlayer) {
-    background: #eac177;
+  & :is(#left, #right, .ikPanel) {
+    background:
+      var(--stone),
+      url('./slab.svg') center / 100% 100% no-repeat var(--pane);
+  }
+  & :is(#modelHeader, #save, #assembly, #printSetup) {
+    background: rgba(26, 24, 22, 0.58);
+    border-color: transparent;
+    border-radius: 6px;
     box-shadow:
-      inset 0 0 0 1px #f5d485,
-      inset 0 0 0 3px #6b431c40;
-    color: #33210f;
+      inset 0 2px 3px #100f0da8,
+      inset 0 0 0 1px #161513,
+      0 1px 1px #ffffff20;
+  }
+  & body:not(.compact) :is(#modelHeader, #save, #assembly, #printSetup) {
+    margin: 6px 15px;
+    padding-inline: 10px;
+  }
+  & #modelHeader {
+    background: #24211f;
+  }
+  & body:not(.compact) #modelHeader {
+    margin-top: 16px;
+  }
+  & body:not(.compact) #paint {
+    margin-bottom: 15px;
+  }
+  & body:not(.compact) #save {
+    margin-bottom: 16px;
+  }
+  & body:not(.compact) #left {
+    padding-inline: 19px;
+  }
+  & :is(.search, .segment, #paint, #results, #profilePanel, .tool, select) {
+    border-color: #191714;
+    box-shadow:
+      inset 0 1px 3px #090806b8,
+      0 1px 1px #ffefd526;
+  }
+  & body:not(.compact) :is(#paint, #results) {
+    background: #18161387;
+    border-radius: 6px;
+    padding: 9px 6px;
+    margin-inline: -5px;
+  }
+  & :is(#export, #importPlayer) {
+    background: var(--stone), linear-gradient(#fff0b0, #edcb7f 35%, #e0ad5b 75%, #aa6929);
+    border: 1px solid #6f441d;
+    border-radius: 6px;
+    box-shadow:
+      inset 0 2px #fff3bd,
+      inset 0 -3px #7f471e,
+      inset 0 0 0 5px #ffe0a23b,
+      inset 0 0 0 6px #70451791,
+      inset 0 0 0 7px #fff4bd75;
+    color: #3e291b;
+    text-shadow: 0 1px #fff4b8;
+    font-family: Georgia, serif;
+    font-size: 15px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
   }
 }
 :root[data-theme='oldschool'] {
@@ -3882,12 +4012,64 @@ body.compact #editSize {
       inset 0 -2px #0004;
     border-radius: 3px;
   }
-  & :is(#export, #importPlayer) {
-    background: #a7cd53;
-    color: #182009;
+  --masonry: url('./castle.svg');
+  --pillar: linear-gradient(90deg, #090806, #4b3b27 22%, #796044 42%, #463621 68%, #130e08);
+  --joints: repeating-linear-gradient(
+    #060403 0 2px,
+    #e1b67166 3px,
+    transparent 6px 29px,
+    #110b08aa 33px,
+    #060403 34px
+  );
+  & :is(#left, #right, .ikPanel) {
+    background:
+      var(--stone),
+      var(--masonry) var(--pane);
+  }
+  /* Desktop pillars occupy the existing inner gutters. */
+  & body:not(.compact) #left {
+    --side: right;
+  }
+  & body:not(.compact) #right {
+    --side: left;
+  }
+  & body:not(.compact) :is(#left, #right) {
+    background:
+      var(--stone),
+      var(--joints) var(--side) / 9px 100% no-repeat,
+      var(--pillar) var(--side) / 9px 100% no-repeat,
+      var(--masonry) var(--pane);
+  }
+  & #save {
+    background-color: #191510ed;
+  }
+  & :is(#export, #importPlayer, #poseStudio) {
+    --stud: radial-gradient(
+      circle at 38% 30%,
+      #ddd9cd,
+      #796f63 27%,
+      #312e2b 46%,
+      #0d0a08 57%,
+      transparent 65%
+    );
+    background:
+      var(--stud) left 4px top 3px / 8px 8px no-repeat,
+      var(--stud) right 4px top 3px / 8px 8px no-repeat,
+      var(--stud) left 4px bottom 3px / 8px 8px no-repeat,
+      var(--stud) right 4px bottom 3px / 8px 8px no-repeat,
+      var(--stone),
+      linear-gradient(#534738, #33291d);
+    color: #c0ed65;
+    border: 1px solid #080705;
     box-shadow:
-      inset 0 2px #dbed8e,
-      inset 0 -3px #618533;
+      inset 0 0 0 1px #958372,
+      inset 0 -3px 0 1px #221f1c,
+      inset 0 2px 0 1px #655b51,
+      inset 0 0 0 5px #302b27,
+      inset 0 0 0 6px #1a130d,
+      0 1px 2px black;
+    border-radius: 5px;
+    text-shadow: 1px 1px 1px #000;
   }
 }
 [value='oldschool'] + .sample::before {

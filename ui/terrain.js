@@ -175,10 +175,40 @@ export function terrain(
   return keep(new Manifold(new Mesh(props)));
 }
 
+// Keep inner contours and their winding intact, including counters in B and 8.
+export function vectorLabel(text, glyphs) {
+  const spans = [];
+  let pen = 0;
+  for (const char of text.trim().normalize('NFC')) {
+    const glyph = glyphs[char];
+    if (!glyph) return null;
+    const [advance, paths] = glyph;
+    for (const path of paths) spans.push(path.map(([x, y]) => [(pen + x) / 32, y / 32]));
+    pen += advance + 64;
+  }
+  if (!spans.length) return null;
+  const points = spans.flat(),
+    xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const left = Math.min(...xs),
+    top = Math.max(...ys);
+  for (const point of points) {
+    point[0] -= left;
+    point[1] -= top;
+  }
+  return { spans, width: Math.max(...xs) - left, height: top - Math.min(...ys), vector: true };
+}
+
 // Sample the bundled typeface at high resolution, then merge row spans
 // into polygon contours. No external font or lettering service is needed.
 export function lettering(text, style = 'pixel') {
   if (!text.trim()) return null;
+  if (style === 'smooth') {
+    const label = vectorLabel(text, __LETTER_GLYPHS__);
+    if (label) return label;
+    // Keep characters outside the bundled Latin font via system fallback.
+    style = 'modern';
+  }
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d');
   const font = style === 'modern' ? '700 54px Inter, sans-serif' : '72px Jersey, Inter, sans-serif';
@@ -262,7 +292,9 @@ export function nameDeck(label, { a, b, shape, surface, height, wrap }) {
 }
 export function raisedName(kernel, keep, label, { x, y, height, deck }) {
   const { scale, centre, level, band } = deck;
-  const letters = keep(keep(keep(new kernel.CrossSection(label.spans)).simplify(0.55)).extrude(1.05));
+  const letters = keep(
+    keep(keep(new kernel.CrossSection(label.spans)).simplify(label.vector ? 0.02 : 0.55)).extrude(1.05),
+  );
   const raised = keep(
     keep(letters.scale([scale, scale, 1])).translate([
       x - (label.width * scale) / 2,
