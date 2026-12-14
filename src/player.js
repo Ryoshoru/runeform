@@ -1,6 +1,7 @@
 import { cacheConfigPages, cacheMajors } from 'alt1cache/src/constants';
 import { parse } from 'alt1cache/src/parser/jsondecoders';
 import { HSL2packHSL, RGB2HSL } from 'alt1cache/src/utils';
+import { buildOutfit } from './rs3Outfit.js';
 import { decodeParts } from './models.js';
 
 // Slot definitions and colour mappings follow Skillbert's RSMV, src/3d/scene/avatar.ts.
@@ -77,7 +78,10 @@ async function loadKits(source) {
 }
 
 export async function player(source, text, variant, name, equipment = []) {
-  const { female, ids, overrides } = decodeAppearance(text);
+  const manual = text.startsWith('rs3:') ? await buildOutfit(source, text) : null;
+  const { female, ids, overrides } = manual ?? decodeAppearance(text);
+  if (manual && (!Array.isArray(equipment) || equipment.length))
+    throw Error('Edit the equipment in the outfit builder.');
   source.avatarKits ??= loadKits(source).catch((err) => {
     source.avatarKits = null;
     throw err;
@@ -119,7 +123,16 @@ export async function player(source, text, variant, name, equipment = []) {
   }
   let custom;
   try {
-    custom = parse.avatarOverrides.read(overrides, source, { slots: equipped });
+    custom = manual
+      ? {
+          slots: equipped.map((slot) => ({ slot })),
+          haircol0: 1,
+          bodycol: 3,
+          legscol: 7,
+          bootscol: 3,
+          skincol0: 3,
+        }
+      : parse.avatarOverrides.read(overrides, source, { slots: equipped });
   } catch {
     throw Error('Cannot read appearance overrides. Check the code and cache snapshot.');
   }
@@ -177,14 +190,20 @@ export async function player(source, text, variant, name, equipment = []) {
     wornItems.push({ id: itemId, slot, name: item.name });
   }
   const parts = [];
-  for (const { id, def, slot, title } of pieces) {
-    const decoded = await decodeParts(source, [id], def, []);
-    for (const part of decoded) parts.push({ ...part, slot, title });
+  for (let i = 0; i < pieces.length; i += 4) {
+    const groups = await Promise.all(
+      pieces.slice(i, i + 4).map(async ({ id, def, slot, title }) => {
+        const decoded = await decodeParts(source, [id], def, []);
+        return decoded.map((part) => ({ ...part, slot, title }));
+      }),
+    );
+    parts.push(...groups.flat());
   }
   if (!parts.length) throw Error('No visible player parts for this variant.');
   return {
     kind: 'player',
-    name: name || 'Player',
+    name: manual ? 'RS3 adventurer' : name || 'Player',
+    ...(manual ? { outfit: { body: manual.body, gear: manual.gear } } : {}),
     id: 'avatar',
     variant,
     choices: ['Body', 'Head'],

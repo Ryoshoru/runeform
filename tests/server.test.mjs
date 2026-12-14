@@ -410,3 +410,47 @@ test(
     }
   },
 );
+
+test(
+  'RS3 builds, equips and poses both bodies without a portrait',
+  { skip: !process.env.RS3_LIVE },
+  async (t) => {
+    const { server, url } = await start();
+    t.after(() => server.close());
+    await fetch(url + '/api/sources');
+    async function get(endpoint, params = {}) {
+      const query = new URLSearchParams({
+        source: process.env.RS3_LIVE,
+        kind: 'player',
+        id: 'avatar',
+        ...params,
+      });
+      const res = await fetch(url + '/api/' + endpoint + '?' + query);
+      const data = await res.json();
+      assert.ok(res.ok, data.error);
+      return data;
+    }
+    const armour = [];
+    for (const body of ['male', 'female']) {
+      const appearance = 'rs3:' + JSON.stringify({ body, items: [2619, 2615, 2617, 2621, 6737, 882] });
+      const model = await get('model', { appearance });
+      assert.equal(model.outfit.gear.length, 6);
+      assert.equal(model.outfit.body, body);
+      assert.equal(model.appearance, appearance);
+      assert.ok(!model.parts.some((p) => ['Face', 'Arms', 'Ring', 'Ammo'].includes(p.slot)));
+      armour.push(model.parts.find((p) => p.slot === 'Body').id);
+      const [seq] = await get('poses');
+      const posed = await get('pose', { sequence: seq.id, percent: 30 });
+      assert.deepEqual(
+        posed.parts.map((p) => p.id),
+        model.parts.map((p) => p.id),
+      );
+      assert.ok(posed.parts.every((p) => p.xyz.every(Number.isFinite)));
+      const head = await get('model', { appearance, variant: 1 });
+      assert.ok(head.parts.some((p) => p.slot === 'Helm'));
+      const plain = await get('model', { appearance: 'rs3:' + JSON.stringify({ body, items: [] }) });
+      assert.ok(plain.parts.some((p) => p.slot === 'Face') && plain.parts.some((p) => p.slot === 'Arms'));
+    }
+    assert.notEqual(armour[0], armour[1]);
+  },
+);

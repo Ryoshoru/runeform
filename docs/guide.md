@@ -60,7 +60,7 @@ In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amask
 
 The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
 
-For player bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
+For imported RS3 bodies, **Try on equipment** loads the worn variant by name or item ID for that body. Swapping re-decodes the appearance and resets pose and assembly edits. Remove a swap with **×**. Check hair, capes and layered outfits for clipping. **Player → Add to scene** adds a second static character. Use **+** beside any search result to include another figure or scenery. Only the primary body has posing controls.
 
 Open **Arrange scene** to drag whole groups in a top view. **Line up** moves their bounds apart and grounds them. **Ground all** keeps the horizontal layout. The optional shared base defaults to oval if no other shape is selected. In a print preset, choose **Display base** for rock, cobblestone, grass, sand or dungeon relief, a raised border and a nameplate in a separate colour. The base height specifies the underlying slab. Raised terrain and lettering add material above it. Short labels work best on small bases.
 
@@ -128,12 +128,23 @@ Choose **Player** in Old School to build an outfit. Pick a body, set the colours
 
 ## Import a player
 
-Choose **Player** above the search box. You only need the public RuneScape appearance. Never paste passwords or login codes.
+### Build an RS3 outfit
+
+Choose **Player → Build an outfit**. No display name, saved portrait or Photo Booth update is required. Choose **Male** or **Female**. Empty slots use the default body kits from the selected snapshot.
+
+1. Select a slot and choose a suggestion or search by name or numeric RS3 item ID. Name search uses the archive’s internal labels and some common aliases. Try an ID if a name is missing. **Check more matches** scans another batch.
+2. Select an item to equip it. A two-handed weapon clears the shield. A full helm can replace the face, and a platebody can replace the arms. Click **Remove** to empty a slot. Rings and ammo labelled **Saved without geometry** stay in the project and add no triangles.
+3. Choose **Load outfit** for the primary player or **Add to scene** for a static companion. Use **Edit outfit** on a built player to make changes. Applying a replacement resets the pose, assembly and paint. Save the project first to keep the previous version.
+4. For a test with snapshot **#2798**, use head **2619**, body **2615**, legs **2617** and off hand **2621** for gold-trimmed rune armour. Inspect joins, especially across different generations of equipment, before slicing.
+
+### Import a portrait
+
+Choose **Player** and use **Import a saved appearance** to keep an existing look. Never paste passwords or login codes.
 
 - **GitHub Pages** — Enter the RS3 display name, choose **Open appearance.dat** and copy the full line from RuneScape into **Appearance code**. If the browser downloads a file instead, choose that file. Click **Load player**. The official appearance endpoint restricts cross-origin browser reads, so this version uses a manual import and no third-party proxy.
 - **Desktop and local server** — Enter the name and click **Load player** for a direct lookup. Pasting a code or selecting a file also works. A supplied code takes precedence over the name.
 - Select **Body** or **Head** where available. Hover over the slot labels for item names. Hide or transform individual parts, choose a body pose, then use the same print and colour settings as an NPC. Loading a new player replaces the assembly and paint layers.
-- The appearance reflects public portrait data. To change it, wear the desired outfit, take a new portrait at the [Photo Booth southwest of Falador](https://runeapps.org/modelviewer_about), then fetch the appearance again. A saved code stays frozen. No fixed refresh time is guaranteed. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
+- The appearance reflects public portrait data. A saved code stays frozen. If the portrait is out of date, use **Try on equipment** to swap individual items, or start a new outfit above. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
 
 ## Smoothing
 

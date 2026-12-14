@@ -4806,3 +4806,213 @@ body:not(.compact, .poseEditing) {
   min-width: 38px;
   padding-inline: 6px;
 }
+
+/* RS3 equipment */
+#buildRS3 {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 12px;
+  gap: 10px;
+  font-size: 14px;
+  background: var(--active);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+#buildRS3 span,
+.gearTop button:last-child,
+.gearBottom button:first-of-type {
+  margin-left: auto;
+}
+#avatarDialog h3 {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+#studio:has(.gearMain) .studioBody {
+  container-type: inline-size;
+}
+.gearTop strong {
+  margin-right: 6px;
+}
+.gearTop .tool {
+  min-width: 78px;
+}
+.gearMain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.gearGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(5, 68px);
+  gap: 7px;
+  position: relative;
+  background: var(--well);
+  border-radius: 11px;
+  padding: 12px;
+  border: 1px solid var(--border);
+}
+.gearGrid:before {
+  content: '';
+  position: absolute;
+  inset: 10% 18%;
+  background:
+    linear-gradient(var(--border), var(--border)) center / 2px 100% no-repeat,
+    linear-gradient(var(--border), var(--border)) center 50% / 100% 2px no-repeat;
+  z-index: 0;
+}
+.gearSlot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  min-width: 0;
+  padding: 4px;
+  position: relative;
+}
+.gearSlot:is([data-slot='0'], [data-slot='7']) {
+  grid-column: 2;
+}
+.gearSlot:is([data-slot='1'], [data-slot='9']) {
+  grid-column: 1;
+}
+.gearSlot svg {
+  width: 21px;
+  height: 21px;
+}
+.gearSlot.equipped {
+  color: var(--accent);
+  background: var(--active);
+}
+.gearSlot small {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  color: var(--fg);
+}
+.gearSlot small:empty {
+  display: none;
+}
+.gearSlot[aria-pressed='true'],
+.gearSlot:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--fg);
+  background: var(--active);
+}
+.gearPane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-height: 384px;
+}
+.gearPane .row {
+  min-height: 36px;
+  font-size: 15px;
+}
+.gearChosen {
+  min-height: 18px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gearMatches {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gearItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: var(--well);
+  padding: 11px;
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.gearItem span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.gearItem small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.gearItem svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  visibility: hidden;
+}
+.gearItem[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--active);
+}
+.gearItem[aria-pressed='true'] svg {
+  visibility: visible;
+}
+.gearBottom {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+@container (max-width:490px) {
+  .gearMain {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .gearGrid {
+    grid-template-rows: repeat(5, 46px);
+    gap: 4px;
+    padding: 6px;
+  }
+  .gearSlot {
+    gap: 2px;
+    padding: 2px;
+    font-size: 10px;
+  }
+  .gearSlot svg {
+    height: 17px;
+    width: 17px;
+  }
+  .gearSlot.equipped span {
+    display: none;
+  }
+  .gearPane {
+    max-height: 320px;
+  }
+  .gearTop .tool,
+  .gearBottom .tool {
+    min-width: 0;
+    padding: 6px;
+  }
+  .gearBottom {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
+    padding-block: 7px;
+    z-index: 1;
+  }
+  .gearBottom .helper {
+    flex-basis: 100%;
+  }
+  .gearBottom button:first-of-type {
+    margin-left: 0;
+  }
+  .gearBottom button {
+    flex-grow: 1;
+  }
+}

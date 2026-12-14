@@ -163,7 +163,12 @@ def exercise(page, url):
     panel("browse")
     assert find("#player").bounding_box()["x"] < canvas.bounding_box()["x"]
     find("#player").tap()
-    find("#avatarDialog .icon").tap()
+    find("#buildRS3").tap()
+    assert find(".gearSlot").count() == 11
+    find(".gearTop button").nth(1).tap()
+    assert find(".gearTop .chosen").inner_text() == "Female"
+    assert find("#studio").evaluate("e => e.scrollWidth <= e.clientWidth")
+    find(".studioBar .tool").tap()
     layout(320, 744)
     find("#query").tap()
     find("#query").fill("50")

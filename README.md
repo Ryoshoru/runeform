@@ -5,7 +5,7 @@ Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable minia
 <h3 align="center">
   <a href="https://ryoshoru.github.io/runeform/">Open Runeform</a> &nbsp;·&nbsp;
   <a href="docs/guide.md#try-a-first-print">First print</a> &nbsp;·&nbsp;
-  <a href="docs/guide.md#import-a-player">Import an RS3 player</a> &nbsp;·&nbsp;
+  <a href="docs/guide.md#import-a-player">Build or import an RS3 player</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">Full guide</a>
 </h3>
 
@@ -13,7 +13,7 @@ Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable minia
 
 ## Make a miniature
 
-Start with a boss, [import your RS3 character](docs/guide.md#import-a-player) or [build an Old School outfit](docs/guide.md#old-school-runescape) from item IDs. Combine models in one scene and save a project to keep working on it later.
+Start with a boss, [build or import your RS3 character](docs/guide.md#import-a-player) or [build an Old School outfit](docs/guide.md#old-school-runescape) from item IDs. Combine models in one scene and save a project to keep working on it later.
 
 | Pose your model | Build a custom base |
 | --- | --- |

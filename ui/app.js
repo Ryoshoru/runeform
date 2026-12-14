@@ -1,3 +1,4 @@
+import { equipmentBuilder } from './rs3Outfit.js';
 import { problemReports, problem, activity } from './problemReports.js';
 import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
@@ -1010,8 +1011,18 @@ $('player').onclick = () => {
   if (document.body.classList.contains('oldschool')) return openOutfit();
   updateProfile();
   $('avatarDialog').showModal();
-  $('playerName').focus();
+  $('buildRS3').focus();
 };
+function buildRS3(current) {
+  $('avatarDialog').close();
+  equipmentBuilder(
+    current,
+    api,
+    (appearance, append) => load('avatar', append, 0, 'player', { appearance }),
+    !!parts.length,
+  );
+}
+$('buildRS3').onclick = () => buildRS3(model?.outfit);
 $('avatarFile').onchange = async () => {
   const file = $('avatarFile').files[0];
   if (!file) return;
@@ -1478,16 +1489,17 @@ $('poseStudio').onclick = () => {
     model.parts.map((p, i) => ({ ...p, visible: parts.some((part) => part.primary === i && part.visible) })),
   );
 };
-$('equipment').onclick = () =>
-  model.oldschool
-    ? openOutfit()
-    : wardrobe(
-        model,
-        (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
-        api,
-      );
+$('equipment').onclick = () => {
+  if (model.oldschool) return openOutfit();
+  if (model.outfit) return buildRS3(model.outfit);
+  wardrobe(
+    model,
+    (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
+    api,
+  );
+};
 function setupPose(options) {
-  show('equipment', model.oldschool ? 'Edit outfit' : 'Try on equipment');
+  show('equipment', model.oldschool || model.outfit ? 'Edit outfit' : 'Try on equipment');
   $('equipment').hidden = model.kind !== 'player' || model.variant !== 0;
   track = null;
   playback.set(null, 35);
@@ -2509,7 +2521,7 @@ function syncGame() {
   $('activeGame').title = choice.title;
   $('activeGame').setAttribute('aria-label', choice.title);
   for (const opt of source.options) opt.disabled = opt.hidden = gameFor(opt) !== game;
-  $('player').title = game === 'osrs' ? 'Build an Old School outfit' : 'Import a player';
+  $('player').title = game === 'osrs' ? 'Build an Old School outfit' : 'Build or import an RS3 player';
   $('player').setAttribute('aria-label', $('player').title);
   document.body.classList.toggle('oldschool', game === 'osrs');
   return game === 'osrs';

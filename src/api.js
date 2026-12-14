@@ -1,5 +1,6 @@
 import { outfit } from './osrsOutfit.js';
 import { oldPicks } from './oldschool.js';
+import { gearSearch } from './rs3Outfit.js';
 import { player } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
@@ -71,6 +72,8 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       }
       return { ...result, appearance: code };
     }
+    if (endpoint === 'search' && kind === 'player' && !snapshot.oldschool)
+      return gearSearch(source, p.get('body'), p.get('slot'), q, Number(p.get('page') || 0));
     if (endpoint === 'search' && kind !== 'player') {
       if (p.has('page') && !/^\d{1,6}$/.test(p.get('page'))) throw Error('Invalid gallery page.');
       const page = p.has('page') ? Number(p.get('page')) : null;
