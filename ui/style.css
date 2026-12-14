@@ -447,7 +447,7 @@ kbd {
 #parts {
   margin-top: 7px;
 }
-#scroll .caption:not(:first-child) {
+#scroll .caption:not(:first-child, #identity) {
   margin-top: 19px;
 }
 .part {
@@ -621,7 +621,7 @@ dialog p {
   .part {
     min-height: 30px;
   }
-  #scroll .caption:not(:first-child) {
+  #scroll .caption:not(:first-child, #identity) {
     margin-top: 13px;
   }
   h2 {
@@ -4113,7 +4113,7 @@ body.compact #editSize {
     text-shadow: 0 1px #ffe4a3;
     font-size: 23px;
   }
-  & :is(#identity, #sheetBar .icon, #resizeSheet) {
+  & :is(#identity, #modelHeader .paneToggle, #sheetBar .icon, #resizeSheet) {
     color: #543114;
   }
   & :is(.tool, .galleryCard, .segment, .toolbar, select, #game) {
@@ -4719,9 +4719,60 @@ body:not(.compact, .poseEditing) {
     min-width: 0;
   }
 }
-.paneToggle[aria-expanded='false'] {
+body:not(.compact) #browseTitle {
+  container-type: inline-size;
+}
+body:not(.compact) #player {
+  margin-left: auto;
+  padding-inline: 8px;
+}
+@container (width < 230px) {
+  body:not(.compact) #player svg {
+    display: none;
+  }
+}
+body:not(.compact) #identity {
+  margin-right: auto;
+  margin-left: 5px;
+}
+#modelHeader #toggleRight {
+  margin-left: -6px;
+}
+#browseTitle #toggleLeft {
+  margin-right: -6px;
+}
+.paneToggle svg {
+  width: 18px;
+  height: 18px;
+}
+#stage > .paneToggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  zoom: var(--ui);
+  height: 44px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  box-shadow: 0 2px 8px #0002;
+}
+#stage > #toggleLeft {
+  left: 0;
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+}
+#stage > #toggleRight {
+  right: 0;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+}
+:is(#stage, #modelHeader, #browseTitle) .paneToggle:is(:hover, :focus-visible) {
   color: var(--accent);
-  background: var(--well);
+  background: var(--active);
+}
+body.sculpting #stage > .paneToggle {
+  display: none;
 }
 #terrainTools3D .toggle input {
   flex: none;

@@ -80,7 +80,7 @@ In **Colour → Filaments → Filament tools → My filaments**, add named spool
 
 - The **RuneScape** and **Old School** icons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
 - The gear next to Help opens **Settings**. Choose **Runeform**, **Gielinor**, **Old School** or **Moonstone** and adjust interface scale. Changing theme keeps the current game and model. These choices stay on this device.
-- On desktop, use the two panel buttons in the header to hide or restore the browser and print settings independently. Pose Studio keeps the pivot and screen position when it opens. Press **F** to centre the figure in the larger workspace.
+- On desktop, collapse either sidebar with the button at its top inner corner. Use the tab on the same edge of the viewport to reopen it. Press **/** to reveal the model browser and search, or click the dimensions to open print settings. Pose Studio keeps the pivot and screen position when it opens. Press **F** to centre the figure in the larger workspace.
 - The main viewport orbits around the centre of the model’s bounds. Double-click or double-tap a surface to centre it and orbit around that point. Panning moves the pivot with the camera. Press **F** or tap **Frame model** to reset it.
 - Drag a dotted handle to move the paint, camera, view, inspection or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
 - **Print setup → Figure size** sets the longest side before adding a base. Click the viewport dimensions to jump to this field. The dimensions show the current result including any base.

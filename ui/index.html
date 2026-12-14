@@ -55,8 +55,6 @@
       >
         <i data-lucide="folder-open"></i>
       </button>
-      <button class="icon paneToggle" id="toggleLeft" aria-controls="left"><i data-lucide="panel-left"></i></button>
-      <button class="icon paneToggle" id="toggleRight" aria-controls="right"><i data-lucide="panel-right"></i></button>
       <button id="focusView" class="icon" aria-label="Hide controls">
         <i data-lucide="maximize-2"></i>
       </button>
@@ -78,6 +76,7 @@
             <div class="row" id="browseTitle">
               <h2>Model browser</h2>
               <button id="player"><i data-lucide="user"></i> Player</button>
+              <button class="icon paneToggle" id="toggleLeft" aria-controls="left"></button>
             </div>
             <label class="search"
               ><i data-lucide="search"></i
@@ -160,6 +159,7 @@
           <div id="scroll">
             <div id="modelHeader">
               <div class="modelMeta">
+                <button class="icon paneToggle" id="toggleRight" aria-controls="right"></button>
                 <div class="caption" id="identity">Selection</div>
                 <select id="variant" aria-label="Model variant" hidden></select>
               </div>

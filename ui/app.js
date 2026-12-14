@@ -15,8 +15,10 @@ import { request as browserRequest } from '../browser/client.js';
 import { mobileLayout } from './mobile.js';
 import { painter } from './painter.js';
 import {
-  PanelLeft,
-  PanelRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Bug,
   Columns2,
   Settings,
@@ -83,8 +85,6 @@ createIcons({
   icons: {
     User,
     Boxes,
-    PanelLeft,
-    PanelRight,
     Bug,
     Columns2,
     Settings,
@@ -768,22 +768,35 @@ scale.onchange = () => {
 $('help').onclick = () => $('about').showModal();
 $('settingsButton').onclick = () => $('settingsDialog').showModal();
 $('resetTools').onclick = resetTools;
-for (const side of ['Left', 'Right']) {
-  const button = $('toggle' + side),
-    name = 'hide' + side;
-  const set = (hidden) => {
-    document.body.classList.toggle(name, hidden);
+function sidebarToggle(side, label, closeIcon, openIcon) {
+  const button = $('toggle' + side);
+  const preference = 'hide' + side;
+  const home = button.parentElement;
+  function setHidden(hidden) {
+    const focused = document.activeElement === button;
+    document.body.classList.toggle(preference, hidden);
+    // Keep the same keyboard target when its sidebar leaves the layout.
+    if (hidden) $('stage').append(button);
+    else if (side === 'Left') home.append(button);
+    else home.prepend(button);
+    button.replaceChildren(icon(hidden ? openIcon : closeIcon));
     button.setAttribute('aria-expanded', String(!hidden));
-    button.title = (hidden ? 'Show ' : 'Hide ') + (side === 'Left' ? 'model browser' : 'print settings');
+    button.title = (hidden ? 'Show ' : 'Hide ') + label;
     button.setAttribute('aria-label', button.title);
-  };
-  set(stored(name, false));
-  button.onclick = () => {
-    const hidden = !document.body.classList.contains(name);
-    set(hidden);
-    persist(name, hidden);
+    if (focused) button.focus({ preventScroll: true });
+  }
+  setHidden(stored(preference, false));
+  function update(hidden) {
+    setHidden(hidden);
+    persist(preference, hidden);
+  }
+  button.onclick = () => update(!document.body.classList.contains(preference));
+  return () => {
+    if (!mobile.active && document.body.classList.contains(preference)) update(false);
   };
 }
+const revealBrowser = sidebarToggle('Left', 'model browser', PanelLeftClose, PanelLeftOpen);
+const revealSettings = sidebarToggle('Right', 'print settings', PanelRightClose, PanelRightOpen);
 const themes = [...document.querySelectorAll('input[name=theme]')];
 const initialTheme = stored('theme', 'runeform');
 const theme = themes.find((input) => input.value === initialTheme) ?? themes[0];
@@ -802,6 +815,7 @@ movable($('topview').querySelector('.toolbar'), $('stage'), 'View');
 movable($('angles'), $('stage'), 'Camera');
 $('editSize').onclick = () => {
   if (!ready || busy || animating) return;
+  revealSettings();
   mobile.open('print');
   $('figureSize').scrollIntoView({ block: 'center' });
   $('length').focus({ preventScroll: true });
@@ -2497,6 +2511,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && planIndex != null) closePlan();
   if (e.key === '/') {
     e.preventDefault();
+    revealBrowser();
     mobile.open('browse');
     $('query').focus();
   }

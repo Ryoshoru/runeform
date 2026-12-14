@@ -64,6 +64,7 @@ def exercise(page, url):
         find("#settingsDialog form button").tap()
 
     ready()
+    assert not find(".paneToggle:visible").count()
     assert canvas.bounding_box()["height"] > 0.8 * page.viewport_size["height"]
     assert find("#modes .on").get_attribute("value") == "full"
     find("#reportProblem").tap()
@@ -268,6 +269,20 @@ def exercise(page, url):
     find("#dock").wait_for(state="hidden")
     assert find("#query").is_visible() and find("#printProfile").is_visible()
     assert find("#printProfile").input_value() == "detail"
+    assert not find("header .paneToggle").count()
+    width = canvas.bounding_box()["width"]
+    for side in ("Left", "Right"):
+        find(f"#{side.lower()} #toggle{side}").click()
+        handle = find(f"#stage #toggle{side}")
+        assert handle.get_attribute("aria-expanded") == "false"
+        assert canvas.bounding_box()["width"] > width
+        width = canvas.bounding_box()["width"]
+    page.keyboard.press("/")
+    assert find("#query").evaluate("e => e === document.activeElement")
+    assert find("#stage #toggleRight").is_visible()
+    find("#editSize").click()
+    assert find("#length").evaluate("e => e === document.activeElement")
+    assert not find("#stage .paneToggle").count()
     original = find("#triangles").inner_text()
     for scale in ["130", "100"]:
         find("#settingsButton").click()
