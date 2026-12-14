@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="128" viewBox="0 0 32 256">
+  <defs>
+    <radialGradient id="stone" cx=".35" cy=".35" r=".7">
+      <stop stop-color="#938063"/><stop offset=".46" stop-color="#584631"/>
+      <stop offset=".84" stop-color="#302215"/><stop offset="1" stop-color="#110d08"/>
+    </radialGradient>
+    <linearGradient id="ring">
+      <stop stop-color="#140f09"/><stop offset=".35" stop-color="#735d42"/>
+      <stop offset=".8" stop-color="#322417"/><stop offset="1" stop-color="#17110b"/>
+    </linearGradient>
+    <g id="drum" stroke="#120e08" stroke-width="1.5">
+      <path fill="url(#stone)" d="M9 0Q2 1 2 11L3 25Q5 32 12 32L23 31Q30 30 30 20L29 8Q28 1 21 0Z"/>
+      <path d="M6 17L8 9 14 6 9 12ZM19 24L24 18 23 23Z" fill="#c7ac85" opacity=".4" stroke="none"/>
+      <rect x="5" y="32" width="22" height="8" rx="3" fill="url(#ring)"/>
+      <path d="M8 34H22" stroke="#a3875c" opacity=".5"/>
+    </g>
+    <g id="leaf"><path fill="#536131" stroke="#232916" d="M0 0Q-2-6 7-10Q9-2 0 0Z"/><path stroke="#889858" d="M0 0L5-7"/></g>
+  </defs>
+  <g transform="scale(1 1.066667)">
+    <use xlink:href="#drum"/><use xlink:href="#drum" y="40"/><use xlink:href="#drum" y="80"/>
+    <use xlink:href="#drum" y="120"/><use xlink:href="#drum" y="160"/><use xlink:href="#drum" y="200"/>
+  </g>
+  <path fill="none" stroke="#32361a" stroke-width="4" d="M4 13Q1 33 20 48T24 80C-12 106 40 127 14 158S29 196 8 223"/>
+  <path fill="none" stroke="#86935e" stroke-width="1.3" d="M4 13Q1 33 20 48T24 80C-12 106 40 127 14 158S29 196 8 223"/>
+  <use xlink:href="#leaf" x="6" y="29"/><use xlink:href="#leaf" x="20" y="47"/>
+  <use xlink:href="#leaf" transform="translate(24 79) scale(-1 1)"/>
+  <use xlink:href="#leaf" transform="translate(11 104) scale(-1 -1)"/>
+  <use xlink:href="#leaf" x="18" y="125"/><use xlink:href="#leaf" transform="translate(14 158) scale(-1 1)"/>
+  <use xlink:href="#leaf" x="12" y="185"/><use xlink:href="#leaf" x="15" y="214"/>
+</svg>

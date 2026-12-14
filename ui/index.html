@@ -190,7 +190,7 @@
               <div class="printStep">
                 <h3 class="stepTitle"><span>1</span>Print preset</h3>
                 <div class="segment" id="presets">
-                  <button value="raw" class="on">Original</button><button value="clean">Clean</button
+                  <button value="raw" class="on">Original</button><button value="clean" title="Remove duplicate and collapsed faces. Open edges may remain.">Clean</button
                   ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
                 </div>
                 <label class="row" id="figureSize" title="Scale the combined model before adding the display base">
@@ -366,6 +366,10 @@
                       <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
                     </div>
                   </details>
+                  <label class="toggle" title="Fuse tapered posts under raised contact areas from the original pose">
+                    <input id="connectFeet" type="checkbox" />Connect raised feet
+                  </label>
+                  <p id="contactStatus" class="helper" role="status" hidden></p>
                   <p id="baseSize"></p>
                 </div>
               </div>
@@ -455,6 +459,15 @@
             </button>
             <button title="Shaded" id="shaded" class="icon on"><i data-lucide="box"></i></button>
             <button title="Wireframe" id="wire" class="icon"><i data-lucide="pentagon"></i></button>
+            <label id="lighting" class="icon" title="Viewport lighting">
+              <i data-lucide="sun"></i>
+              <select id="lightPreset" aria-label="Viewport lighting">
+                <option value="classic">Classic</option>
+                <option value="studio">Neutral studio</option>
+                <option value="diffuse">Soft daylight</option>
+                <option value="sunset">Sunset</option>
+              </select>
+            </label>
             <button title="Toggle grid" id="grid" class="icon on"><i data-lucide="grid-3x3"></i></button>
             <button title="Frame model (F)" id="frame" class="icon"><i data-lucide="scan"></i></button>
           </div>

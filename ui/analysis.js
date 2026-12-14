@@ -29,10 +29,10 @@ const points = [
 ];
 // Sample from the exterior into the part. Ignore grazing hits, nearby
 // folds facing the wrong way and adjacent triangles at a sharp corner.
-export function walls(mesh, target, tree = spatial(mesh)) {
+export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)) {
   const { verts, faces } = mesh;
   if (!(target >= 0.1 && target <= 5)) throw Error('Wall target must be 0.1–5 mm.');
-  const { normals, areas } = triangles(mesh);
+  const { normals, areas } = info;
   const a = new Vector3(),
     b = a.clone(),
     c = a.clone(),
@@ -221,8 +221,9 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
   if (!check.complete)
     throw Error('Too many potential intersections for reinforcement. Reduce mesh smoothing.');
   const { faces } = mesh,
-    { normals, areas } = triangles(mesh);
-  const report = walls(mesh, target);
+    info = triangles(mesh),
+    { normals, areas } = info;
+  const report = walls(mesh, target, undefined, info);
   const deltas = new Map(),
     weight = new Map(),
     deficit = new Float32Array(normals.length);
@@ -245,6 +246,7 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
   for (const [id, d] of deltas) d.divideScalar(weight.get(id));
   if (!deltas.size) return { mesh, check, moved: 0, report };
   const result = guarded(mesh, move(mesh, deltas, Math.min(0.5, target / 2), true), check);
+  if (result.mesh === mesh) return { mesh, check, moved: 0, report };
   const after = walls(result.mesh, target);
   if (after.thinArea >= report.thinArea || after.unknown > report.unknown + Math.ceil(report.thin * 0.1))
     return { mesh, check, moved: 0, report };

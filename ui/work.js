@@ -10,10 +10,12 @@ import { diagnose, deviation, tips } from './diagnostics.js';
 import { crosses, crossings } from './intersections.js';
 import { repair } from './repair.js';
 import { subdivide } from './smooth.js';
+import { contactPosts } from './contacts.js';
 import { addBase } from './base.js';
-import { withoutMarkers, arrange, inspect, bounds, threeMF, stl } from './geometry.js';
+import { withoutMarkers, arrange, expandFaces, inspect, bounds, threeMF, stl } from './geometry.js';
 import { printPalette, paintSlots } from './palette.js';
 
+let prepared;
 let result, separation, active, review, excluded, attached, profile, plans, partBounds, original;
 function palette({ limit, threshold, protectedColors }) {
   separation = limit ? printPalette(result, limit, threshold, protectedColors) : null;
@@ -113,100 +115,128 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ recolor: true, ...palette(data) });
       return;
     }
-    const parts = data.hideMarkers ? data.parts.map(withoutMarkers) : data.parts;
     const { length, preset } = data;
-    const xyz = arrange(parts, length);
-    const visible = parts.filter((p) => p.visible);
     const solid = preset === 'solid' || preset === 'sla';
-    const input = new Uint32Array(xyz.length / 9);
-    let offset = 0;
     plans = null;
-    partBounds = [];
-    for (const part of visible) {
-      const { colors, override } = part;
-      if (override != null) input.fill(override, offset, offset + colors.length);
-      else input.set(colors, offset);
-      if (colors.length && solid && !data.base)
-        partBounds.push(bounds(xyz.subarray(offset * 9, (offset + colors.length) * 9)));
-      offset += colors.length;
-    }
-    // Hold on to the actual posed source, before Clean, smoothing or print repair.
-    const overridden = visible.some((p) => p.override != null);
-    original = inspect(xyz, false, input);
-    if (overridden) {
-      let start = 0;
+    let changes = [],
+      cutFaces = 0,
+      postCount = null;
+    // A worker belongs to a single figure and preparation recipe. Only
+    // display-base edits reuse it. Keep the unlifted mesh and reference
+    // separate from the active result, filtered pieces and split plans.
+    if (data.reuseBase) {
+      if (!prepared || !solid) throw Error('Missing prepared figure. Reapply the print preset.');
+      ({ result, original, partBounds, cutFaces } = prepared);
+      changes = prepared.changes.slice();
+    } else {
+      prepared = null;
+      const parts = data.hideMarkers ? data.parts.map(withoutMarkers) : data.parts;
+
+      const xyz = arrange(parts, length);
+      const visible = parts.filter((p) => p.visible);
+
+      const input = new Uint32Array(xyz.length / 9);
+      let offset = 0;
+
+      partBounds = [];
       for (const part of visible) {
-        original.colors.set(part.colors, start);
-        start += part.colors.length;
+        const { colors, override } = part;
+        if (override != null) input.fill(override, offset, offset + colors.length);
+        else input.set(colors, offset);
+        if (colors.length && solid)
+          partBounds.push(bounds(xyz.subarray(offset * 9, (offset + colors.length) * 9)));
+        offset += colors.length;
+      }
+      // Hold on to the actual posed source, before Clean, smoothing or print repair.
+      const overridden = visible.some((p) => p.override != null);
+      original = inspect(xyz, false, input);
+      if (overridden) {
+        let start = 0;
+        for (const part of visible) {
+          original.colors.set(part.colors, start);
+          start += part.colors.length;
+        }
+      }
+      const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
+      const kept = (preset === 'clean' && !baked) || data.cutouts ? [] : null;
+      result =
+        baked || preset !== 'raw'
+          ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
+          : overridden
+            ? { ...original, colors: input }
+            : original;
+      if (preset === 'clean' && kept && result.removed) result.textureParents = new Uint32Array(kept);
+      // Keep references in the print coordinate frame. Every smoothing pass
+      // and the final wall repair can re-centre, ground and scale the figure.
+      // Only transform coordinates, never change the reference topology.
+      const followFit = (transform) => {
+        original = { ...original, verts: original.verts.map(transform) };
+        for (const part of partBounds) {
+          part.min = part.min.map(transform);
+          part.max = part.max.map(transform);
+          part.size = part.max.map((x, i) => x - part.min[i]);
+        }
+      };
+      if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod, followFit);
+
+      if (baked) changes.push('Cape emblem traced from texture');
+      if (solid) {
+        const masks = data.cutouts
+          ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked, {
+              kept,
+              parents: baked?.parents,
+              levels: data.smoothMethod === 'taubin' ? 0 : data.levels,
+              smoothed: result,
+            })
+          : [];
+        result = await repair(result, length, data.wall, masks, followFit);
+        cutFaces = result.cutFaces ?? 0;
+        if (data.cutouts)
+          changes.push(
+            result.cutFaces
+              ? 'Texture cuts added ' + result.cutFaces + ' faces'
+              : 'No printable texture cutouts found',
+          );
+        let checked;
+        if (data.fix) {
+          const { mesh, check, before } = fixCrossings(result);
+          result = mesh;
+          checked = check;
+          changes.push(
+            check.complete
+              ? 'Crossing pairs · ' + before + ' → ' + check.pairs.length
+              : 'Repair skipped · incomplete crossing check',
+          );
+        }
+        if (data.reinforce) {
+          const { mesh, moved } = reinforce(result, data.target, checked);
+          result = mesh;
+          changes.push(moved ? 'Reinforced ' + moved + ' vertices' : 'No suitable local reinforcement found');
+        }
+        if (data.fix || data.reinforce) {
+          const xyz = expandFaces(result.verts, result.faces);
+          const verified = inspect(xyz, false, result.colors);
+          if (verified.bad || verified.open || verified.shells !== result.shells)
+            throw Error('Local edits changed connectivity. Disable reinforcement or repair.');
+        }
+
+        const restParts = data.parts.map(({ rest, ...part }) => (rest ? { ...part, xyz: rest } : part));
+        const rest = data.parts.some((p) => p.rest)
+          ? arrange(data.hideMarkers ? restParts.map(withoutMarkers) : restParts, length)
+          : xyz;
+        prepared = { result, original, partBounds, cutFaces, changes: changes.slice(), rest };
       }
     }
-    const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
-    const kept = (preset === 'clean' && !baked) || data.cutouts ? [] : null;
-    result =
-      baked || preset !== 'raw'
-        ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
-        : overridden
-          ? { ...original, colors: input }
-          : original;
-    if (preset === 'clean' && kept && result.removed) result.textureParents = new Uint32Array(kept);
-    // Keep references in the print coordinate frame. Every smoothing pass
-    // and the final wall repair can re-centre, ground and scale the figure.
-    // Only transform coordinates, never change the reference topology.
-    const followFit = (transform) => {
-      original = { ...original, verts: original.verts.map(transform) };
-      for (const part of partBounds) {
-        part.min = part.min.map(transform);
-        part.max = part.max.map(transform);
-        part.size = part.max.map((x, i) => x - part.min[i]);
-      }
-    };
-    if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod, followFit);
-    let cutFaces = 0;
-    const changes = [];
-    if (baked) changes.push('Cape emblem traced from texture');
     if (solid) {
-      const masks = data.cutouts
-        ? makeMasks(data.parts, xyz, input, data.hideMarkers, data.wall, !!baked, {
-            kept,
-            parents: baked?.parents,
-            levels: data.smoothMethod === 'taubin' ? 0 : data.levels,
-            smoothed: result,
-          })
-        : [];
-      result = await repair(result, length, data.wall, masks, followFit);
-      cutFaces = result.cutFaces ?? 0;
-      if (data.cutouts)
-        changes.push(
-          result.cutFaces
-            ? 'Texture cuts added ' + result.cutFaces + ' faces'
-            : 'No printable texture cutouts found',
-        );
-      if (data.fix) {
-        const { mesh, check, before } = fixCrossings(result);
-        result = mesh;
-        changes.push(
-          check.complete
-            ? 'Crossing pairs · ' + before + ' → ' + check.pairs.length
-            : 'Repair skipped · incomplete crossing check',
-        );
-      }
-      if (data.reinforce) {
-        const { mesh, moved } = reinforce(result, data.target);
-        result = mesh;
-        changes.push(moved ? 'Reinforced ' + moved + ' vertices' : 'No suitable local reinforcement found');
-      }
-      if (data.fix || data.reinforce) {
-        const xyz = Float32Array.from(
-          { length: result.faces.length * 3 },
-          (_, i) => result.verts[3 * result.faces[Math.floor(i / 3)] + (i % 3)],
-        );
-        const verified = inspect(xyz, false, result.colors);
-        if (verified.bad || verified.open || verified.shells !== result.shells)
-          throw Error('Local edits changed connectivity. Disable reinforcement or repair.');
-      }
+      result = { ...result };
       if (data.base) {
-        result = await addBase(result, data.base);
-        followFit((x, i) => x + result.translation[i % 3]);
+        partBounds = [];
+        const posts = data.base.connect
+          ? contactPosts(prepared.rest, original, result, data.base.embed, data.wall)
+          : [];
+        result = await addBase(result, data.base, posts);
+        if (data.base.connect) postCount = posts.length;
+        original = { ...original, verts: original.verts.map((x, i) => x + result.translation[i % 3]) };
       }
       if (preset === 'sla' && data.hollow) result = await hollow(result, data.hollow);
       result.crossing = crosses(result);
@@ -243,6 +273,7 @@ self.onmessage = async ({ data }) => {
       excluded,
       attached,
       printPreset: solid,
+      postCount,
       cutFaces,
       sourceMesh: (solid && review?.items.length > 1) || active !== result ? result : null,
       changes,

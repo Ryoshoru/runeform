@@ -28,6 +28,16 @@ test('clean removes reversed duplicates and collapsed faces', () => {
   assert.equal(clean.faces.length, 3);
   assert.equal(clean.shells, 1);
 });
+test('float hashing preserves coincident corners, signed zero and distinct colliding points', () => {
+  // Swapping the signs of two non-zero coordinates collides in the bit hash.
+  const data = new Float32Array([1, 1, 0, -1, -1, 0, 0, 1, 0, 1, 1, -0, 0, 1, 0, -1, -1, 0]);
+  const raw = inspect(data);
+  assert.deepEqual([...raw.faces], [0, 1, 2, 0, 2, 1]);
+  const flat = new Float32Array([1, 1, 0, -1, -1, 0, 0, 0, 0, ...data]);
+  const cleaned = inspect(flat, true);
+  assert.deepEqual([...cleaned.faces], [0, 1, 2]);
+  assert.equal(cleaned.removed, 2);
+});
 test('separated open triangles become two closed oriented shells', async () => {
   const data = arrange([part, { ...part, offset: [3, 0, 0] }], 100);
   const m = await repair(inspect(data, true, [0, 0]), 100, 0.5);

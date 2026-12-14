@@ -19,7 +19,7 @@ Pause an in-game animation on the frame you like. In **Pose studio**, drag a han
 
 ## Build a custom base
 
-Set your figure on cobblestones, temple rings or lava fissures. Patterns wrap around the sides. Step through numbered patterns, customise the colours and add a raised name with pixel, modern or smooth lettering.
+Choose a surface, wrap it around the sides and add a raised name. For walking poses, **Connect raised feet** adds permanent supports between the figure and the base.
 
 ![Eight printable surfaces including broken slate, cobblestone, grass, sand, dungeon tiles, a tavern floor, lava fissures and temple rings](docs/terrain.png)
 
@@ -29,6 +29,12 @@ Set your figure on cobblestones, temple rings or lava fissures. Patterns wrap ar
 - Use **Physical texture cutouts** to turn transparent details like tears in dragon wings into openings.
 - Match colours to your filaments or paint details by hand.
 - Export **colour 3MF** or **STL** and check the sliced layers before printing. For a textured 3D model, choose **GLB**.
+
+## Choose your theme
+
+Switch between **Gielinor** (left) and **Old School** (right) in Settings. Use the sun icon to check colours under **Neutral studio** lighting.
+
+![The same King Black Dragon on a lava base in Gielinor and Old School](docs/themes.jpg)
 
 ---
 

@@ -32,6 +32,7 @@ import {
   Box,
   Pentagon,
   Grid3x3,
+  Sun,
   Scan,
   X,
   Activity,
@@ -96,6 +97,7 @@ createIcons({
     Box,
     Pentagon,
     Grid3x3,
+    Sun,
     Grid3X3: Grid3x3,
     Scan,
     X,
@@ -1633,8 +1635,12 @@ $('cancel').onclick = () => {
   $('presets').querySelector('[value=raw]').click();
 };
 
-function processMesh(reset = false, quiet = false) {
-  worker?.terminate();
+function updateBase() {
+  processMesh(false, false, true);
+}
+function processMesh(reset = false, quiet = false, baseOnly = false) {
+  const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
+  if (!reuseBase) worker?.terminate();
   planIndex = currentMesh = null;
   pieces.reset();
   sourceFaces = null;
@@ -1700,7 +1706,7 @@ function processMesh(reset = false, quiet = false) {
       'description',
       levels
         ? 'Clean and smooth the mesh without sealing holes.'
-        : 'Weld coincident vertices and remove duplicate and zero-area triangles.',
+        : 'Remove duplicate and collapsed faces. Holes and edge conflicts can remain.',
     );
   if (!printing() && mode !== 'full' && parts.some((p) => p.visible && p.layers?.some((l) => isEmblem(p, l))))
     $('description').textContent += ' Skillcape symbols use raised geometry.';
@@ -1714,6 +1720,7 @@ function processMesh(reset = false, quiet = false) {
   const base = baseOn
     ? {
         shape: $('base').value,
+        connect: $('connectFeet').checked,
         surface: $('terrain').value,
         border: $('border').checked,
         wrap: $('wrap').checked,
@@ -1742,7 +1749,7 @@ function processMesh(reset = false, quiet = false) {
   block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…', quiet);
   if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
-  worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
+  if (!reuseBase) worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
     if (r.error) {
@@ -1858,7 +1865,18 @@ function processMesh(reset = false, quiet = false) {
             r.drains.map((p) => p.map((v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1)).join(', ')).join(' / '),
         );
       }
-      if (r.baseSize) show('baseSize', r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm');
+      if (r.baseSize) {
+        show('baseSize', r.baseSize.map((n) => n.toFixed(1)).join(' × ') + ' mm');
+        $('contactStatus').hidden = r.postCount == null;
+        show(
+          'contactStatus',
+          r.postCount
+            ? r.postCount +
+                (r.postCount === 1 ? ' support added' : ' supports added') +
+                ' · Check the contact points.'
+            : 'No raised contacts detected.',
+        );
+      }
     }
     drawPaint(r.compareSource);
     ready = true;
@@ -1911,12 +1929,17 @@ function processMesh(reset = false, quiet = false) {
     restore: restoring?.selection ? { ...restoring.selection, key: restoring.key } : null,
     withReference: !!stopCompare,
     bakeEmblems: printing() || mode !== 'full',
-    parts: parts.map(({ maps, layers, ...p }) =>
-      p.visible &&
-      ((printing() && $('cutouts').checked) || (p.slot === 'Cape' && (printing() || mode !== 'full')))
-        ? { ...p, maps, layers }
-        : p,
-    ),
+    reuseBase,
+    parts: reuseBase
+      ? undefined
+      : parts.map(({ maps, layers, ...p }) => {
+          if (printing() && poseState.sequence && p.primary != null && p.visible)
+            p.rest = new Float32Array(model.parts[p.primary].xyz);
+          return p.visible &&
+            ((printing() && $('cutouts').checked) || (p.slot === 'Cape' && (printing() || mode !== 'full')))
+            ? { ...p, maps, layers }
+            : p;
+        }),
     cutouts: printing() && $('cutouts').checked,
     fix: printing() && $('fix').checked,
     reinforce: printing() && $('reinforce').checked,
@@ -1955,6 +1978,10 @@ for (const id of [
   'hollow',
   'levels',
   'smoothMethod',
+])
+  $(id).onchange = () => processMesh(id === 'length');
+for (const id of [
+  'connectFeet',
   'wrap',
   'inlay',
   'terrainColor',
@@ -1969,10 +1996,10 @@ for (const id of [
   'baseName',
   'letterStyle',
 ])
-  $(id).onchange = () => processMesh(id === 'length');
+  $(id).onchange = updateBase;
 function changePattern(step) {
   $('seed').value = (Number($('seed').value) + step + 10000) % 10000;
-  processMesh();
+  updateBase();
 }
 $('previousPattern').onclick = () => changePattern(-1);
 $('variation').onclick = () => changePattern(1);
@@ -1995,7 +2022,7 @@ function restoreColours(changePattern) {
   $('terrainColor').value = detail ?? '#514b49';
   if (changePattern) $('seed').value = seed;
   else $('accent').value = '#ebc47a';
-  processMesh();
+  updateBase();
 }
 $('terrain').onchange = () => restoreColours(true);
 $('resetColors').onclick = () => restoreColours(false);
@@ -2071,6 +2098,14 @@ $('export').onclick = async () => {
   } catch (e) {
     fail(e);
   }
+};
+const lightPreset = $('lightPreset');
+lightPreset.value = stored('lighting', 'classic');
+if (!lightPreset.value) lightPreset.value = 'classic';
+lightPreset.onchange = () => {
+  persist('lighting', lightPreset.value);
+  view.lighting(lightPreset.value);
+  document.querySelector('.ikStage')?.cameraTools?.lighting(lightPreset.value);
 };
 const activeView = () => document.querySelector('.ikStage')?.cameraTools ?? view;
 $('frame').onclick = () => activeView().frame();

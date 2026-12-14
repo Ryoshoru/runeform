@@ -1,6 +1,6 @@
 import { terrain, nameDeck, raisedName } from './terrain.js';
 import Module from 'manifold-3d';
-import { bounds, inspect } from './geometry.js';
+import { bounds, expandFaces, inspect } from './geometry.js';
 let wasm;
 export function getKernel() {
   return (wasm ??= library());
@@ -13,10 +13,13 @@ async function library() {
 
 // Bound just the contact area. Wings and raised arms should not force
 // an oversized base. Expand ellipses until they also cover the corners.
-export function footprint(verts, shape, margin, embed) {
+export function footprint(verts, shape, margin, embed, posts = []) {
   const near = [];
   for (let i = 0; i < verts.length; i += 3)
     if (verts[i + 2] <= embed + 0.5) near.push(verts[i], verts[i + 1], 0);
+  for (const { x, y, radius } of posts) {
+    for (const dx of [-radius, radius]) for (const dy of [-radius, radius]) near.push(x + dx, y + dy, 0);
+  }
   if (!near.length) throw Error('No bed contact for this base.');
   const { min, size } = bounds(near);
   const x = min[0] + size[0] / 2,
@@ -60,7 +63,7 @@ function contactField(mesh, { x, y, a, b }, embed) {
         h = verts[k + 2],
         other = verts[l + 2];
       if (h <= z) points.push([col(verts[k]), row(verts[k + 1])]);
-      if ((h <= z) !== (other <= z)) {
+      if (h <= z !== other <= z) {
         const t = (z - h) / (other - h);
         points.push([
           col(verts[k] + t * (verts[l] - verts[k])),
@@ -79,7 +82,7 @@ function contactField(mesh, { x, y, a, b }, embed) {
           lo = Math.min(lo, u);
           hi = Math.max(hi, u);
         }
-        if ((v < j) !== (s < j)) {
+        if (v < j !== s < j) {
           const t = u + ((j - v) * (r - u)) / (s - v);
           lo = Math.min(lo, t);
           hi = Math.max(hi, t);
@@ -125,6 +128,7 @@ export async function addBase(
     label,
     accent = color,
   },
+  posts = [],
 ) {
   if (mesh.open || mesh.bad)
     throw Error('Base requires a closed surface. Check for open edges and edge conflicts.');
@@ -137,7 +141,13 @@ export async function addBase(
   const scenic = !!surface && surface !== 'plain';
   const crown = scenic ? contactHeight : 0;
   const lift = height + crown - embed;
-  const footprintSize = footprint(mesh.verts, shape, Math.max(margin, scenic || border ? 2.5 : 1), embed);
+  const footprintSize = footprint(
+    mesh.verts,
+    shape,
+    Math.max(margin, scenic || border ? 2.5 : 1),
+    embed,
+    posts,
+  );
   if (label) {
     footprintSize.a = Math.max(footprintSize.a, 10, Math.min(24, label.width * 0.034));
     footprintSize.b = Math.max(footprintSize.b, 8);
@@ -174,6 +184,11 @@ export async function addBase(
           ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
           : keep(keep(keep(Manifold.cylinder(height, 1, 1, 128)).scale([a, b, 1])).translate([x, y, 0]));
     const solids = [part, base];
+    for (const { x, y, z, radius } of posts) {
+      const start = height * 0.5;
+      const column = keep(Manifold.cylinder(lift + z - start, radius, radius * 0.72, 32));
+      solids.push(keep(column.translate([x, y, start])));
+    }
     let lettersId,
       width = a * 2,
       depth = b * 2;
@@ -199,10 +214,7 @@ export async function addBase(
                 ? accent
                 : color;
     }
-    const xyz = Float32Array.from(
-      { length: out.triVerts.length * 3 },
-      (_, i) => out.vertProperties[out.triVerts[Math.floor(i / 3)] * 3 + (i % 3)],
-    );
+    const xyz = expandFaces(out.vertProperties, out.triVerts);
     const { min, size } = bounds(xyz);
     for (let i = 0; i < xyz.length; i += 3) {
       xyz[i] -= min[0] + size[0] / 2;

@@ -1,3 +1,4 @@
+import { sceneLights } from './lighting.js';
 import { measure, fitDistance } from './framing.js';
 import { movingBody } from './motionPreview.js';
 import { textureGeometry } from './textures.js';
@@ -50,14 +51,7 @@ export function preview(host) {
     }
   }
   controls.addEventListener('change', render);
-  scene.add(new T.HemisphereLight(0xfffaff, 0x697f9f, 1.3));
-  function light(color, strength, ...pos) {
-    const l = new T.DirectionalLight(color, strength);
-    l.position.set(...pos);
-    scene.add(l);
-    return l;
-  }
-  const key = light(0xffead1, 2.15, -3, -4, 6);
+  const { key, set } = sceneLights(scene, document.getElementById('lightPreset').value);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0002;
@@ -65,8 +59,6 @@ export function preview(host) {
   const ground = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShadowMaterial({ opacity: 0.34 }));
   ground.receiveShadow = true;
   scene.add(ground);
-  light(0xc8e5ff, 1.05, 4, -2, 2);
-  light(0x9ffff6, 2.15, 0, 5, 3);
   const mat = new T.MeshStandardMaterial({
     color: 0xe6e1d8,
     roughness: 0.72,
@@ -256,6 +248,10 @@ export function preview(host) {
     tap = null;
   });
   return {
+    lighting(name) {
+      set(name);
+      render();
+    },
     // Keep the prepared mesh (including the display base) and its last
     // rendered frame intact while the rig editor covers the viewport.
     pauseForPose() {

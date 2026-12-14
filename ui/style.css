@@ -3973,23 +3973,27 @@ body.compact #editSize {
       0 1px 1px #ffffff20;
   }
   & body:not(.compact) :is(#modelHeader, #save, #assembly, #printSetup) {
-    margin: 6px 15px;
-    padding-inline: 10px;
+    margin: 6px 20px;
+    padding-inline: 9px;
   }
   & #modelHeader {
     background: #24211f;
   }
+  & body:not(.compact) #scroll {
+    margin-top: 20px;
+  }
   & body:not(.compact) #modelHeader {
-    margin-top: 16px;
+    margin-top: 0;
   }
   & body:not(.compact) #paint {
     margin-bottom: 15px;
   }
   & body:not(.compact) #save {
-    margin-bottom: 16px;
+    margin-bottom: 21px;
   }
   & body:not(.compact) #left {
-    padding-inline: 19px;
+    padding-inline: 24px;
+    padding-block: 21px;
   }
   & :is(.search, .segment, #paint, #results, #profilePanel, .tool, select) {
     border-color: #191714;
@@ -4066,14 +4070,7 @@ body.compact #editSize {
     border-radius: 3px;
   }
   --masonry: url('./castle.svg');
-  --pillar: linear-gradient(90deg, #090806, #4b3b27 22%, #796044 42%, #463621 68%, #130e08);
-  --joints: repeating-linear-gradient(
-    #060403 0 2px,
-    #e1b67166 3px,
-    transparent 6px 29px,
-    #110b08aa 33px,
-    #060403 34px
-  );
+  --pillar: url('./pillar.svg');
   & :is(#left, #right, .ikPanel) {
     background:
       var(--stone),
@@ -4082,6 +4079,7 @@ body.compact #editSize {
   /* Desktop pillars occupy the existing inner gutters. */
   & body:not(.compact) #left {
     --side: right;
+    padding-right: 26px;
   }
   & body:not(.compact) #right {
     --side: left;
@@ -4089,14 +4087,17 @@ body.compact #editSize {
   & body:not(.compact) :is(#left, #right) {
     background:
       var(--stone),
-      var(--joints) var(--side) / 9px 100% no-repeat,
-      var(--pillar) var(--side) / 9px 100% no-repeat,
+      var(--pillar) var(--side) top / 16px 128px repeat-y,
       var(--masonry) var(--pane);
   }
   & #save {
     background-color: #191510ed;
   }
-  & :is(#export, #importPlayer, #poseStudio) {
+  & :is(#export, #importPlayer, #poseStudio):not(:disabled):hover {
+    filter: brightness(1.16);
+  }
+  & :is(#export, #importPlayer, #poseStudio):is(button, .tool) {
+    transition: filter 0.12s;
     --stud: radial-gradient(
       circle at 38% 30%,
       #ddd9cd,
@@ -4199,12 +4200,15 @@ body.compact #editSize {
 #baseSettings :is(.toggle, details, #baseSize) {
   margin: 0;
 }
-#baseSettings details {
+#baseSettings > :is(details, .toggle) {
   margin-top: 8px;
 }
 #baseSettings summary {
   font-size: 12px;
   padding: 4px 0;
+}
+#baseSettings #contactStatus {
+  margin: 4px 0;
 }
 #baseSettings #baseSize {
   color: var(--muted);
@@ -4279,9 +4283,27 @@ body.compact #editSize {
   width: 1px;
   background: #a5b7c04a;
 }
-@container (width < 400px) {
+#lighting {
+  position: relative;
+  color: var(--muted);
+  border-radius: 6px;
+}
+#lighting:hover,
+#lighting:focus-within {
+  color: var(--accent);
+  background: var(--active);
+}
+#lightPreset {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  padding: 0;
+}
+@container (width < 430px) {
   body.compact #stage .toolbar .icon {
-    width: clamp(29px, calc((100cqw - 68px) / 7), 42px);
+    width: clamp(27px, calc((100cqw - 68px) / 8), 42px);
     min-width: 0;
   }
 }

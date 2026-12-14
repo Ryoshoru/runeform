@@ -212,11 +212,16 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
     if (keep.length > 1000000)
       throw Error('More than one million faces after repair. Reduce mesh smoothing.');
     separateContacts(out, length);
-    const xyz = Float32Array.from(
-      { length: keep.length * 9 },
-      (_, i) =>
-        out.vertProperties[3 * out.triVerts[3 * keep[Math.floor(i / 9)] + (Math.floor(i / 3) % 3)] + (i % 3)],
-    );
+    const xyz = new Float32Array(keep.length * 9);
+    let cursor = 0;
+    for (const face of keep) {
+      for (let j = 0; j < 3; j++) {
+        const index = 3 * out.triVerts[3 * face + j];
+        xyz[cursor++] = out.vertProperties[index];
+        xyz[cursor++] = out.vertProperties[index + 1];
+        xyz[cursor++] = out.vertProperties[index + 2];
+      }
+    }
     const result = inspect(
       fit(xyz, length, onFit),
       false,

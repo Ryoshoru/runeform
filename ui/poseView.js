@@ -1,3 +1,4 @@
+import { sceneLights } from './lighting.js';
 import { movable } from './movable.js';
 import { measure, fitDistance } from './framing.js';
 import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
@@ -55,16 +56,8 @@ export function poseView(host, panel, box, create, action, changed) {
   });
   const mesh = new T.Mesh(new T.BufferGeometry(), mat);
   mesh.frustumCulled = false;
-  scene.add(mesh, new T.HemisphereLight(0xfffaf2, 0x8992ad, 1.6));
-  for (const [x, y, z, power, color] of [
-    [-3, -4, 6, 2.4, 0xffefd7],
-    [4, -3, 1, 0.95, 0xc0e0ff],
-    [2, 4, 3, 2, 0x9ffff6],
-  ]) {
-    const l = new T.DirectionalLight(color, power);
-    l.position.set(x, y, z);
-    scene.add(l);
-  }
+  scene.add(mesh);
+  const { set } = sceneLights(scene, document.getElementById('lightPreset').value);
   const grid = new T.GridHelper(1, 42, 0x74a7aa, 0x7794ad);
   grid.rotation.x = Math.PI / 2;
   grid.material.transparent = true;
@@ -171,6 +164,10 @@ export function poseView(host, panel, box, create, action, changed) {
   grid.visible = initialGrid;
   mat.wireframe = initialWire;
   host.cameraTools = {
+    lighting(name) {
+      set(name);
+      render();
+    },
     frame: (label) => frame(viewport.directions[label]),
     grid() {
       grid.visible = !grid.visible;

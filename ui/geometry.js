@@ -37,7 +37,9 @@ export function fit(data, length, onFit) {
   const origin = [min[0] + size[0] / 2, min[1] + size[1] / 2, min[2]];
   const transform = (x, i) => (x - origin[i % 3]) * k;
   onFit?.(transform);
-  return Float32Array.from(data, transform);
+  const fitted = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) fitted[i] = transform(data[i], i);
+  return fitted;
 }
 
 export function connectedVertices(count, faces, flatten = true) {
@@ -59,6 +61,17 @@ export function connectedVertices(count, faces, flatten = true) {
   return roots;
 }
 
+export function expandFaces(verts, faces) {
+  const xyz = new Float32Array(faces.length * 3);
+  for (let i = 0; i < faces.length; i++) {
+    const j = faces[i] * 3;
+    xyz[3 * i] = verts[j];
+    xyz[3 * i + 1] = verts[j + 1];
+    xyz[3 * i + 2] = verts[j + 2];
+  }
+  return xyz;
+}
+
 export function inspect(xyz, clean = false, paint, kept) {
   if (paint && paint.length !== xyz.length / 9) throw Error('Missing face colours.');
   const colors = paint && new Uint32Array(paint.length);
@@ -68,17 +81,32 @@ export function inspect(xyz, clean = false, paint, kept) {
     verts = [],
     faces = [];
   let removed = 0;
+  // Hash float bits without formatting every corner as decimal text.
+  // Compare all three coordinates on collision, including signed zero.
+  const bits = xyz instanceof Float32Array ? new Uint32Array(xyz.buffer, xyz.byteOffset, xyz.length) : null;
+  const previous = [];
+  function hash(x, y, z, i) {
+    if (!bits) return x + ',' + y + ',' + z;
+    return (
+      Math.imul(x === 0 ? 0 : bits[i], 73856093) ^
+      Math.imul(y === 0 ? 0 : bits[i + 1], 19349663) ^
+      (z === 0 ? 0 : bits[i + 2])
+    );
+  }
   function vertex(i) {
     const x = xyz[i],
       y = xyz[i + 1],
       z = xyz[i + 2];
-    const key = x + ',' + y + ',' + z;
-    let id = map.get(key);
-    if (id === undefined) {
-      id = verts.length / 3;
-      map.set(key, id);
-      verts.push(x, y, z);
+    const key = hash(x, y, z, i);
+    const first = map.get(key);
+    for (let id = first; id !== undefined; id = previous[id]) {
+      const j = id * 3;
+      if (verts[j] === x && verts[j + 1] === y && verts[j + 2] === z) return id;
     }
+    const id = verts.length / 3;
+    previous[id] = first;
+    map.set(key, id);
+    verts.push(x, y, z);
     return id;
   }
   function edge(a, b) {
@@ -102,7 +130,16 @@ export function inspect(xyz, clean = false, paint, kept) {
         w = xyz[i + 8] - xyz[i + 2];
       if (seen.has(key) || Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) < 1e-10) {
         // A collapsed face may be the only reference to a faraway point.
-        for (let q = mark; q < verts.length; q += 3) map.delete(verts.slice(q, q + 3).join(','));
+        for (let j = 2; j >= 0; j--) {
+          const id = j === 0 ? a : j === 1 ? b : c;
+          if (id * 3 < mark) continue;
+          const q = i + 3 * j;
+          const key = hash(xyz[q], xyz[q + 1], xyz[q + 2], q);
+          if (map.get(key) === id) {
+            if (previous[id] === undefined) map.delete(key);
+            else map.set(key, previous[id]);
+          }
+        }
         verts.length = mark;
         removed++;
         continue;

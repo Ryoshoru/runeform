@@ -84,7 +84,7 @@ await bundle({
 await Promise.all(['index.html', 'launcher.webp'].map((name) => copyFile('ui/' + name, outdir + '/' + name)));
 // Keep the decorative frames self-contained in both offline builds.
 let css = await readFile('ui/style.css', 'utf8');
-for (const name of ['slab.svg', 'castle.svg']) {
+for (const name of ['slab.svg', 'castle.svg', 'pillar.svg']) {
   const svg = await readFile('ui/' + name);
   css = css.replace('./' + name, 'data:image/svg+xml;base64,' + svg.toString('base64'));
 }

@@ -134,6 +134,8 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 | Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
 | Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
 
+The **sun icon** in the viewport changes lighting in the main view, comparison and Pose studio. **Classic** keeps the teal rim light. **Neutral studio** uses white lights to check colours, **Soft daylight** reduces contrast and **Sunset** adds warmth. Runeform remembers the choice on this device. Lighting never changes exported colours.
+
 Use the **Compare models** icon in the viewport toolbar. Drag the divider or use its arrow keys. The left side shows the posed source assembly before cleanup, colour overrides, smoothing and print processing. The right shows the current result. Change presets or smoothing with the divider open. Both halves share the same camera and the result’s scale and position, including adjustments for a base. **Original textures** controls the source view too. Click the comparison icon again to close it. While comparing, **Settings → Comparison** shows dimensions and triangle counts. **Changes** measures from each triangle centre to the nearest opposite surface in both directions. The left highlights missing or displaced source areas, the right highlights added or displaced geometry including display bases. Distances are estimates. Closed meshes show approximate signed-volume magnitude. Overlapping shells can distort the volume.
 
 For non-player models select another cache under **Settings → Comparison** to inspect the primary model ID in both snapshots. The views show the unposed models at the same longest dimension without assembly edits. Snapshot availability varies and IDs can be reused.
@@ -262,6 +264,10 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. Use the arrows beside **Surface pattern** to browse numbered variations. Go back one step to restore the previous layout. The project saves the pattern number. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
 
+For a walking pose, enable **Connect raised feet** under **Display base**. Runeform finds low areas in the original pose, follows them into the selected pose and checks for solid material above the base. It widens the base as needed and fuses tapered posts into the figure. These stay in the print. Turn the option off to leave the gaps open.
+
+Check the support count and orbit underneath before slicing. Detection uses geometry, so it may pick up a low tail or miss a foot that starts above the ground. A foot needs enough thickness for a post. The tool skips uncertain contacts and cannot guarantee balance or strength. Try a different frame or **Plant feet** if needed.
+
 Under **Size and edges**, **Wrap sides** is on by default. It rolls the pattern over the shoulder and down the walls, fading into a flat bottom. A raised border separates the top and side details. Enter a short name to extend the front of the base with a matching surface and a level area for the letters. Choose **Pixel** (Jersey 10), **Modern** (Inter Bold) or **Smooth**. Smooth extrudes the outlines of Inter directly, including the openings in letters. Names with characters outside the bundled Latin font fall back to Modern. Check small letter strokes in the slicer.
 
 Try a 5–6 mm base with wrapped lava fissures and a dark base colour, or a slim raised border around temple rings. Height is measured before the raised relief, which adds up to about 1.2 mm. Check the figure’s contact with the finished surface. Complex terrain adds triangles and can slow down processing, especially with a second colour. Older projects using the previous terrain generator rebuild with the new relief. Review any face-specific paint and loose-piece choices after loading.
@@ -316,7 +322,7 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 | Mode | Operation |
 | --- | --- |
 | Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
-| Clean | Remove duplicate faces and degenerate triangles. This can remove intentional two-sided faces. |
+| Clean | Remove duplicate and collapsed triangles while preserving the original form. Holes and edge conflicts can remain. Intentional two-sided faces can be lost. |
 | FDM solid | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Preserve matched face colours. |
 | SLA resin | Use the same sealing and local edits, with optional hollowing and two drilled openings. |
 

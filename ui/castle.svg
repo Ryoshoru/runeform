@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="270" height="240" viewBox="0 0 270 240">
+<svg xmlns="http://www.w3.org/2000/svg" width="332" preserveAspectRatio="none" height="240" viewBox="0 0 270 240">
   <defs>
     <!-- Irregular masonry. Opposite boundaries share the same joints. -->
     <path id="joints" fill="none" stroke-linejoin="round" stroke-linecap="round" d="
