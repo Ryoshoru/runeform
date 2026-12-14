@@ -55,6 +55,8 @@
       >
         <i data-lucide="folder-open"></i>
       </button>
+      <button class="icon paneToggle" id="toggleLeft" aria-controls="left"><i data-lucide="panel-left"></i></button>
+      <button class="icon paneToggle" id="toggleRight" aria-controls="right"><i data-lucide="panel-right"></i></button>
       <button id="focusView" class="icon" aria-label="Hide controls">
         <i data-lucide="maximize-2"></i>
       </button>
@@ -242,6 +244,14 @@
                   </label>
                 </div>
                 <p id="smoothHint" class="helper" hidden></p>
+                <label class="row" id="detailRow" hidden title="Subdivide high-contrast texture patches at print scale. Changes the paint mesh.">Texture detail
+                  <select id="texturePitch">
+                    <option value="0">Face colours</option>
+                    <option value="0.6">Coarse · 0.6 mm</option>
+                    <option value="0.4">Fine · 0.4 mm</option>
+                    <option value="0.2">Extra fine · 0.2 mm</option>
+                  </select>
+                </label>
                 <div id="cutoutOptions" hidden>
                   <label class="toggle"><input id="cutouts" type="checkbox" />Physical texture cutouts</label>
                   <p class="helper" id="cutoutStatus" role="status"></p>
@@ -368,9 +378,7 @@
                       <label class="toggle"><input id="border" type="checkbox" />Raised border</label>
                     </div>
                   </details>
-                  <label class="toggle" title="Shape the terrain to meet raised feet from the original pose">
-                    <input id="connectFeet" type="checkbox" />Connect raised feet
-                  </label>
+                  <input id="connectFeet" type="checkbox" hidden />
                   <p id="contactStatus" class="helper" role="status" hidden></p>
                   <p id="baseSize"></p>
                   <button class="tool" id="sculpt" disabled>Sculpt &amp; connect</button>
@@ -400,6 +408,28 @@
                     </p>
                   </div>
                 </details>
+                <details id="joinSettings" hidden>
+                  <summary>Cut and connector settings</summary>
+                  <label class="row">Cut plane<select id="cutAxis"><option value="auto">Find automatically</option>
+                    <option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+                  <label class="row" id="cutAtRow" hidden>From minimum · %<input type="number" id="cutAt" value="50" min="1" max="99" step="0.01" /></label>
+                  <label class="row">Connector<select id="joinType">
+                    <option value="round">Round plug</option><option value="keyed">D-shaped plug</option>
+                    <option value="dowel">Loose dowel</option><option value="plain">Plain cut</option>
+                  </select></label>
+                  <div id="joinDimensions">
+                    <div class="joinFields">
+                      <label>Diameter · mm<input id="joinDiameter" type="number" min="1.5" max="12" step=".1" placeholder="Auto" /></label>
+                      <label>Depth · mm<input id="joinDepth" type="number" min="1" max="16" step=".1" placeholder="Auto" /></label>
+                      <label>Per side · mm<input id="joinGap" type="number" min="0" max="1" step=".01" /></label>
+                      <label>Extra depth · mm<input id="joinExtra" type="number" min="0" max="2" step=".01" value=".4" required /></label>
+                    </div>
+                    <p class="helper" id="joinHelp"></p>
+                  </div>
+                  <div class="pieceActions" id="checkJoin" hidden>
+                    <button id="recheck">Recheck cut</button><button id="restoreCut">Reset edits</button>
+                  </div>
+                </details>
                 <button id="suggestSplit" hidden>Find a printable split</button>
                 <div id="splitPlan" hidden>
                   <div class="row">
@@ -407,6 +437,15 @@
                     ><button id="whole">Keep whole</button>
                   </div>
                   <p id="pinInfo" class="helper" role="status"></p>
+                  <div class="pieceActions">
+                    <button id="editCut">Adjust cut</button><button id="assembled" aria-pressed="false">Show together</button>
+                  </div>
+                  <button class="tool" id="fitTest" title="Five labelled sockets and a matching test pin">Export tolerance test · STL</button>
+                  <div id="anotherCut">
+                    <select id="targetPiece" aria-label="Piece to split again"></select>
+                    <div class="pieceActions"><button id="cutAgain">Split again</button><button id="undoCut">Undo cut</button></div>
+                  </div>
+                  <p class="helper" id="staleCut" role="status" hidden>Settings changed. Recheck or reset before export.</p>
                 </div>
               </div>
               <div id="check" hidden>
@@ -423,7 +462,7 @@
               File format
               <div class="segment" id="formats">
                 <button value="3mf" class="on">3MF</button><button value="stl">STL</button
-                ><button value="glb">GLB</button>
+                ><button value="glb">GLB</button><button value="obj" title="OBJ and MTL with available PNG maps">OBJ</button>
               </div>
             </div>
             <label class="toggle" id="splitRow" hidden
@@ -437,7 +476,7 @@
                 <p id="fileHint" aria-live="polite"></p>
                 <button id="previewFile" aria-pressed="false" hidden></button>
               </div>
-              <button id="meshAlert" aria-expanded="false" aria-controls="check"></button>
+              <button id="meshAlert" aria-expanded="false" aria-controls="check"><span id="alertText"></span></button>
             </div>
             <button id="export" disabled><i data-lucide="download"></i><span>Export 3MF</span></button>
           </div>
@@ -450,22 +489,30 @@
         <section id="terrainTools3D" hidden aria-label="Sculpt terrain">
           <div class="terrainPanel">
             <div class="terrainRow">
-              <select id="terrainMode" aria-label="Terrain tool">
-                <option value="raise">Raise terrain</option>
-                <option value="lower">Lower terrain</option>
-                <option value="enforce">Enforce contact</option>
-                <option value="block">Block contact</option>
-                <option value="erase">Erase contact paint</option>
-                <option value="orbit">Orbit</option>
-              </select>
+              <label class="toggle"><input id="draftConnect" type="checkbox" />Connect raised feet</label>
               <button id="terrainUndo" class="tool">Undo</button>
               <button id="terrainClear" class="tool">Clear</button>
+            </div>
+            <div class="segment" id="terrainMode" role="group" aria-label="Terrain tool">
+              <button value="raise">Raise</button><button value="lower">Lower</button>
+              <button value="enforce">Connect</button><button value="block">Block</button>
+              <button value="erase">Erase</button><button value="orbit">Orbit</button>
+            </div>
+            <div id="contactOptions" hidden>
+              <div class="terrainRow">
+                <select id="contactTool" aria-label="Contact selection"><option value="brush">Brush</option><option value="fill">Flat fill</option></select>
+                <label class="toggle"><input type="checkbox" id="downOnly" checked />Downward only</label>
+                <button class="tool" id="underside">Below</button>
+              </div>
+              <label>From down<input type="range" id="downAngle" min="0" max="90" value="60" /><output id="downValue"></output></label>
+              <label>From seed<input type="range" id="fillAngle" min="0" max="75" value="15" /><output id="fillValue"></output></label>
             </div>
             <label>Radius<input type="range" id="hillRadius" min="2" max="20" value="6" step=".5" /><output id="radiusValue"></output></label>
             <label>Height<input type="range" id="hillHeight" min=".25" max="5" value="1" step=".25" /><output id="heightValue"></output></label>
             <span id="terrainHint"></span>
             <div class="terrainRow">
               <span id="terrainCount"></span>
+              <button class="tool" id="focusBase" title="Frame the display base">Fit base</button>
               <button class="tool" id="terrainCancel">Cancel</button>
               <button class="tool" id="terrainApply">Apply</button>
             </div>
@@ -728,7 +775,7 @@
         thin areas and supports in your slicer.
       </p>
       <p>
-        Full colour shows textures and transparency in Original and Clean. GLB keeps the maps. STL and 3MF use geometry. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
+        Full colour shows textures and transparency in Original and Clean. GLB embeds maps. Extract OBJ, MTL and PNG together. FDM and SLA can refine face colours with Texture detail. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
         off Original textures for the printable view. Filaments groups similar colours by area. Click a
         swatch to change a group, or expand a part to override its colour. Changing the model or palette
         limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
@@ -754,7 +801,7 @@
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
         FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
-        permanent bridges. Under Model parts, preview a two-part split with a matching pin and socket. Use the pulse icon above the model to check thickness, intersections and resin risks.
+        permanent bridges. Under Model parts, choose a plug, loose dowel or plain cut. Adjust the cut and test the fit with Export tolerance test. Use the pulse icon above the model to check thickness, intersections and resin risks.
       </p>
       <p>
         SLA hollowing cuts the largest interior cavity and two openings. Check the Z section, print

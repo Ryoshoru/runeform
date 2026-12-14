@@ -19,6 +19,9 @@ export function solePoints(rest, posed) {
   return points;
 }
 
+// Keep the automatic pass out of the flat seat used by the base. A
+// shoulder around a flattened sole otherwise becomes a hollow ring.
+export const seatBand = 0.65;
 export function raisedContacts(rest, posed, mesh, embed, wall = 0.5, marks = []) {
   // A marker-mask change can break corner correspondence. Still accept
   // explicit face selections on the prepared mesh.
@@ -105,7 +108,7 @@ export function raisedContacts(rest, posed, mesh, embed, wall = 0.5, marks = [])
       low = Math.min(low, p.z);
     }
     center.divideScalar(points.length);
-    if (!manual && low <= embed) return;
+    if (!manual && low <= embed + seatBand) return;
     const probes = manual ? [] : [center];
     for (let i = 0; i < points.length; i += Math.ceil(points.length / 40)) {
       if (manual) {
@@ -127,6 +130,7 @@ export function raisedContacts(rest, posed, mesh, embed, wall = 0.5, marks = [])
     if (!anchors.length) return;
     anchors.sort((a, b) => a.bottom - b.bottom);
     const min = anchors[0].bottom;
+    if (!manual && min <= embed + seatBand) return;
     const patch = anchors.filter((p) => p.bottom < min + Math.max(0.7, band * 0.5));
     const mean = patch
       .reduce((p, a) => p.add(new Vector3(a.x, a.y, 0)), new Vector3())

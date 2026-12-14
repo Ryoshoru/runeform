@@ -1,5 +1,7 @@
+import { refinePrint, textureSources } from './printDetail.js';
 import { meshKey } from './strokes.js';
-import { planSplit, previewSplit, exportSplit } from './split.js';
+import { SplitSession } from './splitSession.js';
+import { exportSplit } from './split.js';
 import { attachPieces } from './joints.js';
 import { bakeEmblems } from './emblems.js';
 import { makeMasks } from './cutouts.js';
@@ -25,10 +27,15 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.editTerrain) {
       if (!prepared?.base) throw Error('Choose a display base first.');
-      const { recipe, contacts, layout, key, marks, translation } = prepared.base;
+      const { recipe, detected, layout, key, marks, translation } = prepared.base;
       const { verts, faces, colors } = prepared.result;
-      const surface = await addBase(prepared.result, recipe, contacts, layout, true);
-      self.postMessage({ editor: { surface, figure: { verts, faces, colors }, translation, key, marks } });
+      const surface = await addBase(prepared.result, recipe, [], layout, true);
+      const connected = detected.length
+        ? await addBase(prepared.result, recipe, detected, layout, true)
+        : surface;
+      self.postMessage({
+        editor: { surface, connected, figure: { verts, faces, colors }, translation, key, marks },
+      });
       return;
     }
     if (data.distances) {
@@ -52,13 +59,9 @@ self.onmessage = async ({ data }) => {
       return;
     }
     if (data.plan != null) {
-      plans ??= await planSplit(active, result.colors, profile, partBounds);
-      const preview = previewSplit(plans[data.plan]);
-      self.postMessage({
-        preview,
-        plan: data.plan,
-        options: plans.map(({ axis, t, diameter, clearance }) => ({ axis, t, diameter, clearance })),
-      });
+      plans ??= new SplitSession();
+      const reply = await plans.request(active, result.colors, profile, partBounds, data);
+      self.postMessage(reply);
       return;
     }
     if (data.review) {
@@ -108,7 +111,7 @@ self.onmessage = async ({ data }) => {
             : paintSlots(separation.slots, data.palette));
       const bytes =
         data.planExport != null
-          ? exportSplit(plans[data.planExport], colors, data.format)
+          ? exportSplit(plans.current, colors, data.format)
           : data.split && attached.length
             ? splitFiles(active, findPieces(active), [], keptColors(colors, active.sourceFaces), data.format)
             : data.split
@@ -167,7 +170,7 @@ self.onmessage = async ({ data }) => {
         }
       }
       const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
-      const kept = (preset === 'clean' && !baked) || data.cutouts ? [] : null;
+      const kept = (preset === 'clean' && !baked) || data.cutouts || data.detail ? [] : null;
       result =
         baked || preset !== 'raw'
           ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
@@ -201,7 +204,19 @@ self.onmessage = async ({ data }) => {
               smoothed: result,
             })
           : [];
-        result = await repair(result, length, data.wall, masks, followFit);
+        const reference = result,
+          parents = data.detail ? [] : null;
+        result = await repair(
+          result,
+          length,
+          data.wall,
+          masks,
+          (transform) => {
+            followFit(transform);
+            if (parents) reference.verts = reference.verts.map(transform);
+          },
+          parents,
+        );
         cutFaces = result.cutFaces ?? 0;
         if (data.cutouts)
           changes.push(
@@ -232,6 +247,23 @@ self.onmessage = async ({ data }) => {
             throw Error('Local edits changed connectivity. Disable reinforcement or repair.');
         }
 
+        if (parents) {
+          const textures = textureSources(
+            data.parts,
+            data.hideMarkers,
+            kept,
+            baked?.parents,
+            data.smoothMethod === 'taubin' ? 0 : data.levels,
+          );
+          const before = result.colors.length;
+          result = refinePrint(result, reference, textures, parents, data.detail);
+          changes.push(
+            'Texture detail · ' +
+              (result.colors.length - before).toLocaleString('en-US') +
+              ' extra triangles' +
+              (result.limited ? ' · refinement limit reached' : ''),
+          );
+        }
         const restParts = data.parts.map(({ rest, ...part }) => (rest ? { ...part, xyz: rest } : part));
         const rest = data.parts.some((p) => p.rest)
           ? arrange(data.hideMarkers ? restParts.map(withoutMarkers) : restParts, length)
@@ -264,7 +296,7 @@ self.onmessage = async ({ data }) => {
         const contacts = recipe.connect ? detected : [];
         const targets = marks.length ? automatic.concat(detected.filter((c) => c.manual)) : automatic;
         const layout = [...soles, ...targets.map(({ x, y, core }) => ({ x, y, radius: core }))];
-        prepared.base = { recipe, contacts, layout, key, marks };
+        prepared.base = { recipe, detected, layout, key, marks };
         result = await addBase(result, recipe, contacts, layout);
         prepared.base.translation = result.translation;
         result.contactKey = key;
@@ -278,7 +310,7 @@ self.onmessage = async ({ data }) => {
     excluded = [];
     review = null;
     attached = [];
-    profile = solid ? { sla: preset === 'sla', wall: data.wall } : null;
+    profile = solid ? { sla: preset === 'sla', wall: data.wall, nozzle: data.nozzle } : null;
     if (solid && result.shells > 1) {
       if (result.shells <= 128 && result.faces.length <= 900000) {
         review = findPieces(result, true);
@@ -301,6 +333,7 @@ self.onmessage = async ({ data }) => {
     self.postMessage({
       ...result,
       ...active,
+      poseBounds: bounds(original.verts),
       compareSource: data.withReference ? original : null,
       pieceReview: review,
       excluded,

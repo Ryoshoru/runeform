@@ -991,7 +991,7 @@ input[type='color']::-moz-color-swatch {
   border-top: 1px solid var(--border);
 }
 .printStep:has(#baseRow[hidden]),
-#partsStep:has(#pieces[hidden] + #suggestSplit[hidden] + #splitPlan[hidden]) {
+#partsStep:has(#pieces[hidden] + #joinSettings[hidden] + #suggestSplit[hidden] + #splitPlan[hidden]) {
   display: none;
 }
 .stepTitle {
@@ -3464,7 +3464,7 @@ body.compact #paint {
   line-height: 1;
 }
 #save #previewFile:hover,
-#meshAlert:hover {
+#meshAlert:hover span {
   text-decoration: underline;
 }
 body.compact #save #meshAlert {
@@ -4165,8 +4165,6 @@ body.compact #editSize {
       var(--stud) right 3px top 3px / 8px 8px no-repeat,
       var(--stud) left 3px bottom 3px / 8px 8px no-repeat,
       var(--stud) right 3px bottom 3px / 8px 8px no-repeat,
-      var(--stud) center top 3px / 8px 8px no-repeat,
-      var(--stud) center bottom 3px / 8px 8px no-repeat,
       linear-gradient(#1b171339, #07060355),
       var(--stone),
       #4a4031;
@@ -4457,7 +4455,7 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools, #gameBadg
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 6px 20px #0005;
-  width: min(340px, calc(100% - 14px));
+  width: min(398px, calc(100% - 14px));
   padding: 9px 10px 9px 4px;
   gap: 4px;
   max-height: calc(100% - 20px);
@@ -4700,4 +4698,111 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools, #gameBadg
   object-fit: contain;
   background: var(--well);
   border-radius: 4px;
+}
+
+body:is(.compact, .poseEditing) .paneToggle {
+  display: none;
+}
+body:not(.compact, .poseEditing) {
+  &.hideLeft {
+    --left-pane: 0px;
+  }
+  &.hideRight {
+    --right-pane: 0px;
+  }
+  &.hideLeft #left,
+  &.hideRight #right {
+    visibility: hidden;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+}
+.paneToggle[aria-expanded='false'] {
+  color: var(--accent);
+  background: var(--well);
+}
+#terrainTools3D .toggle input {
+  flex: none;
+}
+#terrainTools3D .toggle {
+  margin: 0 auto 0 0;
+  font-size: 12px;
+}
+#terrainMode {
+  display: flex;
+  flex-wrap: wrap;
+}
+#terrainMode button {
+  min-width: 44px;
+  flex: auto;
+  padding: 6px 4px;
+  font-size: 12px;
+}
+#contactOptions {
+  display: grid;
+  gap: 6px;
+}
+#contactOptions .terrainRow {
+  flex-wrap: wrap;
+}
+#contactOptions #contactTool {
+  min-width: 78px;
+}
+#joinSettings {
+  margin-top: 8px;
+}
+#joinSettings summary {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 7px 0;
+}
+#joinSettings .row {
+  margin: 5px 0;
+  gap: 6px;
+}
+#joinSettings :is(select, input),
+#targetPiece {
+  min-width: 0;
+  font-size: 12px;
+}
+#joinSettings .row input {
+  width: 85px;
+}
+.joinFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 9px 0;
+}
+.joinFields label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.joinFields input,
+#fitTest,
+#targetPiece {
+  width: 100%;
+  margin-top: 5px;
+}
+#fitTest {
+  justify-content: center;
+  color: var(--accent);
+}
+#anotherCut {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+}
+#staleCut {
+  color: var(--accent);
+}
+#save:has(#formats) > .row {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#formats button {
+  min-width: 38px;
+  padding-inline: 6px;
 }

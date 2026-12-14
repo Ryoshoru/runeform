@@ -1,21 +1,28 @@
 import * as T from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { paintSurface } from './strokes.js';
+import { contactSelection } from './strokes.js';
 
 // Keep the prepared figure and the pre-union height field separate. Only
 // edited heights or face colours change while dragging. The worker performs
 // the expensive boolean union, painting and shell checks once on Apply.
 export function terrainEditor(
-  { scene, camera, controls, canvas, render, directions },
-  { surface, figure, translation = [0, 0], marks, key },
+  { scene, camera, controls, canvas, render, directions, wireframe },
+  { surface, connected, figure, translation = [0, 0], marks, key },
   saved,
   done,
 ) {
   const $ = (id) => document.getElementById(id);
   const panel = $('terrainTools3D'),
-    mode = $('terrainMode'),
+    modes = $('terrainMode'),
+    connect = $('draftConnect'),
+    selection = $('contactTool'),
+    down = $('downOnly'),
+    downAngle = $('downAngle'),
+    fillAngle = $('fillAngle'),
     radius = $('hillRadius'),
     height = $('hillHeight');
+  let mode = 'raise';
+  connect.checked = $('connectFeet').checked;
   const group = new T.Group();
   group.position.set(translation[0], translation[1], 0);
   const { a, b, x, y, lift, influence } = surface;
@@ -25,13 +32,14 @@ export function terrainEditor(
     g.setIndex(new T.BufferAttribute(faces, 1));
     return g;
   }
-  const geo = geometry(surface);
-  const material = { side: T.DoubleSide, flatShading: true };
+  const geo = geometry({ verts: surface.verts.slice(), faces: surface.faces.slice() });
+  const material = { wireframe, side: T.DoubleSide, flatShading: true };
   const base = new T.Mesh(geo, new T.MeshStandardMaterial({ ...material, color: surface.color }));
   const bodyGeo = geometry(figure).toNonIndexed();
   const colors = new T.BufferAttribute(new Float32Array(figure.faces.length * 3), 3);
   bodyGeo.setAttribute('color', colors);
   const body = new T.Mesh(bodyGeo, new T.MeshStandardMaterial({ ...material, vertexColors: true }));
+  base.receiveShadow = body.castShadow = body.receiveShadow = true;
   body.position.z = lift;
   const brush = new T.Mesh(
     new T.RingGeometry(0.91, 1, 56),
@@ -40,7 +48,7 @@ export function terrainEditor(
   brush.renderOrder = 10;
   brush.visible = false;
   group.add(base, body, brush);
-  const paint = paintSurface(figure);
+  const paint = contactSelection(figure);
   const pigment = new T.Color();
   let patches = new Map(marks),
     hills = saved.slice();
@@ -55,7 +63,7 @@ export function terrainEditor(
   }
   recolor();
   const pos = geo.attributes.position;
-  const original = pos.array.slice();
+  let original, lastSurface;
   const added = new Float32Array(influence.length);
   let baseTree, bodyTree;
   function stamp([u, v, r, h]) {
@@ -73,16 +81,25 @@ export function terrainEditor(
   function refresh() {
     pos.needsUpdate = true;
     geo.boundingSphere = null;
-    baseTree?.refit();
+    if (baseTree) baseTree.refit();
+    else baseTree = new MeshBVH(geo, { indirect: true });
   }
   function rebuild() {
+    const terrain = connect.checked ? connected : surface;
+    original = terrain.verts;
     pos.array.set(original);
+    if (!baseTree || original !== lastSurface) {
+      lastSurface = original;
+      baseTree = null;
+      geo.index.array.set(terrain.faces);
+      geo.index.needsUpdate = true;
+    }
     added.fill(0);
     for (const h of hills) stamp(h);
     refresh();
   }
   rebuild();
-  baseTree = new MeshBVH(geo, { indirect: true });
+
   const position = camera.position.clone(),
     target = controls.target.clone();
   const angles = $('angles');
@@ -111,6 +128,8 @@ export function terrainEditor(
   function info() {
     $('radiusValue').textContent = radius.value + ' mm';
     $('heightValue').textContent = height.value + ' mm';
+    $('downValue').textContent = downAngle.value + '°';
+    $('fillValue').textContent = fillAngle.value + '°';
     $('terrainUndo').disabled = !history.length;
     $('terrainClear').disabled = !(painting ? patches.size : hills.length);
     $('terrainCount').textContent = painting
@@ -120,29 +139,38 @@ export function terrainEditor(
         : hills.length + ' / 256 dabs';
   }
   function tool() {
-    const orbit = mode.value === 'orbit';
-    const contact = ['enforce', 'block', 'erase'].includes(mode.value);
+    const orbit = mode === 'orbit';
+    const contact = ['enforce', 'block', 'erase'].includes(mode);
     if (!orbit && contact !== painting) {
       painting = contact;
       base.visible = !painting;
-      focus(painting);
+      body.material.emissive.setHex(painting ? 0x292929 : 0);
     }
     brush.visible = false;
     brush.material.color.setHex(
-      { raise: 0xffe98a, lower: 0x5ddcff, enforce: 0x24ff89, block: 0xff3048 }[mode.value] ?? 0xffffff,
+      { raise: 0xffe98a, lower: 0x5ddcff, enforce: 0x24ff89, block: 0xff3048 }[mode] ?? 0xffffff,
     );
     height.parentElement.hidden = painting || orbit;
-    radius.parentElement.hidden = orbit;
+    const fill = selection.value === 'fill';
+    radius.parentElement.hidden = orbit || (painting && fill);
+    $('contactOptions').hidden = !painting || orbit;
+    downAngle.parentElement.hidden = !down.checked;
+    fillAngle.parentElement.hidden = !fill;
+    for (const button of modes.children) {
+      button.classList.toggle('on', button.value === mode);
+      button.setAttribute('aria-pressed', String(button.value === mode));
+    }
     $('terrainHint').textContent = orbit
       ? 'Drag to orbit. Choose a brush to resume.'
       : painting
-        ? 'Paint undersides. Green requests a rise, red blocks one. Apply rebuilds connections.'
+        ? (fill ? 'Click a face to fill connected faces within the seed angle. ' : 'Drag to paint. ') +
+          'Green requests a rise, red blocks one. Apply rebuilds contacts.'
         : 'Drag over the base. Lower removes added height. Alt-drag or choose Orbit to rotate.';
     info();
     render();
   }
   function remember() {
-    history.push({ hills: hills.slice(), patches, painted });
+    history.push({ hills: hills.slice(), patches, painted, connect: connect.checked });
     if (painting) patches = new Map(patches);
     if (history.length > 20) history.shift();
   }
@@ -173,8 +201,8 @@ export function terrainEditor(
     brush.position.copy(p);
     if (painting) brush.position.z += lift;
     brush.quaternion.setFromUnitVectors(up, painting ? hit.face.normal : up);
-    brush.scale.setScalar(r);
-    if (pointer !== e.pointerId) return;
+    brush.scale.setScalar(painting && selection.value === 'fill' ? Math.min(r, 1.2) : r);
+    if (pointer !== e.pointerId || (started && painting && selection.value === 'fill')) return;
     if (
       prev &&
       (painting ? prev.distanceTo(p) < r * 0.16 : Math.hypot(p.x - prev.x, p.y - prev.y) < r * 0.36)
@@ -185,12 +213,22 @@ export function terrainEditor(
       started = true;
     }
     if (painting) {
-      const sign = mode.value === 'enforce' ? 1 : mode.value === 'block' ? -1 : 0;
-      paint(hit.faceIndex, p, r, null, (i) => {
-        if (!sign) patches.delete(i);
-        else if (patches.size < 100000 || patches.has(i)) patches.set(i, sign);
-        tint(i);
-      });
+      const sign = mode === 'enforce' ? 1 : mode === 'block' ? -1 : 0;
+      paint(
+        hit.faceIndex,
+        p,
+        r,
+        {
+          down: down.checked ? +downAngle.value : null,
+          fill: selection.value === 'fill' ? +fillAngle.value : null,
+        },
+        (i) => {
+          if (sign) connect.checked = true;
+          if (!sign) patches.delete(i);
+          else if (patches.size < 100000 || patches.has(i)) patches.set(i, sign);
+          tint(i);
+        },
+      );
       painted = true;
       colors.needsUpdate = true;
     } else {
@@ -198,12 +236,7 @@ export function terrainEditor(
       const count = prev ? Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y) / (r * 0.55)) : 1;
       for (let j = 1; j <= count && hills.length < 256; j++) {
         const point = prev ? prev.clone().lerp(p, j / count) : p;
-        const dab = [
-          (point.x - x) / a,
-          (point.y - y) / b,
-          r,
-          +height.value * (mode.value === 'lower' ? -1 : 1),
-        ];
+        const dab = [(point.x - x) / a, (point.y - y) / b, r, +height.value * (mode === 'lower' ? -1 : 1)];
         hills.push(dab);
         stamp(dab);
       }
@@ -231,7 +264,7 @@ export function terrainEditor(
       e.stopImmediatePropagation();
       return;
     }
-    if (mode.value === 'orbit' || e.altKey || e.button !== 0 || !e.isPrimary) return;
+    if (mode === 'orbit' || e.altKey || e.button !== 0 || !e.isPrimary) return;
     e.stopImmediatePropagation();
     flush();
     pointer = e.pointerId;
@@ -240,7 +273,7 @@ export function terrainEditor(
     move(e);
   });
   on(canvas, 'pointermove', (e) => {
-    if (mode.value === 'orbit' || e.altKey || !e.isPrimary || (e.buttons && pointer == null)) return;
+    if (mode === 'orbit' || e.altKey || !e.isPrimary || (e.buttons && pointer == null)) return;
     if (pointer != null) e.stopImmediatePropagation();
     pending = e;
     frame ??= requestAnimationFrame(flush);
@@ -259,7 +292,23 @@ export function terrainEditor(
       render();
     }
   });
-  on(mode, 'change', () => {
+  on(connect, 'change', () => {
+    history.push({ hills: hills.slice(), patches, painted, connect: !connect.checked });
+    if (history.length > 20) history.shift();
+    rebuild();
+    info();
+    render();
+  });
+  on(selection, 'change', tool);
+  on(down, 'change', tool);
+  on(downAngle, 'input', info);
+  on(fillAngle, 'input', info);
+  on($('underside'), 'click', () => focus(true));
+  on($('focusBase'), 'click', () => focus(painting));
+  on(modes, 'click', (e) => {
+    if (!e.target.value) return;
+    mode = e.target.value;
+    if (['raise', 'lower'].includes(mode) && painting) rebuild();
     pending = null;
     tool();
   });
@@ -271,6 +320,7 @@ export function terrainEditor(
     hills = old.hills;
     patches = old.patches;
     painted = old.painted;
+    connect.checked = old.connect;
     rebuild();
     recolor();
     info();
@@ -290,7 +340,7 @@ export function terrainEditor(
     info();
     render();
   });
-  canvas.terrainDraft = () => ({ hills, marks: [...patches], key, painted });
+  canvas.terrainDraft = () => ({ hills, marks: [...patches], key, painted, connect: connect.checked });
   function close(apply) {
     delete canvas.terrainDraft;
     controller.abort();
@@ -306,7 +356,7 @@ export function terrainEditor(
     camera.position.copy(position);
     controls.target.copy(target);
     controls.update();
-    done(apply ? { marks: [...patches], hills, painted } : null);
+    done(apply ? { marks: [...patches], hills, painted, connect: connect.checked } : null);
   }
   on($('terrainApply'), 'click', () => close(true));
   on($('terrainCancel'), 'click', () => close(false));
@@ -320,8 +370,6 @@ export function terrainEditor(
   });
   scene.add(group);
   panel.hidden = false;
-  mode.value = 'raise';
-  mode.focus({ preventScroll: true });
-  focus(false);
+  modes.firstElementChild.focus({ preventScroll: true });
   tool();
 }

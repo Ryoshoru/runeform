@@ -80,6 +80,7 @@ In **Colour → Filaments → Filament tools → My filaments**, add named spool
 
 - The **RuneScape** and **Old School** icons beside the snapshot selector switch games. On a phone, look under **Browse**. The matching mark identifies the current game.
 - The gear next to Help opens **Settings**. Choose **Runeform**, **Gielinor**, **Old School** or **Moonstone** and adjust interface scale. Changing theme keeps the current game and model. These choices stay on this device.
+- On desktop, use the two panel buttons in the header to hide or restore the browser and print settings independently. Pose Studio keeps the pivot and screen position when it opens. Press **F** to centre the figure in the larger workspace.
 - The main viewport orbits around the centre of the model’s bounds. Double-click or double-tap a surface to centre it and orbit around that point. Panning moves the pivot with the camera. Press **F** or tap **Frame model** to reset it.
 - Drag a dotted handle to move the paint, camera, view, inspection or pose tools. With keyboard focus on a handle, use arrow keys to move it. Double-click or press Home to reset one toolbar. **Settings → Reset toolbar positions** restores all open tools.
 - **Print setup → Figure size** sets the longest side before adding a base. Click the viewport dimensions to jump to this field. The dimensions show the current result including any base.
@@ -166,6 +167,14 @@ New models open in **Full colour**. Select **Original** or **Clean** and choose 
 - **3MF** uses sampled face colours. **STL** contains the triangles only. In Full colour, Original and Clean keep the underlying triangles at transparent pixels.
 - Filaments, Mono, FDM solid and SLA resin show the printable triangles. For supported skillcapes these modes trace the small transparent emblem layer into a shallow relief. Other decals and printed detail inside the icon can still lose colour or disappear at small sizes. Check loose pieces and the sliced preview. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
 
+### Fine texture detail
+
+For an editable textured reference, choose **Original** or **Clean**, **Full colour** and **Original textures**, then export **OBJ**. Extract the ZIP before importing `model.obj`. Keep `model.mtl` and the PNGs beside it. Coordinates are Z-up in millimetres. OBJ uses shared positions with separate UV coordinates. The material uses the mean tint of each triangle. Transparency and tint support depend on the importer. With print presets or hand painting, OBJ uses the resulting face materials.
+
+For a printable comparison, switch to **FDM solid** or **SLA resin** and try **Texture detail → Fine · 0.4 mm** before painting. Compare the wings from **Top** with **Face colours** at the same figure size. The setting is a target sampling scale. Runeform subdivides contrasting areas and shares edge midpoints with their neighbours. It transfers texture coordinates through smoothing and repair, leaves generated walls in their inherited colour and retains the separate cape relief. Very small markings can still be missed. The refinement budget caps the extra work. A finer setting can increase file size and reset triangle paint.
+
+**3MF** stores the resulting face colours. **Filaments** then reduces them to the selected palette. Lower **Merge patches below** if small markings disappear. If a hole should pass through the print, use **Physical texture cutouts** separately. STL does not carry colour.
+
 ## Physical texture cutouts
 
 In **Print setup → Print preset**, choose **FDM solid** or **SLA resin**. On a model with a suitable transparent texture, enable **Physical texture cutouts**. Try the RS3 King Black Dragon (NPC 50) and look at the wings from **Top**. The status below the switch tells you whether Runeform found printable openings. Cutouts start off and are reset when you replace the assembly or choose a new quality preset.
@@ -188,9 +197,28 @@ Use **Attach to body** to restore a detail with a permanent bridge to the neares
 
 ## Split a connected print
 
-Choose FDM or SLA, keep one connected group and select **Print setup → Model parts → Find a printable split**. This option is available for 3MF and STL. Review the exploded model, try another cut if offered, then export two 3MF or STL files in one ZIP. **Keep whole** exits the preview. Both files keep their original assembly coordinates. The octagonal pin fits the socket with nominal radial clearance of 0.20 mm for FDM or 0.15 mm for SLA and 0.40 mm extra depth. Test the fit on your printer. These dimensions do not compensate for shrinkage.
+Choose **FDM solid** or **SLA resin** and either **3MF** or **STL**. Keep one connected group, then open **Print setup → Model parts**.
 
-The planner samples axis-aligned planes, scoring seam length, source-part bounds, colours, detail and balance. It checks wall space and volume, then rejects open edges, disconnected halves and new crossing pairs detected by the mesh scanner. Existing intersections can remain. It cannot recognise faces or guarantee a hidden seam. Narrow, hollow or complex models may have no accepted cut.
+1. Choose **Find a printable split** to check suggested planes. **Cut and connector settings** also accepts a specific axis and a position measured from the selected piece’s minimum along that axis. For example, Z at 50% is halfway up that piece.
+2. Compare the proposed cuts in the drop-down. **Show together** closes the preview gap. **Show apart** exposes the mating surfaces. The seam length and section area describe the latest cut before the socket is removed.
+3. **Adjust cut** copies the current plane into the controls. Change the position, connector or clearance and choose **Recheck cut**. **Reset edits** restores the last accepted settings. Check the fit before exporting.
+4. To keep cutting, select a piece by its number and dimensions and choose **Split again**. You can use different connector settings for the next join. **Undo cut** steps back one split. **Keep whole** exits. The preview supports up to eight figure pieces plus separate dowels.
+5. Export the ZIP before leaving the preview. It contains one file per piece in assembly coordinates. Extract all files, orient them for printing and check the layer preview. The gap is only for viewing. Split previews are temporary and do not reopen from a project file.
+
+### Connector fit
+
+| Option | Result |
+| --- | --- |
+| Round plug | A pin on one half and a blind socket on the other. The parts can rotate around the pin. |
+| D-shaped plug | A matching flat on the plug and socket helps align the parts. |
+| Loose dowel | Two blind sockets and a separate round pin. Depth is the insertion length per half. |
+| Plain cut | Two flat surfaces for bonding, including thin sections without room for a socket. |
+
+Leave diameter and depth blank for automatic sizing. Specified sizes stay fixed. **Per side** is the radial gap in millimetres. A 5 mm plug at 0.20 mm per side gets a 5.40 mm socket. The starting values are 0.20 mm for FDM and 0.15 mm for SLA. **Extra depth** starts at 0.40 mm per socket.
+
+Choose **Export tolerance test** for the selected joint. Print the labelled strip and sample together at 100% scale with your intended material, layer height and profile. Its five gaps increase by 0.05 mm, centred on the chosen value where possible within 0–1 mm. The numbers are per side. Enter your preferred fit and recheck. Keep the tested diameter and depth fixed to reproduce the sample. A change of orientation, material or shrinkage can change the fit.
+
+Runeform scores axis-aligned planes using section area, narrow regions, source-part bounds, seam length, colour variation, room for a socket and balance. It checks wall space along the socket, including both sides of a dowel, and reserves space around previous joins. It rejects disconnected parts, invalid edges, unexpected volume changes and detected new intersections. Existing intersections may remain. A plane can cross multiple limbs or miss a curved equipment seam. Inspect each candidate, especially on thin wings, before slicing.
 
 ## Print presets
 
@@ -276,13 +304,15 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. Use the arrows beside **Surface pattern** to browse numbered variations. Go back one step to restore the previous layout. The project saves the pattern number. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
 
-The base follows both feet through a stride, even with **Connect raised feet** off. Runeform tracks low points from the original pose and checks the underside of the prepared mesh. Enable **Connect raised feet** to blend slopes into the terrain beneath raised soles. Leave it off to keep the gaps open.
+The base follows both feet through a stride, even with **Connect raised feet** off. Runeform tracks low points from the original pose and checks the underside of the prepared mesh. Open **Sculpt & connect** and enable **Connect raised feet** to blend slopes into the terrain beneath raised soles. Leave it off to keep the gaps open.
 
 Check the terrain rise count and orbit underneath before slicing. Detection uses geometry, so it may pick up a low tail or miss a foot that starts above the ground. A foot needs enough thickness for the join. The tool skips uncertain contacts and cannot guarantee balance or strength. Try a different frame or **Plant feet** if needed.
 
-Choose **Sculpt & connect** to work directly in 3D. Drag on the base to raise it. **Lower terrain** removes added height. Adjust the brush radius and height in millimetres. Choose **Orbit** or hold Alt while dragging to rotate. Undo reverses a stroke and Clear resets the current layer. Projects save up to 256 brush dabs with a maximum combined rise of 6 mm.
+Choose **Sculpt & connect** to work directly in 3D. Drag on the base to raise it. **Lower** removes added height. Adjust the brush radius and height in millimetres. Choose **Orbit** or hold Alt while dragging to rotate. Undo reverses a stroke and Clear resets the current layer. Projects save up to 256 brush dabs with a maximum combined rise of 6 mm.
 
-**Enforce contact** and **Block contact** hide the base and show the soles from below. Paint green on an exposed underside to request a rise or red to suppress an automatic connection. **Erase contact paint** restores automatic detection. Painting enables connections on Apply. Changing the figure mesh or pose resets paint tied to its triangles.
+The toolbar keeps the current camera and grid. **Fit base** centres the brush area. **Connect**, **Block** and **Erase** hide the base to expose the figure. **Below** moves the camera to the underside. Green requests a rise and red suppresses one. Automatic rises skip soles within 0.65 mm above the embed depth to avoid a ridge around a flat seat. Use **Connect** for a deliberate shallow join.
+
+**Brush** follows the radius. **Flat fill** selects connected triangles whose normals stay within **From seed** degrees of the first triangle. **Downward only** filters both tools, including erase. **From down** measures from straight down, so 0° selects horizontal undersides and 90° includes all downward slopes. Painting a request or veto enables connections. Changing the mesh or pose resets paint tied to its triangles.
 
 **Apply** rebuilds the joins and restores the finished surface, colours and lettering. The brush preview omits the final union and print checks. Inspect the result from below and review the slicer preview. **Cancel** discards the session.
 

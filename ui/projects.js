@@ -2,7 +2,7 @@ import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
-  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures threshold limit'.split(
+  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures texturePitch threshold limit'.split(
     ' ',
   );
 export function settings() {
@@ -37,7 +37,7 @@ export function checkProject(p) {
   if (
     p?.version !== 1 ||
     !['solid', 'sla', 'raw', 'clean'].includes(p.preset) ||
-    !['3mf', 'glb', 'stl'].includes(p.format) ||
+    !['3mf', 'glb', 'stl', 'obj'].includes(p.format) ||
     !['filament', 'full', 'mono'].includes(p.mode) ||
     !valid(p.models) ||
     !p.models.length ||
@@ -98,6 +98,7 @@ export function checkProject(p) {
     throw Error('Invalid paint layer.');
   // Older version-one recipes predate wrapped relief and smoothing choices.
   p.fields = {
+    texturePitch: '0',
     seed: '0',
     letterStyle: 'modern',
     wrap: false,

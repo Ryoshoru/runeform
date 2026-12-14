@@ -1,3 +1,4 @@
+import { texturedOBJ } from './obj.js';
 import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
@@ -23,6 +24,7 @@ export function preview(host) {
     split = 0.5;
   // Geometry, colours, overlays and camera are often updated together.
   // Submit the final state once, before the next browser paint.
+  let poseBounds, poseRect;
   let paused = false,
     dirty = false;
   function render() {
@@ -63,7 +65,10 @@ export function preview(host) {
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.bias = -0.0002;
   key.shadow.radius = 4;
-  const ground = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShadowMaterial({ opacity: 0.34 }));
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(1, 1),
+    new T.ShadowMaterial({ opacity: 0.34, depthWrite: false }),
+  );
   ground.receiveShadow = true;
   scene.add(ground);
   const mat = new T.MeshStandardMaterial({
@@ -78,6 +83,8 @@ export function preview(host) {
   const grid = new T.GridHelper(1, 32, 0x84a8ae, 0x748797);
   grid.rotation.x = Math.PI / 2;
   grid.material.transparent = true;
+  grid.material.depthWrite = false;
+  grid.renderOrder = 1;
   grid.material.opacity = 0.26;
   grid.position.z = -0.08;
   scene.add(mesh, grid);
@@ -262,6 +269,7 @@ export function preview(host) {
     // Keep the prepared mesh (including the display base) and its last
     // rendered frame intact while the rig editor covers the viewport.
     pauseForPose() {
+      poseRect = host.getBoundingClientRect();
       paused = true;
       return () => {
         paused = false;
@@ -317,32 +325,43 @@ export function preview(host) {
     frame,
     directions,
     sculpt(data, hills, apply) {
-      const objects = [mesh, marker, ghost, ground, grid];
+      const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
-      const shadows = renderer.shadowMap.enabled;
-      terrainEditor({ scene, camera, controls, canvas, render, directions }, data, hills, (draft) => {
-        objects.forEach((o, i) => (o.visible = saved[i]));
-        renderer.shadowMap.enabled = shadows;
-        host.classList.remove('painting');
-        render();
-        apply(draft);
-      });
+
+      terrainEditor(
+        { scene, camera, controls, canvas, render, directions, wireframe: mat.wireframe },
+        data,
+        hills,
+        (draft) => {
+          objects.forEach((o, i) => (o.visible = saved[i]));
+
+          host.classList.remove('painting');
+          render();
+          apply(draft);
+        },
+      );
       host.classList.add('painting');
-      renderer.shadowMap.enabled = false;
+
       for (const o of objects) o.visible = false;
       render();
     },
-    zoom: () => camera.position.distanceTo(controls.target) / framedDistance,
-    direction: () => camera.position.clone().sub(controls.target).normalize().toArray(),
-    orient(dir, zoom) {
-      extent = measure(camera, new T.Vector3(...dir), topology.attributes.position, controls.target);
-      framedDistance = fit();
-      const d = framedDistance * zoom;
-      mode = document.querySelector('#angles .on').textContent;
-      camera.position.copy(controls.target).addScaledVector(new T.Vector3(...dir), d);
-      controls.update();
-      render();
+    poseCamera() {
+      const center = poseBounds ? poseBounds.min.map((x, i) => x + poseBounds.size[i] / 2) : centre.toArray();
+      return {
+        rect: poseRect,
+        center,
+        span: Math.max(...(poseBounds?.size ?? size)),
+        target: controls.target.clone(),
+        position: camera.position.clone(),
+        restore(point, eye) {
+          controls.target.copy(point);
+          camera.position.copy(eye);
+          controls.update();
+          render();
+        },
+      };
     },
+    direction: () => camera.position.clone().sub(controls.target).normalize().toArray(),
     reportFrame() {
       dirty = true;
       draw();
@@ -507,6 +526,7 @@ export function preview(host) {
       if (!data.filtered) textureParents = data.textureParents;
       this.endMotion(false);
       ghost.visible = marker.visible = false;
+      if (data.poseBounds) poseBounds = data.poseBounds;
       sourceFaces = data.sourceFaces;
       duplicates = renderFaces = null;
       if (sourceFaces) {
@@ -566,6 +586,13 @@ export function preview(host) {
         render();
       }
     },
+    obj: () =>
+      texturedOBJ({
+        geometry: textured?.geometry ?? display,
+        materials: textured?.materials ?? [mat],
+        topology,
+        mono: !mat.vertexColors,
+      }),
     async glb() {
       const copy = mesh.clone();
       copy.material = textured

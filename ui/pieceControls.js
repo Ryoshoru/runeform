@@ -25,7 +25,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
   }
   function exports(format) {
     const count = review ? included() - attached.length : 0;
-    $('splitRow').hidden = count < 2 || count > 128 || format === 'glb' || !review?.measured;
+    $('splitRow').hidden = count < 2 || count > 128 || ['glb', 'obj'].includes(format) || !review?.measured;
     $('splitHint').textContent = 'Separate files · ' + count + ' pieces (ZIP)';
     return !$('splitRow').hidden && $('separateFiles').checked;
   }

@@ -1,3 +1,4 @@
+import { connector, connectorSettings } from './connectors.js';
 import { Vector3 } from 'three';
 import { zipSync } from 'fflate';
 import { withSolid, combine } from './joints.js';
@@ -12,7 +13,8 @@ function section(mesh, axis, at, colors) {
   const u = (axis + 1) % 3,
     v = (axis + 2) % 3;
   const segments = [];
-  let perimeter = 0,
+  let twiceArea = 0,
+    perimeter = 0,
     minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -44,6 +46,9 @@ function section(mesh, axis, at, colors) {
     minY = Math.min(minY, y1, y2);
     maxY = Math.max(maxY, y1, y2);
     perimeter += length;
+    twiceArea +=
+      (verts[top + axis] > at ? 1 : -1) *
+      ((x1 - verts[u]) * (y2 - verts[v]) - (x2 - verts[u]) * (y1 - verts[v]));
     const face = sourceFaces?.[i / 3] ?? i / 3;
     const color = colors[face];
     const key = color & 0xe0e0e0;
@@ -53,7 +58,21 @@ function section(mesh, axis, at, colors) {
   if (!segments.length || segments.length > 4000) return;
   const span = Math.hypot(maxX - minX, maxY - minY);
   const dominant = Math.max(...lengths.values()) / perimeter;
-  return { axis, at, u, v, segments, minX, minY, maxX, maxY, perimeter, span, dominant };
+  return {
+    area: Math.abs(twiceArea) / 2,
+    axis,
+    at,
+    u,
+    v,
+    segments,
+    minX,
+    minY,
+    maxX,
+    maxY,
+    perimeter,
+    span,
+    dominant,
+  };
 }
 
 // Locate the widest interior point, respecting holes and disjoint contours.
@@ -90,34 +109,56 @@ function seat(section) {
   return center && { center, face, radius: Math.sqrt(best) };
 }
 
-function rank(mesh, colors, parts) {
+function rank(mesh, colors, parts, settings, guards) {
   const { min, size } = bounds(mesh.verts),
     longest = Math.max(...size);
   const choices = [];
   for (let axis = 0; axis < 3; axis++) {
-    if (size[axis] < Math.max(6, longest * 0.18)) continue;
+    const manual = settings.axis != null;
+    if (manual ? axis !== settings.axis : size[axis] < Math.max(6, longest * 0.18)) continue;
     const hints = parts.flatMap((p) => [p.min[axis], p.max[axis]]);
+    const start = choices.length;
     const steps = Array.from({ length: 31 }, (_, i) => (i + 5.013) / 40);
-    for (const t of steps) {
+    // Also sample right beside equipment boundaries, avoiding coplanar faces.
+    for (const value of hints.slice(0, 128)) {
+      const t = (value - min[axis]) / size[axis];
+      if (t > 0.12 && t < 0.88) steps.push(t + 0.0003);
+    }
+    for (const t of manual ? [settings.t] : new Set(steps)) {
       const at = min[axis] + size[axis] * t;
+      if (guards.some((g) => Math.abs(g.center[axis] - at) < g.radius)) continue;
       const cut = section(mesh, axis, at, colors);
       if (!cut) continue;
       const nearSeam = hints.some((value) => Math.abs(value - at) < size[axis] * 0.025);
       // Long, fine contours often mean a membrane, a tail tip or many
       // fingers. Prefer substantial parts, short cuts and fewer colours.
       const balance = 4 * t * (1 - t);
+      const slot = seat(cut);
+      if (!slot) continue;
+      const room = settings.type === 'plain' ? 1 : 1 + 1.6 / Math.max(0.5, slot.radius);
       const cost =
-        ((cut.perimeter + cut.span + 0.035 * cut.segments.length) *
-          (nearSeam ? 0.82 : 1) *
-          (1.2 - 0.2 * cut.dominant)) /
+        (room *
+          ((cut.perimeter + cut.span + 2 * Math.sqrt(cut.area) + 0.035 * cut.segments.length) *
+            (nearSeam ? 0.82 : 1) *
+            (1.2 - 0.2 * cut.dominant))) /
         balance;
-      choices.push({ axis, at, t, cost });
+      choices.push({ axis, at, t, cost, slot, area: cut.area, seam: cut.perimeter, nearSeam });
+    }
+    // A waist between two broader sections often corresponds to a joint.
+    // Use this only as a preference. Multiple islands still need a solid check.
+    const ordered = choices.slice(start).sort((a, b) => a.t - b.t);
+    for (let i = 1; i + 1 < ordered.length; i++) {
+      const cut = ordered[i],
+        left = ordered[i - 1],
+        right = ordered[i + 1];
+      if (cut.area < 0.97 * Math.min(left.area, right.area) && cut.seam <= Math.max(left.seam, right.seam))
+        cut.cost *= 0.86;
     }
   }
   return choices.sort((a, b) => a.cost - b.cost);
 }
 
-export async function planSplit(mesh, colors, profile, parts = []) {
+export async function planSplit(mesh, colors, profile, parts = [], options = {}, guards = []) {
   if (!profile || mesh.faces.length > 900000 || (mesh.shells > 1 && findPieces(mesh).items.length !== 1))
     throw Error('Choose a single connected print up to 300,000 triangles.');
   const tree = spatial(mesh);
@@ -134,62 +175,107 @@ export async function planSplit(mesh, colors, profile, parts = []) {
     const scan = crossings(part);
     return scan.complete && scan.pairs.every(([a, b]) => inherited.has(key(part, a, b)));
   }
-  const clearance = profile.sla ? 0.15 : 0.2;
-  const wall = Math.max(profile.sla ? 0.55 : 0.8, profile.wall);
+  const settings = connectorSettings(profile, options);
+  const { clearance, extra, type } = settings;
+  const manual = options.axis != null;
+  if (manual && (![0, 1, 2].includes(options.axis) || !(options.t >= 0.01 && options.t <= 0.99)))
+    throw Error('Choose a cut between 1% and 99%.');
+  const wall = Math.max(profile.sla ? 0.55 : 0.8, profile.wall, 2 * (profile.nozzle ?? 0));
   const plans = [];
-  const candidates = rank(mesh, colors, parts);
-  return withSolid(mesh, ({ body, keep, output, rod, releaseTools }) => {
+  const candidates = rank(mesh, colors, parts, { ...options, ...settings }, guards);
+  return withSolid(mesh, (tools) => {
+    const { body, keep, output, releaseTools } = tools;
     const volume = body.volume();
     let attempts = 0;
-    for (const { axis, at, t } of candidates) {
-      if (plans.length === 3 || attempts >= 14) break;
-      if (plans.some((p) => p.axis === axis && Math.abs(p.t - t) < 0.12)) continue;
-      const slot = seat(section(mesh, axis, at, colors));
-      if (!slot) continue;
+    for (const { axis, at, t, slot, seam, area, nearSeam } of candidates) {
+      if (plans.length === 3 || attempts >= 20) break;
+      if (plans.some((p) => p.axis === axis && Math.abs(p.t - t) < 0.1)) continue;
       const { center, face } = slot;
       const normal = new Vector3().setComponent(axis, 1);
-      const radius = Math.min(2.5, Math.floor((slot.radius - wall - clearance) * 4) / 4);
-      if (radius < 0.75) continue;
-      // Require room around the entire socket, including its blind end.
-      // A conservative distance bound between samples protects thin walls.
-      let pin;
-      for (const sign of [1, -1]) {
-        for (let r = radius; r >= (pin?.radius ?? 0.5) + 0.25; r -= 0.25) {
-          const depth = 2 * r + 0.4;
-          const direction = normal.clone().multiplyScalar(sign);
-          const margin = Math.hypot(r + wall + clearance, 0.25);
-          let ok = true;
-          for (let d = -0.5; d < depth + 0.5; d += 0.5) {
-            const point = center.clone().addScaledVector(direction, Math.min(d, depth));
-            if (tree.closestPointToPoint(point, {}, 0, margin)?.distance < margin) {
-              ok = false;
-              break;
-            }
-          }
-          if (ok) {
-            pin = { radius: r, direction, depth, sign };
-            break;
-          }
+      const maxRadius = slot.radius - wall - clearance;
+      const radius = settings.diameter ? settings.diameter / 2 : Math.min(2.5, Math.floor(maxRadius * 4) / 4);
+      // A ball swept along the socket bounds the whole cylindrical tool,
+      // including its blind end. Dowels require this on both sides.
+      function room(r, sign, depth) {
+        const margin = Math.hypot(r + wall + clearance, 0.25);
+        const steps = Math.ceil((depth + 0.5) * 2);
+        for (let i = 0; i <= steps; i++) {
+          const point = center.clone().addScaledVector(normal, sign * (-0.5 + ((depth + 0.5) * i) / steps));
+          if (tree.closestPointToPoint(point, {}, 0, margin)?.distance < margin) return false;
         }
+        return true;
+      }
+      let pin = type === 'plain' ? { sign: 1, r: 0, depth: 0 } : null;
+      for (let r = radius; !pin && r >= 0.75 && r <= maxRadius; r -= 0.25) {
+        const depth = settings.depth || 2 * r;
+        for (const sign of [1, -1]) {
+          if (!room(r, sign, depth + extra)) continue;
+          if (type === 'dowel' && !room(r, -sign, depth + extra)) continue;
+          pin = { sign, r, depth };
+          break;
+        }
+        if (settings.diameter) break;
       }
       if (!pin) continue;
       attempts++;
       try {
-        const { direction, depth, radius: r, sign } = pin;
+        const { sign, r, depth } = pin;
         const halves = body.splitByPlane(normal.toArray(), at).map(keep);
-        if (halves.some((h) => h.volume() < volume * 0.045)) continue;
-        const start = center.clone().addScaledVector(direction, -0.5);
-        const peg = rod(start, direction, 2 * r + 0.5, r, 8);
-        const hole = rod(start, direction, depth + 0.5, r + clearance, 8);
-        const male = keep(halves[sign > 0 ? 1 : 0].add(peg));
-        const female = keep(halves[sign > 0 ? 0 : 1].subtract(hole));
+        if (halves.some((h) => h.volume() < volume * (manual ? 0.001 : 0.045))) continue;
+        let male = halves[sign > 0 ? 1 : 0],
+          female = halves[sign > 0 ? 0 : 1],
+          dowel,
+          expected = 0;
         const tint = new Map([['default', face]]);
-        const pair = [output(male, tint), output(female, tint)];
+        if (type !== 'plain') {
+          const direction = normal.clone().multiplyScalar(sign);
+          const tool = (offset, length, gap = 0) =>
+            connector(
+              tools,
+              center.clone().addScaledVector(direction, offset),
+              direction,
+              length,
+              r,
+              type,
+              gap,
+            );
+          const holeDepth = depth + extra;
+          const hole = tool(-0.5, holeDepth + 0.5, clearance);
+          female = keep(female.subtract(hole));
+          expected = (hole.volume() * holeDepth) / (holeDepth + 0.5);
+          if (type === 'dowel') {
+            male = keep(male.subtract(tool(-holeDepth, holeDepth + 0.5, clearance)));
+            expected *= 2;
+            dowel = output(tool(-depth, 2 * depth), tint);
+          } else {
+            const peg = tool(-0.5, depth + 0.5);
+            male = keep(male.add(peg));
+            expected -= (peg.volume() * depth) / (depth + 0.5);
+          }
+        }
         const delta = volume - male.volume() - female.volume();
-        const expected = (hole.volume() * depth) / (depth + 0.5) - (peg.volume() * 2 * r) / (2 * r + 0.5);
-        if (Math.abs(delta - expected) > Math.max(0.005, expected * 0.003)) continue;
-        if (!pair.every(checked)) continue;
-        plans.push({ axis, at, t, pair, sign, diameter: 2 * r, clearance });
+        if (Math.abs(delta - expected) > Math.max(0.005, Math.abs(expected) * 0.003)) continue;
+        const pair = [output(male, tint), output(female, tint)];
+        if (!pair.every(checked) || (dowel && !checked(dowel))) continue;
+        const guard = { center: center.toArray(), radius: Math.hypot(depth + extra, r + clearance) + wall };
+        const protectedAreas = type === 'plain' ? guards : [...guards, guard];
+        plans.push({
+          axis,
+          at,
+          t,
+          pair,
+          sign,
+          diameter: 2 * r,
+          depth,
+          type,
+          clearance,
+          extra,
+          seam,
+          area,
+          nearSeam,
+          guards: [protectedAreas, protectedAreas],
+          dowels: dowel ? [dowel] : [],
+        });
       } catch {
         // Degenerate plane or secondary fragment. Try a different section.
       } finally {
@@ -197,28 +283,64 @@ export async function planSplit(mesh, colors, profile, parts = []) {
       }
     }
     if (!plans.length)
-      throw Error('No sturdy two-part split found. Try a larger size or keep the model whole.');
+      throw Error(
+        manual
+          ? 'No safe cut here. Move the plane, reduce connector size or choose a plain cut.'
+          : 'No sturdy split found. Try a smaller connector, a plain cut or a larger model.',
+      );
     return plans;
   });
 }
 
-export function previewSplit(plan) {
-  const { pair, axis, sign } = plan;
-  const gap = Math.max(8, ...pair.flatMap((m) => bounds(m.verts).size.map((s) => s * 0.16)));
-  const parts = pair.map((m, i) => {
-    const offset = sign * gap * (i - 0.5) + (axis === 2 ? gap / 2 : 0);
-    return { ...m, verts: m.verts.map((x, j) => (j % 3 === axis ? x + offset : x)) };
+// Keep part coordinates in the assembly frame. The offset tree belongs
+// exclusively to the preview and is never serialised into printable meshes.
+function offsets(plan) {
+  if (plan.offsets) return plan.offsets;
+  const { axis, sign, pair, depth } = plan;
+  const gap = Math.max(8, depth * 2.7, ...pair.flatMap((m) => bounds(m.verts).size.map((s) => s * 0.16)));
+  return [...pair, ...plan.dowels].map((_, i) => {
+    const d = [0, 0, 0];
+    d[axis] = (i < 2 ? sign * gap * (i - 0.5) : 0) + (axis === 2 ? gap / 2 : 0);
+    return d;
   });
+}
+
+export function extendSplit(previous, index, next) {
+  const replace = (a, b) => [...a.slice(0, index), ...b, ...a.slice(index + 1)];
+  const old = offsets(previous);
+  const moved = offsets(next).map((d) => d.map((x, j) => x + old[index][j]));
+  return {
+    ...next,
+    pair: replace(previous.pair, next.pair),
+    guards: replace(previous.guards, next.guards),
+    dowels: [...previous.dowels, ...next.dowels],
+    offsets: replace(old, moved.slice(0, 2)).concat(moved.slice(2)),
+  };
+}
+
+export function previewSplit(plan, together = false) {
+  const shifts = offsets(plan);
+  const parts = [...plan.pair, ...plan.dowels].map((m, i) =>
+    together ? m : { ...m, verts: m.verts.map((x, j) => x + shifts[i][j % 3]) },
+  );
   const preview = combine(parts);
   return { ...preview, size: bounds(preview.verts).size };
 }
 
 export function exportSplit(plan, colors, format) {
   const files = {};
-  plan.pair.forEach((mesh, i) => {
+  if (!['stl', '3mf'].includes(format)) throw Error('Select STL or 3MF for splits.');
+  [...plan.pair, ...plan.dowels].forEach((mesh, i) => {
     const part = { ...mesh, colors: keptColors(colors, mesh.sourceFaces) };
-    files[(i ? 'socket' : 'pin') + '.' + format] =
-      format === '3mf' ? threeMF(part) : new Uint8Array(stl(part));
+    const name =
+      i >= plan.pair.length
+        ? 'dowel-' + (i - plan.pair.length + 1)
+        : plan.pair.length === 2 && ['round', 'keyed'].includes(plan.type)
+          ? i
+            ? 'socket'
+            : 'pin'
+          : 'piece-' + (i + 1);
+    files[name + '.' + format] = format === '3mf' ? threeMF(part) : new Uint8Array(stl(part));
   });
   return zipSync(files, { level: 1 });
 }

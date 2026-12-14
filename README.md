@@ -32,7 +32,8 @@ Try **Gielinor** or **Old School** in Settings. The sun menu switches between **
 
 1. Choose **FDM solid** or **SLA resin**. Compare the result with the original and inspect thin walls and loose pieces.
 2. Turn transparent details into physical cutouts. Match colours to filaments or paint details by hand.
-3. Export **colour 3MF** or **STL** and check the layers in your slicer. For a textured digital model, use **GLB** with Original or Clean.
+3. For small markings, try [Texture detail](docs/guide.md#fine-texture-detail). For a [split print](docs/guide.md#split-a-connected-print), choose a connector and print its tolerance test.
+4. Export **colour 3MF** or **STL** and check the layers in your slicer. For a textured digital model, use **GLB** or the **OBJ** bundle with Original or Clean.
 
 ---
 

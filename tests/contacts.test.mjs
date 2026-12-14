@@ -165,3 +165,32 @@ test('sculpted hills taper to the edge, cap overlapping brush strokes and keep t
     assert.ok(highest(raised) > highest(plain) + 0.7);
   }
 });
+
+test('a sole in the flat seating band never gets an automatic ring, but accepts explicit paint', async () => {
+  const mesh = inspect(new Float32Array([...foot(-6, 0), ...foot(6, 0.62)]), false, colors);
+  assert.deepEqual(raisedContacts(rest, mesh, mesh, 0.12), []);
+  const mark = [];
+  for (let i = 0; i < mesh.faces.length; i += 3)
+    if (mesh.faces.slice(i, i + 3).every((v) => Math.abs(mesh.verts[v * 3 + 2] - 0.62) < 0.001))
+      mark.push([i / 3, 1]);
+  const forced = raisedContacts(rest, mesh, mesh, 0.12, 0.5, mark);
+  assert.equal(forced.length, 1);
+  const joined = await addBase(mesh, { ...base, embed: 0.12 }, forced);
+  assert.equal(joined.shells, 1);
+  assert.equal(joined.open + joined.bad, 0);
+});
+
+test('flat fill stays on the seed sole, downward filter applies to the whole brush', async () => {
+  const { contactSelection } = await import('../ui/strokes.js');
+  const mesh = inspect(rest),
+    select = contactSelection(mesh);
+  const collect = (seed, options) => {
+    const hit = [];
+    select(seed, { x: -6, y: 0, z: 0 }, 100, options, (i) => hit.push(i));
+    return hit;
+  };
+  assert.equal(collect(10, { fill: 5 }).length, 2);
+  assert.equal(collect(10, { down: 80 }).length, 2);
+  assert.equal(collect(0, { down: 80 }).length, 0);
+  assert.equal(collect(0, {}).length, 12);
+});

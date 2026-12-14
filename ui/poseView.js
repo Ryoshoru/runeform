@@ -59,7 +59,7 @@ export function poseView(host, panel, box, create, action, changed) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   const { set } = sceneLights(scene, document.getElementById('lightPreset').value);
-  const grid = new T.GridHelper(1, 42, 0x74a7aa, 0x7794ad);
+  const grid = new T.GridHelper(1, 32, 0x74a7aa, 0x7794ad);
   grid.rotation.x = Math.PI / 2;
   grid.material.transparent = true;
   grid.material.opacity = 0.24;
@@ -214,14 +214,41 @@ export function poseView(host, panel, box, create, action, changed) {
     return rig.nodes.filter((n) => / (foot|paw)$/.test(n.label ?? '') && n.movable);
   }
   let extent, distance, width, height, pendingRender;
-  const initialDirection = vector().fromArray(viewport.direction());
-  const initialZoom = viewport.zoom();
-  const initialAngle = document.querySelector('#angles .on').textContent;
+  const origin = viewport.poseCamera();
+  let restoreView;
+  // The rig uses cache coordinates. Match the visible, deformed body to
+  // its source bounds in print space, excluding the plinth and hidden faces.
+  function matchView(visible) {
+    const bounds = new T.Box3(),
+      p = vector();
+    for (const i of visible) bounds.expandByPoint(p.fromArray(positions, i * 3));
+    if (bounds.isEmpty()) return;
+    const span = Math.max(...bounds.getSize(vector()).toArray());
+    if (!span) return;
+    const scale = span / origin.span;
+    const offset = bounds.getCenter(vector()).addScaledVector(vector().fromArray(origin.center), -scale);
+    const intoRig = (v) => v.clone().multiplyScalar(scale).add(offset);
+    const intoPrint = (v) => v.clone().sub(offset).divideScalar(scale);
+    orbit.target.copy(intoRig(origin.target));
+    camera.position.copy(intoRig(origin.position));
+    camera.near = span * 0.0005;
+    camera.far = Math.max(span * 100, camera.position.distanceTo(orbit.target) * 10);
+    // Reveal more of the scene on the left without moving the optical
+    // centre when the browser panel slides away.
+    const rect = host.getBoundingClientRect(),
+      old = origin.rect;
+    if (!document.body.classList.contains('compact') && old?.height === rect.height)
+      camera.setViewOffset(width, height, rect.left + width / 2 - old.left - old.width / 2, 0, width, height);
+    camera.updateProjectionMatrix();
+    orbit.update();
+    restoreView = () => origin.restore(intoPrint(orbit.target), intoPrint(camera.position));
+  }
   function fit() {
     return fitDistance(camera, host, size * 0.6, extent);
   }
   function frame(dir = viewport.directions[document.querySelector('#angles .on').textContent], zoom = 1) {
     if (!rig) return;
+    camera.clearViewOffset();
     extent = measure(camera, vector().fromArray(dir).normalize(), mesh.geometry.attributes.position, center);
     distance = fit();
     const dist = distance * zoom;
@@ -298,6 +325,7 @@ export function poseView(host, panel, box, create, action, changed) {
     const aspect = w / h;
     camera.aspect = aspect;
     if (rig && chosen && distance) {
+      camera.clearViewOffset();
       const next = fit();
       const ratio = next / distance;
       distance = next;
@@ -720,7 +748,7 @@ export function poseView(host, panel, box, create, action, changed) {
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
     size = Math.max(...bounds.getSize(vector()).toArray(), 1);
-    grid.scale.setScalar(size * 3);
+    grid.scale.setScalar(size * 1.6);
     grid.position.copy(center);
     floor = bounds.min.z;
     handles.replaceChildren();
@@ -743,7 +771,7 @@ export function poseView(host, panel, box, create, action, changed) {
     stack = [];
     cursor = -1;
     resize();
-    if (!keep) frame(viewport.direction(), viewport.zoom());
+    if (!keep) frame(viewport.direction());
     host.classList.add('loaded');
     choose(
       (keep && rig.index.get(previous)) ||
@@ -753,6 +781,7 @@ export function poseView(host, panel, box, create, action, changed) {
     );
     if (saved && saved.frame != null && saved.frame !== data.frame) rig.pins(limits.checked);
     commit();
+    if (!keep) matchView(visible);
   }
   return {
     load,
@@ -802,16 +831,7 @@ export function poseView(host, panel, box, create, action, changed) {
       mesh.geometry.dispose();
       mat.dispose();
       wirePass.dispose();
-      if (rig && distance) {
-        const direction = camera.position.clone().sub(orbit.target).normalize();
-        const zoom = camera.position.distanceTo(orbit.target) / distance;
-        if (
-          direction.distanceToSquared(initialDirection) > 1e-12 ||
-          Math.abs(zoom - initialZoom) > 1e-6 ||
-          initialAngle !== document.querySelector('#angles .on').textContent
-        )
-          viewport.orient(direction.toArray(), zoom);
-      }
+      restoreView?.();
       if (grid.visible !== initialGrid) viewport.grid();
       if (mat.wireframe !== initialWire) viewport.wire(mat.wireframe);
       grid.dispose();

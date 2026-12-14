@@ -22,7 +22,7 @@ export function paintSurface({ faces, verts }) {
   let links;
   const visited = new Uint32Array(faces.length / 3);
   let generation = 0;
-  return (seed, point, radius, fill, visit) => {
+  return (seed, point, radius, fill, visit, allowed) => {
     links ??= neighbours(faces);
     generation++;
     const stack = [seed];
@@ -30,6 +30,7 @@ export function paintSurface({ faces, verts }) {
       const i = stack.pop();
       if (visited[i] === generation) continue;
       visited[i] = generation;
+      if (allowed && !allowed(i)) continue;
       const start = i * 3;
       if (fill) {
         if (!fill(i)) continue;
@@ -124,4 +125,44 @@ export function meshKey({ faces, verts }) {
     }
   }
   return faces.length + '/' + h + '/' + g;
+}
+
+// Compare every triangle with the seed, never just the previous face.
+// This keeps a flat fill from creeping around a rounded ankle.
+export function contactSelection(mesh) {
+  const { faces, verts } = mesh,
+    paint = paintSurface(mesh);
+  const normals = new Float32Array(faces.length);
+  for (let k = 0; k < faces.length; k += 3) {
+    const a = 3 * faces[k],
+      b = 3 * faces[k + 1],
+      c = 3 * faces[k + 2];
+    const x = verts[b] - verts[a],
+      y = verts[b + 1] - verts[a + 1],
+      z = verts[b + 2] - verts[a + 2];
+    const u = verts[c] - verts[a],
+      v = verts[c + 1] - verts[a + 1],
+      w = verts[c + 2] - verts[a + 2];
+    const nx = y * w - z * v,
+      ny = z * u - x * w,
+      nz = x * v - y * u;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    normals.set([nx / length, ny / length, nz / length], k);
+  }
+  return (seed, point, radius, { down, fill }, visit) => {
+    const cos = (d) => Math.cos((d * Math.PI) / 180) - 1e-6;
+    const angle = cos(down),
+      limit = cos(fill),
+      s = seed * 3;
+    const allowed = (i) => {
+      const k = i * 3;
+      return (
+        (down == null || (-normals[k + 2] >= angle && normals[k + 2] < 0)) &&
+        (fill == null ||
+          normals[s] * normals[k] + normals[s + 1] * normals[k + 1] + normals[s + 2] * normals[k + 2] >=
+            limit)
+      );
+    };
+    paint(seed, point, radius, fill == null ? null : allowed, visit, fill == null ? allowed : null);
+  };
 }

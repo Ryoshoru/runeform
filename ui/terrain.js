@@ -79,13 +79,16 @@ export function terrain(
       const actualY = front(px, py);
       const ink = h;
 
+      // Seat the relief first. In particular a deliberately painted
+      // shallow connection must reach the sole, even within the seat.
+      if (seat) h = seat(px, actualY, h);
       if (raise) {
         const fade = Math.max(0, Math.min(1, distance / 2));
         h += (raise(x + px, y + actualY, h) - h) * fade * fade * (3 - 2 * fade);
       }
       const before = h;
       const fit = (t) => {
-        if (seat) t = seat(px, actualY, t);
+        if (seat && t !== before) t = before + (seat(px, actualY, t) - seat(px, actualY, before));
         return deck ? deck.crown(px, actualY, t) : t;
       };
       h = fit(h);

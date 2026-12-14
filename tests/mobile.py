@@ -223,6 +223,9 @@ def exercise(page, url):
     ready()
     find("#sculpt").tap()
     find("#terrainTools3D").wait_for()
+    # Sculpt now preserves the incoming view. Explicitly frame the surface
+    # before tapping a position relative to the base.
+    find("#focusBase").tap()
     box = canvas.bounding_box()
     page.touchscreen.tap(box["x"] + box["width"] * .34, box["y"] + box["height"] * .53)
     assert find("#terrainUndo").is_enabled()

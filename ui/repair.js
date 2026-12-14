@@ -157,15 +157,17 @@ function seal({ vertices: v, tri: f, paint }, thickness) {
     verts: Float32Array.from(v.flatMap((a) => a.toArray())),
     faces: new Uint32Array(f),
     colors: paint,
+    sheet,
   };
 }
 
-export async function repair(mesh, length, thickness, masks = [], onFit) {
+export async function repair(mesh, length, thickness, masks = [], onFit, textureParents) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
   const objects = [],
-    colors = [];
+    colors = [],
+    sources = [];
   try {
     // Cut each sealed component before union. A mask on a wing must never
     // punch the same hole into a separate surface just behind it.
@@ -174,9 +176,14 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
     const byFace = new Map(masks.map((p) => [p.face, p]));
     for (const component of components(mesh)) {
       if (solids.length >= 4096) throw Error('Too many parts for a direct union.');
-      const { verts, faces, colors: paint } = seal(component, thickness);
+      const { verts, faces, colors: paint, sheet } = seal(component, thickness);
       const start = colors.length;
       for (const c of paint) colors.push(c);
+      if (textureParents) {
+        const front = component.source;
+        for (let i = 0; i < paint.length; i++)
+          sources.push(i < front.length * (sheet ? 2 : 1) ? front[i % front.length] : -1);
+      }
       const body = new Manifold(
         new Mesh({
           numProp: 3,
@@ -227,6 +234,8 @@ export async function repair(mesh, length, thickness, masks = [], onFit) {
       false,
       Uint32Array.from(keep, (i) => cutColors.get(i) ?? colors[out.faceID[i]]),
     );
+    if (textureParents)
+      for (const f of keep) textureParents.push(cutColors.has(f) ? -1 : sources[out.faceID[f]]);
     result.removed = mesh.removed;
     if (masks.length) {
       if (result.open || result.bad)

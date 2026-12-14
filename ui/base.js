@@ -1,5 +1,5 @@
 import { sculptField } from './sculpt.js';
-import { moundField } from './contacts.js';
+import { moundField, seatBand } from './contacts.js';
 import { terrain, nameDeck, raisedName } from './terrain.js';
 import Module from 'manifold-3d';
 import { connectedVertices, bounds, expandFaces, inspect } from './geometry.js';
@@ -56,7 +56,7 @@ function contactField(mesh, { x, y, a, b }, embed, level) {
   const { verts, faces } = mesh;
   const col = (v) => Math.round((v - x + a) / pitch),
     row = (v) => Math.round((v - y + b) / pitch);
-  const z = embed + 0.65;
+  const z = embed + seatBand;
   for (let i = 0; i < faces.length; i += 3) {
     const ids = [faces[i] * 3, faces[i + 1] * 3, faces[i + 2] * 3];
     if (ids.every((k) => verts[k + 2] > z)) continue;
