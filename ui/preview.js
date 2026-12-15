@@ -2,7 +2,7 @@ import { texturedOBJ } from './obj.js';
 import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
-import { measure, fitDistance } from './framing.js';
+import { measure, fitDistance, floorGrid, studioMapping } from './framing.js';
 import { movingBody } from './motionPreview.js';
 import { textureGeometry } from './textures.js';
 import { MeshBVH } from 'three-mesh-bvh';
@@ -80,13 +80,7 @@ export function preview(host) {
   const mesh = new T.Mesh(new T.BufferGeometry(), mat);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
-  const grid = new T.GridHelper(1, 32, 0x84a8ae, 0x748797);
-  grid.rotation.x = Math.PI / 2;
-  grid.material.transparent = true;
-  grid.material.depthWrite = false;
-  grid.renderOrder = 1;
-  grid.material.opacity = 0.26;
-  grid.position.z = -0.08;
+  const grid = floorGrid();
   scene.add(mesh, grid);
   const marker = new T.Box3Helper(new T.Box3(), 0x6ef4d4);
   marker.material.depthTest = false;
@@ -271,7 +265,24 @@ export function preview(host) {
     pauseForPose() {
       poseRect = host.getBoundingClientRect();
       paused = true;
+      // The stage expands under the outgoing sidebar before the rig is
+      // ready. Keep the last frame at its original screen coordinates.
+      const oldStyle = canvas.style.cssText;
+      const pin = () => {
+        const rect = host.getBoundingClientRect();
+        Object.assign(canvas.style, {
+          position: 'absolute',
+          left: poseRect.left - rect.left + 'px',
+          top: poseRect.top - rect.top + 'px',
+          width: poseRect.width + 'px',
+          height: poseRect.height + 'px',
+        });
+      };
+      queueMicrotask(() => {
+        if (paused) pin();
+      });
       return () => {
+        canvas.style.cssText = oldStyle;
         paused = false;
         // An orientation change can leave the host at the same size it
         // was while paused. Reconcile it even if no resize event follows.
@@ -346,11 +357,11 @@ export function preview(host) {
       render();
     },
     poseCamera() {
-      const center = poseBounds ? poseBounds.min.map((x, i) => x + poseBounds.size[i] / 2) : centre.toArray();
       return {
         rect: poseRect,
-        center,
-        span: Math.max(...(poseBounds?.size ?? size)),
+        gridPosition: grid.position.clone(),
+        gridSize: grid.scale.x,
+        poseBounds,
         target: controls.target.clone(),
         position: camera.position.clone(),
         restore(point, eye) {
@@ -522,7 +533,7 @@ export function preview(host) {
       mat.needsUpdate = true;
       render();
     },
-    show(data, reset) {
+    show(data, reset, studioView) {
       if (!data.filtered) textureParents = data.textureParents;
       this.endMotion(false);
       ghost.visible = marker.visible = false;
@@ -560,8 +571,14 @@ export function preview(host) {
       const nextCentre = display.boundingBox.getCenter(new T.Vector3());
       const delta = nextCentre.clone().sub(centre);
       centre.copy(nextCentre);
-      controls.target.add(delta);
-      camera.position.add(delta);
+      if (studioView && data.poseBounds) {
+        const { intoPrint } = studioMapping(studioView.source, data.poseBounds);
+        controls.target.copy(intoPrint(studioView.target));
+        camera.position.copy(intoPrint(studioView.position));
+      } else {
+        controls.target.add(delta);
+        camera.position.add(delta);
+      }
       size = data.size;
       const dim = Math.max(...size);
       grid.scale.setScalar(dim * 1.6);

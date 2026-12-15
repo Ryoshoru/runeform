@@ -83,6 +83,8 @@ export function checkProject(p) {
       part.offset.length !== 3 ||
       !part.offset.every((v) => within(v, 1e6)) ||
       !within(part.angle, 360) ||
+      !within(part.pitch ?? 0, 360) ||
+      !within(part.roll ?? 0, 360) ||
       !within(part.factor, 100) ||
       part.factor < 0.001 ||
       (part.override != null && !rgb(part.override))

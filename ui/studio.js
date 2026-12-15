@@ -175,6 +175,7 @@ export function poseWorkspace(model) {
     if (!active()) return;
     document.removeEventListener('keydown', escape);
     content.dispatchEvent(new Event('leave'));
+    workspace.restoreCamera?.();
     for (const node of inactive) node.inert = false;
     stage.remove();
     content.remove();

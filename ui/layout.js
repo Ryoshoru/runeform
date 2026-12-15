@@ -1,16 +1,29 @@
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+
+const rad = Math.PI / 180;
+export function orientation({ pitch = 0, roll = 0, angle = 0 }) {
+  // Existing projects store Z rotation as "angle".
+  return new Quaternion().setFromEuler(new Euler(pitch * rad, roll * rad, angle * rad, 'ZYX'));
+}
+export function partMatrix(part) {
+  return new Matrix4()
+    .makeRotationFromQuaternion(orientation(part))
+    .scale(new Vector3().setScalar(part.factor))
+    .setPosition(...part.offset);
+}
+
 // Scene edits are in cache space. The print stage fits the entire assembly
 // to one target length, so it must never rescale the individual actors.
 export function extent(group) {
   const min = [Infinity, Infinity, Infinity],
     max = [-Infinity, -Infinity, -Infinity];
-  for (const { visible, xyz, angle, factor, offset } of group) {
-    if (!visible) continue;
-    const c = Math.cos((angle * Math.PI) / 180) * factor,
-      s = Math.sin((angle * Math.PI) / 180) * factor;
+  const point = new Vector3();
+  for (const part of group) {
+    if (!part.visible) continue;
+    const { xyz } = part,
+      matrix = partMatrix(part);
     for (let i = 0; i < xyz.length; i += 3) {
-      const x = xyz[i] * c - xyz[i + 1] * s + offset[0],
-        y = xyz[i] * s + xyz[i + 1] * c + offset[1],
-        z = xyz[i + 2] * factor + offset[2];
+      const { x, y, z } = point.fromArray(xyz, i).applyMatrix4(matrix);
       if (x < min[0]) min[0] = x;
       if (x > max[0]) max[0] = x;
       if (y < min[1]) min[1] = y;
@@ -29,16 +42,37 @@ export function shift(group, x, y, z = 0) {
     p.offset[2] += z;
   }
 }
-export function transform(group, [x, y, h], degrees, scale) {
-  const c = Math.cos((degrees * Math.PI) / 180) * scale,
-    s = Math.sin((degrees * Math.PI) / 180) * scale;
+export function transform(group, pivot, rotation, scale = 1) {
   if (group.some((p) => p.factor * scale > 100 || p.factor * scale < 0.001)) return;
+  const origin = new Vector3(...pivot),
+    turn = typeof rotation === 'number' ? orientation({ angle: rotation }) : rotation;
   for (const p of group) {
-    const [a, b, z] = p.offset;
-    p.offset = [x + (a - x) * c - (b - y) * s, y + (a - x) * s + (b - y) * c, h + (z - h) * scale];
+    p.offset = new Vector3(...p.offset)
+      .sub(origin)
+      .applyQuaternion(turn)
+      .multiplyScalar(scale)
+      .add(origin)
+      .toArray();
     p.factor *= scale;
-    p.angle = (p.angle + degrees) % 360;
+    if (typeof rotation === 'number') p.angle = (p.angle + rotation) % 360;
+    else {
+      const e = new Euler().setFromQuaternion(orientation(p).premultiply(turn).normalize(), 'ZYX');
+      p.pitch = e.x / rad;
+      p.roll = e.y / rad;
+      p.angle = e.z / rad;
+    }
   }
+}
+export function setRotation(group, pivot, key, value) {
+  const first = group[0],
+    next = { ...first, [key]: value % 360 };
+  const aligned = group.filter(
+    (p) => p.pitch === first.pitch && p.roll === first.roll && p.angle === first.angle,
+  );
+  transform(group, pivot, orientation(next).multiply(orientation(first).invert()));
+  // Keep the user's Euler representation, including at the poles.
+  for (const p of aligned)
+    Object.assign(p, { pitch: next.pitch ?? 0, roll: next.roll ?? 0, angle: next.angle });
 }
 export function visibleGroups(parts) {
   const groups = new Map();

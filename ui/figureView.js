@@ -1,3 +1,5 @@
+import { floorGrid } from './framing.js';
+import { orientation } from './layout.js';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { movingBody } from './motionPreview.js';
@@ -17,10 +19,7 @@ export function figureView(host, layout = false, focus, direction) {
   const orbit = new OrbitControls(camera, canvas);
   orbit.enablePan = layout;
   const lights = sceneLights(scene, document.getElementById('lightPreset').value);
-  const grid = new T.GridHelper(1, 48, 0xb7aa86, 0x848582);
-  grid.rotation.x = Math.PI / 2;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.32;
+  const grid = floorGrid();
   grid.visible = layout && document.getElementById('grid').classList.contains('on');
   const root = new T.Group();
   scene.add(grid, root);
@@ -32,7 +31,8 @@ export function figureView(host, layout = false, focus, direction) {
     renderer.render(scene, camera);
   }
   orbit.addEventListener('change', render);
-  let framed;
+  let framed,
+    initialized = false;
   function frame(direction, selected) {
     framed = selected;
     if (!objects.length) return;
@@ -91,7 +91,7 @@ export function figureView(host, layout = false, focus, direction) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (objects.length) frame(null, framed);
+    if (layout && objects.length) frame(null, framed);
     else render();
   }
   const observer = new ResizeObserver(resize);
@@ -108,7 +108,7 @@ export function figureView(host, layout = false, focus, direction) {
     for (const { mesh, part } of objects) {
       mesh.position.fromArray(part.offset ?? [0, 0, 0]);
       mesh.scale.setScalar(part.factor ?? 1);
-      mesh.rotation.z = ((part.angle ?? 0) * Math.PI) / 180;
+      mesh.quaternion.copy(orientation(part));
       if (mesh.userData.index === selected) selection.box.expandByObject(mesh);
     }
     render();
@@ -137,6 +137,8 @@ export function figureView(host, layout = false, focus, direction) {
           offset: [0, 0, 0],
           factor: 1,
           angle: 0,
+          pitch: 0,
+          roll: 0,
           layers: part.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
         };
         const body = movingBody([local], 1, true, false, true, false);
@@ -152,8 +154,10 @@ export function figureView(host, layout = false, focus, direction) {
         o.dispose();
       }
     update();
-    frame(direction);
-    if (focus) {
+    if (initialized || !objects.length) return;
+    initialized = true;
+    if (!focus) frame(direction);
+    else {
       camera.position.copy(focus.position);
       orbit.target.copy(focus.target);
       if (focus.offset)

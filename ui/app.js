@@ -1096,6 +1096,8 @@ function modelParts(data, group) {
     defaultHidden: p.visible === false,
     offset: [0, 0, 0],
     angle: 0,
+    pitch: 0,
+    roll: 0,
     factor: 1,
     owner: data.name,
     slot: p.slot,
@@ -1155,13 +1157,15 @@ function capture() {
     pose: poseState,
     companionPoses: companionPoses.slice(1),
     profile: printing() ? $('printProfile').value : null,
-    parts: parts.map(({ group, index, id, offset, visible, angle, factor, override }) => ({
+    parts: parts.map(({ group, index, id, offset, visible, angle, pitch, roll, factor, override }) => ({
       group,
       index,
       id,
       offset,
       visible,
       angle,
+      pitch,
+      roll,
       factor,
       override,
     })),
@@ -1252,6 +1256,8 @@ async function restoreProject(data) {
         offset: p.offset.slice(),
         factor: p.factor,
         angle: p.angle,
+        pitch: p.pitch ?? 0,
+        roll: p.roll ?? 0,
         override: p.override,
       };
     });
@@ -1537,7 +1543,8 @@ $('poseStudio').onclick = () => {
     getClip,
     query: api,
     length: reading('length'),
-    commit(draft, states, tracks) {
+    hideMarkers: $('hideMarkers').checked,
+    commit(draft, states, tracks, studioView) {
       parts = draft;
       if (poseState !== states[0]) {
         poseState = states[0];
@@ -1546,7 +1553,7 @@ $('poseStudio').onclick = () => {
       }
       companionPoses = states;
       drawParts();
-      processMesh(true);
+      processMesh(false, { studioView });
     },
   });
 };
@@ -1581,6 +1588,8 @@ async function replacePlayer(group, extra) {
       p.offset = from.offset.slice();
       p.factor = from.factor;
       p.angle = from.angle;
+      p.roll = from.roll;
+      p.pitch = from.pitch;
       if (same) {
         p.visible = same.visible;
         p.override = same.override;
@@ -1714,7 +1723,7 @@ async function applyPose(edit, fromStudio = false) {
     if (fromStudio && printing() && parts.some((p) => p.visible)) {
       view.animate(posed, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
     }
-    processMesh(switching && !fromStudio, !switching);
+    processMesh(switching && !fromStudio, { quiet: !switching });
   } catch (e) {
     showPose();
     fail(e);
@@ -1732,7 +1741,7 @@ function visibilityChanged() {
     const frame = { parts: model.parts.map((p, i) => parts.find((q) => q.primary === i) ?? p) };
     view.animate(frame, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
   }
-  processMesh(false, false, false, true);
+  processMesh(false, { visibilityOnly: true });
 }
 function syncStudio() {
   const visible = parts.filter((p) => p.visible);
@@ -1804,7 +1813,9 @@ function drawParts() {
           ['X', 'offset', 0, -1e6, 1e6],
           ['Y', 'offset', 1, -1e6, 1e6],
           ['Z', 'offset', 2, -1e6, 1e6],
-          ['Yaw °', 'angle', null, -360, 360],
+          ['X °', 'pitch', null, -360, 360],
+          ['Y °', 'roll', null, -360, 360],
+          ['Z °', 'angle', null, -360, 360],
           ['Scale', 'factor', null, 0.001, 100],
         ]) {
           const l = el('label', '', label),
@@ -2109,9 +2120,12 @@ $('sculpt').onclick = () => {
   worker.postMessage({ editTerrain: true });
 };
 function updateBase() {
-  processMesh(false, false, true);
+  processMesh(false, { baseOnly: true });
 }
-function processMesh(reset = false, quiet = false, baseOnly = false, visibilityOnly = false) {
+function processMesh(
+  reset = false,
+  { quiet = false, baseOnly = false, visibilityOnly = false, studioView } = {},
+) {
   const sameSource = !!(visibilityOnly && ready && !busy && worker);
   $('repairRow').hidden = printing();
   const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
@@ -2355,7 +2369,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false, visibilityO
       contactCount: r.contactCount,
     };
     sourceFaces = r.sourceFaces;
-    view.show(r, !r.filtered && reset);
+    view.show(r, !r.filtered && reset, r.filtered ? undefined : studioView);
     pieces.receive(r);
     updateExport();
     if (printing()) updateCut();

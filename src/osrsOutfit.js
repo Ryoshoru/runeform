@@ -17,6 +17,7 @@ const slots = [
 ];
 // Default body kits, indexed by equipment slot. The female head already
 // includes the jaw. Read model IDs from the selected snapshot, not an item icon.
+export const defaultHair = (body) => bodies[body][8];
 const bodies = {
   male: { 4: 18, 6: 26, 7: 36, 8: 0, 9: 33, 10: 42, 11: 14 },
   female: { 4: 56, 6: 61, 7: 70, 8: 45, 9: 67, 10: 79 },
@@ -95,7 +96,7 @@ export function outfitParts(body, items, kits, hairstyle) {
   return parts;
 }
 
-export async function outfit(cache, appearance) {
+export async function outfit(cache, appearance, portrait = false) {
   if (!appearance?.startsWith('osrs:') || appearance.length > 2048)
     throw Error('Name lookup is available in RS3 only. Choose an Old School outfit.');
   const { body, items, colors, hairstyle } = JSON.parse(appearance.slice(5));
@@ -127,16 +128,18 @@ export async function outfit(cache, appearance) {
   );
   const dyes = new Map([4550, 6798, 8741, 25238, 4626].map((h, i) => [h, parseInt(colors[i].slice(1), 16)]));
   const parts = await Promise.all(
-    models.map(async ({ id, slot, title, def, offset }) => {
-      const extra = {};
-      if (!def) {
-        extra.dyes = new Map(dyes);
-        if (slot === 'Hair' || slot === 'Jaw') extra.dyes.set(0, dyes.get(6798));
-      }
-      const p = osrsMesh(await cache.source.getFile(7, id), id, def, undefined, extra);
-      for (let i = 2; i < p.xyz.length; i += 3) p.xyz[i] -= offset;
-      return texturePart({ ...p, slot, title, offsetZ: offset }, extra.textures, (id) => cache.texture(id));
-    }),
+    models
+      .filter((p) => !portrait || p.slot === 'Hair' || p.slot === 'Jaw')
+      .map(async ({ id, slot, title, def, offset }) => {
+        const extra = {};
+        if (!def) {
+          extra.dyes = new Map(dyes);
+          if (slot === 'Hair' || slot === 'Jaw') extra.dyes.set(0, dyes.get(6798));
+        }
+        const p = osrsMesh(await cache.source.getFile(7, id), id, def, undefined, extra);
+        for (let i = 2; i < p.xyz.length; i += 3) p.xyz[i] -= offset;
+        return texturePart({ ...p, slot, title, offsetZ: offset }, extra.textures, (id) => cache.texture(id));
+      }),
   );
   return {
     id: 'avatar',

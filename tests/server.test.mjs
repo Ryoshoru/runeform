@@ -1,3 +1,4 @@
+import { inflateSync } from 'fflate';
 import { skeleton, deform } from '../src/kinematics.js';
 import { motion } from '../src/motion.js';
 import test from 'node:test';
@@ -6,6 +7,17 @@ import { start } from '../dist/server.cjs';
 import { repair } from '../ui/repair.js';
 import { inspect, arrange, withoutMarkers, bounds } from '../ui/geometry.js';
 
+async function checkPortrait(get, body) {
+  const { styles, defaultStyle } = await get('search', { body, slot: 'hair' });
+  assert.ok(styles.length >= 3);
+  const style = styles.find((id) => id !== defaultStyle);
+  const image = await get('search', { body, slot: 'hair', style });
+  const data = inflateSync(Buffer.from(image.rgba, 'base64'));
+  assert.equal(data.length, 112 * 112 * 4);
+  assert.ok(data.some((x, i) => i % 4 === 3 && x > 0));
+  assert.ok(data.some((x, i) => i % 4 === 3 && x === 0));
+  assert.notEqual(image.rgba, (await get('search', { body, slot: 'hair', style: defaultStyle })).rgba);
+}
 async function verifyPose(get, label) {
   const live = await get({ live: 1 });
   const rig = skeleton(live.controlRig);
@@ -339,6 +351,8 @@ test(
         );
       }
     }
+    for (const body of ['male', 'female'])
+      await checkPortrait((endpoint, args) => get(endpoint, 'player', args), body);
     assert.ok((await get('search', 'npc', { q: 'King Black Dragon' })).some((n) => n.id === 239));
     for (const [kind, id] of [
       ['npc', 239],
@@ -434,8 +448,7 @@ test(
     assert.ok(gear.entries.some((it) => it.id === 37064 && it.name.includes('Sliske')));
     const armour = [];
     for (const body of ['male', 'female']) {
-      const { styles } = await get('search', { body, slot: 'hair' });
-      assert.ok(styles.length >= 3);
+      await checkPortrait(get, body);
       const appearance = 'rs3:' + JSON.stringify({ body, items: [2619, 2615, 2617, 2621, 6737, 882] });
       const model = await get('model', { appearance });
       assert.equal(model.outfit.gear.length, 6);

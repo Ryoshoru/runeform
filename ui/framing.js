@@ -1,4 +1,26 @@
 import * as T from 'three';
+// Both spaces fit the entire visible assembly uniformly. Recompute this
+// mapping after applying a pose, since tilting can change the longest side.
+export function studioMapping(source, printed) {
+  const center = (box) => new T.Vector3(...box.min).addScaledVector(new T.Vector3(...box.size), 0.5);
+  const scale = Math.max(...source.size) / Math.max(...printed.size);
+  const offset = center(source).addScaledVector(center(printed), -scale);
+  return {
+    scale,
+    intoScene: (v) => v.clone().multiplyScalar(scale).add(offset),
+    intoPrint: (v) => v.clone().sub(offset).divideScalar(scale),
+  };
+}
+export function floorGrid() {
+  const grid = new T.GridHelper(1, 32, 0x84a8ae, 0x748797);
+  grid.rotation.x = Math.PI / 2;
+  grid.material.transparent = true;
+  grid.material.depthWrite = false;
+  grid.renderOrder = 1;
+  grid.material.opacity = 0.26;
+  grid.position.z = -0.08;
+  return grid;
+}
 // Measure the actual projected extents once per frame. A bounding sphere
 // wastes most of a tall cover screen on narrow, upright player models.
 export function measure(camera, dir, positions, target) {

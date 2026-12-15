@@ -3,8 +3,20 @@ import assert from 'node:assert/strict';
 import { inflateSync, unzipSync, strFromU8, unzlibSync, deflateSync } from 'fflate';
 import { inventoryIcon } from '../src/icon.js';
 import { bounded } from '../src/reuse.js';
-import { extent, placeBeside, poseParts, transform, visibleGroups } from '../ui/layout.js';
-import { threeMF } from '../ui/geometry.js';
+import {
+  extent,
+  placeBeside,
+  poseParts,
+  transform,
+  visibleGroups,
+  orientation,
+  partMatrix,
+  setRotation,
+} from '../ui/layout.js';
+import { studioMapping } from '../ui/framing.js';
+import { Vector3 } from 'three';
+import { movingBody } from '../ui/motionPreview.js';
+import { arrange, bounds, threeMF } from '../ui/geometry.js';
 
 function part(group, x = 0) {
   return {
@@ -16,6 +28,82 @@ function part(group, x = 0) {
     xyz: [-1, -1, 0, 1, 1, 2, -1, 1, 2, 1, -1, 0],
   };
 }
+test('three-axis placement rotates the whole actor, including hidden parts, about one fixed point', () => {
+  const a = part(1),
+    b = part(1, 4);
+  b.visible = false;
+  b.angle = 20;
+  const pivot = [2, 0, 1];
+  const sample = new Vector3(1, 2, -3);
+  const local = sample.clone().applyMatrix4(partMatrix(b));
+  const delta = orientation({ pitch: 39, roll: -44, angle: 71 });
+  transform([a, b], pivot, delta);
+  const expected = local
+    .clone()
+    .sub(new Vector3(...pivot))
+    .applyQuaternion(delta)
+    .add(new Vector3(...pivot));
+  assert.ok(sample.clone().applyMatrix4(partMatrix(b)).distanceTo(expected) < 1e-8);
+  assert.ok(orientation(a).angleTo(delta) < 1e-7);
+  transform([a, b], pivot, delta.clone().invert());
+  assert.ok(sample.applyMatrix4(partMatrix(b)).distanceTo(local) < 1e-8);
+  setRotation([a, b], pivot, 'roll', 90);
+  setRotation([a, b], pivot, 'pitch', 135);
+  assert.equal(a.roll, 90);
+  assert.equal(a.pitch, 135);
+  assert.ok(orientation(a).angleTo(orientation(b)) > 0.3);
+});
+test('tilted preview, placement bounds and export share the same fitted coordinates', () => {
+  const a = part(0);
+  Object.assign(a, {
+    pitch: 32,
+    roll: -22,
+    angle: 48,
+    factor: 1.75,
+    colors: [0xffffff],
+    xyz: [-1, 2, 4, 0, 6, 0, 4, 5, 12],
+  });
+  const group = [a],
+    print = arrange(group, 120);
+  const box = extent(group);
+  assert.ok(Math.abs(Math.max(...bounds(print).size) - 120) < 1e-5);
+  const live = movingBody(group, 120, true, false, false, false);
+  const vertices = live.mesh.geometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const point = new Vector3().fromBufferAttribute(vertices, i);
+    assert.ok(
+      point
+        .clone()
+        .sub(new Vector3(...box.pivot))
+        .multiplyScalar(120 / Math.max(...box.size))
+        .distanceTo(new Vector3().fromArray(print, 3 * i)) < 1e-4,
+    );
+    assert.ok(
+      point
+        .multiply(live.mesh.scale)
+        .add(live.mesh.position)
+        .distanceTo(new Vector3().fromArray(print, 3 * i)) < 1e-4,
+    );
+  }
+  live.dispose();
+});
+
+test('the studio camera maps to the refitted print after a change of extent and base height', () => {
+  const eye = new Vector3(12, -623, 320);
+  const before = studioMapping(
+    { min: [20, -100, 0], size: [1200, 600, 300] },
+    { min: [-60, -30, 6], size: [120, 60, 30] },
+  );
+  const world = before.intoScene(eye);
+  assert.ok(before.intoPrint(world).distanceTo(eye) < 1e-8);
+  const after = studioMapping(
+    { min: [-100, -100, 40], size: [600, 600, 400] },
+    { min: [-60, -60, 8], size: [120, 120, 80] },
+  );
+  assert.ok(after.intoScene(after.intoPrint(world)).distanceTo(world) < 1e-8);
+  assert.deepEqual(after.intoPrint(new Vector3(200, 200, 40)).toArray(), [0, 0, 8]);
+});
+
 test('first companion stands beside a wide figure, with hidden parts kept together', () => {
   const base = part(0);
   base.xyz = [-20, -4, -1, 20, 4, 9];

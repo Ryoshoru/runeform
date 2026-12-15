@@ -1,23 +1,28 @@
-import { Plane, Raycaster, Vector3, Object3D } from 'three';
+import { Plane, Quaternion, Raycaster, Vector3, Object3D } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { createElement, Hand, Move3d, Rotate3d, Scaling, Magnet, Focus, Undo2, Redo2 } from 'lucide';
+import { studioMapping } from './framing.js';
+import { withoutMarkers } from './geometry.js';
 import { figureView } from './figureView.js';
 import { create, action, poseWorkspace, posing } from './studio.js';
 import { movable } from './movable.js';
-import { extent, visibleGroups, poseParts, shift, transform } from './layout.js';
+import { extent, partMatrix, setRotation, visibleGroups, poseParts, shift, transform } from './layout.js';
 
-const transforms = (parts) => parts.map(({ offset, angle, factor }) => [...offset, angle, factor]);
+const transforms = (parts) =>
+  parts.map(({ offset, angle, factor, pitch = 0, roll = 0 }) => [...offset, angle, factor, pitch, roll]);
 function restore(parts, values) {
   parts.forEach((p, i) => {
-    const [x, y, z, angle, factor] = values[i];
+    const [x, y, z, angle, factor, pitch, roll] = values[i];
     p.offset = [x, y, z];
     p.angle = angle;
+    p.pitch = pitch;
+    p.roll = roll;
     p.factor = factor;
   });
 }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function editScene({ parts, actors, states, options, getClip, query, commit, length }) {
+export function editScene({ parts, actors, states, options, getClip, query, commit, length, hideMarkers }) {
   const draft = parts.map((p) => ({ ...p, offset: p.offset.slice() })),
     groups = visibleGroups(draft);
   if (!groups.length) return;
@@ -35,20 +40,16 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
   // scaling. Recomputing a bounding-box centre would move the gizmo every
   // time a limb moved, and would cause repeated turns to drift.
   const pivots = groups.map((g) => {
-    const p = g[0],
-      a = (p.angle * Math.PI) / 180,
-      c = Math.cos(a),
-      s = Math.sin(a);
-    const [x, y, z] = extent(g).pivot.map((v, k) => (v - p.offset[k]) / p.factor);
-    return [x * c + y * s, y * c - x * s, z];
+    const { pivot, size } = extent(g);
+    const inverse = partMatrix(g[0]).invert();
+    return {
+      base: new Vector3(...pivot).applyMatrix4(inverse),
+      center: new Vector3(...pivot).add(new Vector3(0, 0, size[2] / 2)).applyMatrix4(inverse),
+    };
   });
-  function actorPivot() {
-    const [x, y, z] = pivots[index],
-      p = group()[0],
-      a = (p.angle * Math.PI) / 180,
-      c = Math.cos(a),
-      s = Math.sin(a);
-    return [x * c - y * s, y * c + x * s, z].map((v, k) => p.offset[k] + v * p.factor);
+  function actorPivot(center = false) {
+    const p = pivots[index];
+    return (center ? p.center : p.base).clone().applyMatrix4(partMatrix(group()[0])).toArray();
   }
   const history = [transforms(draft)];
   let cursor = 0,
@@ -65,6 +66,28 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
   const bounds = extent(draft),
     floor = bounds.min[2],
     unit = length / Math.max(...bounds.size);
+  // The main view is in millimetres. Studio uses one shared world
+  // camera in cache units, even when the active rig has a local tilt.
+  const origin = stage.parentElement.viewport.poseCamera();
+  const rect = stage.getBoundingClientRect(),
+    old = origin.rect;
+  let gridPosition = new Vector3(...bounds.pivot),
+    gridSize = Math.max(...bounds.size) * 1.6;
+  const sourceBounds = () => extent(hideMarkers ? draft.map(withoutMarkers) : draft);
+  if (origin.poseBounds && old && Math.abs(old.height - rect.height) < 1) {
+    const { scale, intoScene, intoPrint } = studioMapping(
+      hideMarkers ? sourceBounds() : bounds,
+      origin.poseBounds,
+    );
+    gridPosition = intoScene(origin.gridPosition);
+    gridSize = origin.gridSize * scale;
+    focus = {
+      position: intoScene(origin.position),
+      target: intoScene(origin.target),
+      offset: rect.left + rect.width / 2 - old.left - old.width / 2,
+    };
+    workspace.restoreCamera = () => origin.restore(intoPrint(focus.target), intoPrint(focus.position));
+  }
   function storePose() {
     if (!current?.snapshot) return;
     const { state, clip } = current.snapshot();
@@ -88,7 +111,13 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       return;
     }
     close();
-    if (!equal(poses, states) || !equal(transforms(draft), transforms(parts))) commit(draft, poses, tracks);
+    if (!equal(poses, states) || !equal(transforms(draft), transforms(parts)))
+      commit(
+        draft,
+        poses,
+        tracks,
+        workspace.restoreCamera ? { ...focus, source: sourceBounds() } : undefined,
+      );
   }
   function select(i) {
     index = i;
@@ -133,7 +162,15 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     workspace.sync();
     const token = ++version;
     const active = () => workspace.active() && version === token;
-    const context = { group: group(), groups, focus, floor, bounds, multi, saveCamera: (v) => (focus = v) };
+    const context = {
+      group: group(),
+      groups,
+      focus,
+      gridSize,
+      gridPosition,
+      multi,
+      saveCamera: (v) => (focus = v),
+    };
     current = { ...workspace, active, context };
     if (tab === 'Objects') objects();
     else {
@@ -229,7 +266,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       gizmo = new TransformControls(camera, canvas);
     scene.add(target, gizmo.getHelper());
     gizmo.setSize(0.75);
-    gizmo.showXYZE = false;
+    gizmo.showXYZE = true;
     let pivot, drag, start, raf;
     const updates = () => {
       if (!raf)
@@ -271,7 +308,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     const controls = [
       ['drag', Hand, 'Drag on ground (G)'],
       ['translate', Move3d, 'Move on axes (T)'],
-      ['rotate', Rotate3d, 'Rotate around Z (R)'],
+      ['rotate', Rotate3d, 'Rotate on any axis (R)'],
       ['scale', Scaling, 'Uniform scale (S)'],
     ].map(([value, glyph, title]) => [value, icon(modes, glyph, title, () => change(value))]);
     const magnet = icon(modes, Magnet, 'Snap by 1 mm, 15° or 10% (Shift)', () => {
@@ -290,20 +327,21 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       gizmo.detach();
       if (mode !== 'drag') {
         gizmo.setMode(mode);
-        gizmo.showX = gizmo.showY = mode !== 'rotate';
+        gizmo.showX = gizmo.showY = true;
         gizmo.showZ = true;
         gizmo.attach(target);
       }
       notice.textContent = {
         drag: 'Drag a figure to move it. Front and Side adjust height. Drag empty space to orbit.',
         translate: 'Drag an arrow for one axis or a square for two. Shift toggles snapping.',
-        rotate: 'Drag the ring to turn the selection around its centre. Shift toggles 15° steps.',
+        rotate:
+          'Drag a coloured ring to rotate on X, Y or Z. Drag inside for free rotation. Shift toggles 15° steps.',
         scale: 'Drag any scale handle to resize uniformly. The bottom of the model stays fixed.',
       }[mode];
       refresh();
     }
     const fields = create('div', null, 'placementFields');
-    const inputs = ['X', 'Y', 'Z', 'Yaw °', 'Scale %'].map((name, k) => {
+    const inputs = ['X', 'Y', 'Z', 'X °', 'Y °', 'Z °', 'Scale %'].map((name, k) => {
       const label = create('label', k < 3 ? name + ' (mm)' : name),
         input = create('input');
       input.type = 'number';
@@ -314,9 +352,10 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
         const g = group();
         if (k < 3) {
           const delta = [0, 0, 0];
-          delta[k] = n / unit + bounds.pivot[k] - pivot[k];
+          delta[k] = n / unit + bounds.pivot[k] - actorPivot()[k];
           shift(g, ...delta);
-        } else transform(g, pivot, k === 3 ? n - g[0].angle : 0, k === 4 ? n / 100 / g[0].factor : 1);
+        } else if (k < 6) setRotation(g, actorPivot(true), ['pitch', 'roll', 'angle'][k - 3], n);
+        else transform(g, actorPivot(), 0, n / 100 / g[0].factor);
         record();
       };
       label.append(input);
@@ -327,13 +366,15 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       const origin = actorPivot();
       const values = [
         ...origin.map((v, k) => (v - bounds.pivot[k]) * unit),
+        group()[0].pitch ?? 0,
+        group()[0].roll ?? 0,
         group()[0].angle,
         group()[0].factor * 100,
       ];
       inputs.forEach((e, i) => (e.value = +values[i].toFixed(2)));
     }
     function refresh() {
-      pivot = actorPivot();
+      pivot = actorPivot(mode === 'rotate');
       target.position.fromArray(pivot);
       target.quaternion.identity();
       target.scale.setScalar(1);
@@ -373,7 +414,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       }),
     );
     panel.append(
-      create('h3', 'Position · mm'),
+      create('h3', 'Position & rotation'),
       fields,
       tools,
       create(
@@ -410,7 +451,13 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
         shift(group(), ...d);
       } else if (mode === 'rotate') {
         const q = target.quaternion;
-        transform(group(), pivot, snapped((360 * Math.atan2(q.z, q.w)) / Math.PI, 15), 1);
+        const axis = new Vector3(q.x, q.y, q.z);
+        const angle = 2 * Math.atan2(axis.length(), q.w);
+        transform(
+          group(),
+          pivot,
+          new Quaternion().setFromAxisAngle(axis.normalize(), snapped(angle, Math.PI / 12)),
+        );
       } else {
         const s = target.scale.toArray().sort((a, b) => Math.abs(b - 1) - Math.abs(a - 1))[0];
         transform(group(), pivot, 0, Math.max(0.01, snapped(s, 0.1)));
@@ -525,8 +572,8 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       },
       { once: true },
     );
-    grid.position.fromArray(bounds.pivot);
-    grid.scale.setScalar(Math.hypot(...bounds.size) * 3);
+    grid.position.copy(gridPosition);
+    grid.scale.setScalar(gridSize);
     change(mode);
   }
 }

@@ -1,3 +1,4 @@
+import { partMatrix } from './layout.js';
 import * as T from 'three';
 import { textureGeometry } from './textures.js';
 
@@ -7,11 +8,10 @@ export function movingBody(parts, length, hideMarkers, mono, textured, wireframe
   const groups = parts
     .filter((p) => p.visible)
     .map((p) => {
-      const angle = (p.angle * Math.PI) / 180,
-        skip = new Set(hideMarkers ? p.markers : []);
+      const skip = new Set(hideMarkers ? p.markers : []);
       const faces = [];
       for (let i = 0; i < p.colors.length; i++) if (!skip.has(i)) faces.push(i);
-      return { p, faces, c: Math.cos(angle) * p.factor, s: Math.sin(angle) * p.factor };
+      return { p, faces, matrix: partMatrix(p) };
     });
   const xyz = new Float32Array(groups.reduce((sum, g) => sum + g.faces.length * 9, 0));
   const rgb = new Float32Array(xyz.length),
@@ -42,16 +42,16 @@ export function movingBody(parts, length, hideMarkers, mono, textured, wireframe
   const mesh = new T.Mesh(surface?.geometry ?? geometry, material);
   mesh.frustumCulled = false;
   mesh.castShadow = mesh.receiveShadow = true;
+  const point = new T.Vector3();
   let first = true;
   function update(frame) {
     let i = 0;
-    for (const { p, faces, c, s } of groups) {
+    for (const { p, faces, matrix } of groups) {
       const src = frame && p.primary != null ? frame.parts[p.primary].xyz : p.xyz;
       for (const face of faces)
         for (let k = face * 9; k < face * 9 + 9; k += 3) {
-          xyz[i++] = c * src[k] - s * src[k + 1] + p.offset[0];
-          xyz[i++] = s * src[k] + c * src[k + 1] + p.offset[1];
-          xyz[i++] = p.factor * src[k + 2] + p.offset[2];
+          point.fromArray(src, k).applyMatrix4(matrix).toArray(xyz, i);
+          i += 3;
         }
     }
     if (first) {

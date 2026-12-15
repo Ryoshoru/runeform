@@ -94,7 +94,7 @@ function styles(kits, body) {
 export async function hairstyles(source, body) {
   return styles((await avatarKits(source)).kits, body);
 }
-export async function player(source, text, variant, name, equipment = []) {
+export async function player(source, text, variant, name, equipment = [], portrait = false) {
   const manual = text.startsWith('rs3:') ? await buildOutfit(source, text) : null;
   const { female, ids, overrides } = manual ?? decodeAppearance(text);
   if (manual && (!Array.isArray(equipment) || equipment.length))
@@ -209,9 +209,10 @@ export async function player(source, text, variant, name, equipment = []) {
     wornItems.push({ id: itemId, slot, name: item.name });
   }
   const parts = [];
-  for (let i = 0; i < pieces.length; i += 4) {
+  const visible = portrait ? pieces.filter((p) => p.slot === 'Face' || p.slot === 'Beard') : pieces;
+  for (let i = 0; i < visible.length; i += 4) {
     const groups = await Promise.all(
-      pieces.slice(i, i + 4).map(async ({ id, def, slot, title }) => {
+      visible.slice(i, i + 4).map(async ({ id, def, slot, title }) => {
         const decoded = await decodeParts(source, [id], def, []);
         return decoded.map((part) => ({ ...part, slot, title }));
       }),

@@ -1,19 +1,23 @@
 import { figureView } from './figureView.js';
 import { inflateSync } from 'fflate';
 import { action, create, dialog } from './studio.js';
-import { createElement, Gem, Sword, Shirt, Shield, Hand, CircleDot, Check } from 'lucide';
+import { createElement, Focus, Sword, Shirt, Shield, Hand, Scissors, Check } from 'lucide';
 
 const outline = (d) => [['path', { d }]];
 const slots = [
   [0, 'Head', outline('M4 13V9a8 8 0 0 1 16 0v4l-2 7-4 1v-6l4-3v-2H6v2l4 3v6l-4-1zM12 2v5')],
-  [2, 'Neck', Gem],
+  [
+    2,
+    'Neck',
+    outline('M2.5 3c1 6 4 10 9.5 11 5.5-1 8.5-5 9.5-11M12 14l3.5 3.5L12 22l-3.5-4.5zM5 3q7 4 14 0'),
+  ],
   [1, 'Cape', outline('M8 3q4 4 8 0l2 4 3 13q-4 2-9 0-5 2-9 0L6 7zM6 7q6 3 12 0M9 10l-2 8m8-8 2 8')],
   [4, 'Body', Shirt],
   [3, 'Main hand', Sword],
   [5, 'Off hand', Shield],
   [9, 'Gloves', Hand],
   [7, 'Legs', null],
-  [12, 'Ring', CircleDot],
+  [12, 'Ring', outline('M9 8a7 7 0 1 0 6 0M7 5l2-3h6l2 3-5 5zM7 5h10')],
   [10, 'Boots', outline('M5 3h10l-1 10 6 3q2 1 1 5H4l1-8zM5 7h9M4 18h16M14 13l-2 2')],
   [13, 'Ammo', outline('M5 19 20 4M13 5l8-2-2 8-2-4zM9 15l-5 1-2 5 5-1zM9 15l-1 6 4-2v-7')],
 ];
@@ -36,7 +40,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       if (body === value) return;
       body = value;
       hairstyle = undefined;
-      loadHair();
+      galleryBody = null;
       render();
       search();
     }),
@@ -46,28 +50,77 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     render();
     search();
   });
-  const hair = create('select'),
-    hairLabel = create('label', 'Hair', 'hairChoice');
-  hairLabel.append(hair);
   let hairstyle = current?.hairstyle,
-    styleToken = 0;
-  async function loadHair() {
-    const stamp = ++styleToken;
-    hair.replaceChildren(new Option('Default', ''));
+    galleryBody,
+    defaultStyle;
+  const hair = action(
+    'Hair',
+    () => {
+      selected = 'hair';
+      render();
+      search();
+    },
+    'tool hairChoice',
+  );
+  hair.prepend(icon(Scissors));
+  hair.title = 'Choose a hairstyle';
+  top.append(...bodies, hair, reset);
+  const hairPane = create('section', null, 'gearPane hairPane'),
+    gallery = create('div', null, 'hairGallery'),
+    description = create('span', null, 'helper'),
+    caption = create('div', null, 'row');
+  caption.append(create('strong', 'Hairstyles'), description);
+  hairPane.append(caption, gallery);
+  function markHair() {
+    const style = hairstyle ?? defaultStyle;
+    const prev = gallery.querySelector('[aria-pressed="true"]');
+    prev?.setAttribute('aria-pressed', 'false');
+    const chosen = gallery.querySelector('[data-style="' + style + '"]');
+    chosen?.setAttribute('aria-pressed', 'true');
+    description.textContent = style === defaultStyle ? 'Default' : 'Style ' + style;
+    return chosen;
+  }
+  async function loadHair(stamp) {
+    if (galleryBody === body) return;
+    portraits.disconnect();
+    gallery.replaceChildren();
+    description.textContent = 'Loading…';
     try {
       const data = await query('search', { kind: 'player', body, slot: 'hair' });
-      if (stamp !== styleToken || !active()) return;
-      for (const id of data.styles) hair.append(new Option('Style ' + id, id));
-      hair.value = hairstyle ?? '';
-    } catch {
-      if (active() && stamp === styleToken) hairLabel.hidden = true;
+      if (!active() || stamp !== token) return;
+      defaultStyle = data.defaultStyle;
+      galleryBody = body;
+      for (const id of new Set([defaultStyle, ...data.styles])) {
+        const tile = action(
+          '',
+          () => {
+            hairstyle = id === defaultStyle ? undefined : id;
+            markHair();
+            render();
+          },
+          'hairTile',
+        );
+        tile.dataset.style = id;
+        const label = id === defaultStyle ? 'Default' : 'Style ' + id;
+        tile.title = label;
+        tile.setAttribute('aria-label', label);
+        tile.setAttribute('aria-pressed', 'false');
+        const image = create('canvas');
+        image.width = image.height = 112;
+        image.setAttribute('aria-hidden', 'true');
+        tile.append(image, create('small', id === defaultStyle ? 'Default' : String(id)), icon(Check));
+        gallery.append(tile);
+        portraits.observe(image);
+      }
+      const chosen = markHair();
+      gallery.scrollTop = chosen ? chosen.offsetTop - gallery.clientHeight / 2 + chosen.offsetHeight / 2 : 0;
+    } catch (e) {
+      if (!active() || stamp !== token) return;
+      description.textContent = 'Unavailable';
+      gallery.replaceChildren(action('Retry', () => search()));
+      notice.textContent = e.message;
     }
   }
-  hair.onchange = () => {
-    hairstyle = hair.value === '' ? undefined : +hair.value;
-    render();
-  };
-  top.append(...bodies, hairLabel, reset);
   const main = create('div', null, 'gearMain'),
     grid = create('div', null, 'gearGrid'),
     pane = create('div', null, 'gearPane');
@@ -113,13 +166,14 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       'gearSlot',
     );
     b.dataset.slot = slot;
+    b.disabled = slot === 12 || slot === 13;
     b.style.gridColumn = i % 2 ? '3' : '1';
     b.style.gridRow = String(1 + Math.floor(i / 2));
     b.append(icon(symbol), create('span', label), create('small'));
     grid.append(b);
     return b;
   });
-  main.append(grid, pane);
+  main.append(grid, pane, hairPane);
   const bottom = create('div', null, 'toolRow gearBottom'),
     count = create('span', null, 'helper');
   const add = action('Add to scene', () => submit(true)),
@@ -132,6 +186,11 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     ? 'Apply changes to this player. Check the pose and paint after changing equipment.'
     : 'Drag the preview to rotate. Load replaces the scene. Add keeps the current models.';
   const preview = figureView(center);
+  const fit = action('', () => preview.frame(), 'tool icon fitOutfit');
+  fit.title = 'Fit outfit to view';
+  fit.setAttribute('aria-label', fit.title);
+  fit.append(icon(Focus));
+  center.append(fit);
   let known = new Map();
   let previewTimer,
     previewToken = 0,
@@ -167,8 +226,10 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
         load.disabled = false;
         add.disabled = !canAdd;
         if (ids) {
-          gear = data.outfit.gear;
+          gear = data.outfit.gear.filter((g) => g.slot !== 12 && g.slot !== 13);
           render();
+          if (gear.length !== data.outfit.gear.length)
+            notice.textContent = 'Ring and ammo have no visible model and were skipped.';
           search();
         }
       } catch (e) {
@@ -224,50 +285,86 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     options.append(create('summary', 'Body colours and item IDs'), dyes, row);
     bottom.before(options);
   }
-  // Inventory icons are projections of the cached item model. Limit work to
-  // visible results, with at most two model reads in flight for this dialog.
-  const images = new Map(),
-    queue = [];
+  // Share two requests across both panes. Remove queued tiles when
+  // they scroll away, so skipping to the end doesn't load every style.
+  const queue = new Set(),
+    pending = new WeakSet(),
+    icons = new Map();
   let running = 0;
-  async function pump() {
-    while (active() && running < 2 && queue.length) {
-      const canvas = queue.shift(),
-        id = +canvas.parentNode?.dataset.id;
-      if (!canvas.isConnected || !id) continue;
-      running++;
-      try {
-        if (!images.has(id)) {
-          const data = await query('model', { kind: 'item', id, extra: 1, variant: 0, icon: 1 });
-          if (!active() || !canvas.isConnected) continue;
-          canvas.width = canvas.height = data.size;
-          const rgba = inflateSync(Uint8Array.from(atob(data.rgba), (c) => c.charCodeAt(0)));
-          canvas
-            .getContext('2d')
-            .putImageData(new ImageData(new Uint8ClampedArray(rgba), data.size, data.size), 0, 0);
-          images.set(id, canvas);
-          if (images.size > 60) images.delete(images.keys().next().value);
-        } else canvas.getContext('2d').drawImage(images.get(id), 0, 0);
-      } catch {
-        canvas.hidden = true;
-      } finally {
-        running--;
-        pump();
-      }
+  async function draw(canvas) {
+    const { style, id } = canvas.parentNode.dataset;
+    if (id && icons.has(id)) {
+      canvas.getContext('2d').drawImage(icons.get(id), 0, 0);
+      canvas.dataset.ready = 'true';
+      return;
+    }
+    const data =
+      style !== undefined
+        ? await query('search', { kind: 'player', slot: 'hair', body, style })
+        : await query('model', { kind: 'item', id, extra: 1, variant: 0, icon: 1 });
+    if (!active() || !canvas.isConnected) return;
+    canvas.width = canvas.height = data.size;
+    const rgba = inflateSync(Uint8Array.from(atob(data.rgba), (c) => c.charCodeAt(0)));
+    canvas
+      .getContext('2d')
+      .putImageData(new ImageData(new Uint8ClampedArray(rgba), data.size, data.size), 0, 0);
+    canvas.dataset.ready = 'true';
+    if (id) {
+      icons.set(id, canvas);
+      if (icons.size > 60) icons.delete(icons.keys().next().value);
     }
   }
-  const visible = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries)
-        if (e.isIntersecting) {
-          visible.unobserve(e.target);
-          queue.push(e.target);
-        }
-      pump();
-    },
-    { root: list },
-  );
+  function pump() {
+    while (active() && running < 2 && queue.size) {
+      const canvas = queue.values().next().value;
+      queue.delete(canvas);
+      if (
+        !canvas.isConnected ||
+        pending.has(canvas) ||
+        canvas.dataset.ready ||
+        !canvas.getClientRects().length
+      )
+        continue;
+      running++;
+      pending.add(canvas);
+      draw(canvas)
+        .catch(() => {
+          if (!active() || !canvas.isConnected) return;
+          if (canvas.closest('.hairTile')) {
+            canvas.replaceWith(create('small', 'No preview', 'missingHair'));
+          } else canvas.hidden = true;
+        })
+        .finally(() => {
+          running--;
+          pending.delete(canvas);
+          visible.unobserve(canvas);
+          portraits.unobserve(canvas);
+          pump();
+        });
+    }
+  }
+  function observe(root) {
+    return new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) queue.add(e.target);
+          else queue.delete(e.target);
+        pump();
+      },
+      { root, rootMargin: '48px 0px' },
+    );
+  }
+  const visible = observe(list),
+    portraits = observe(gallery);
   function render() {
-    notice.textContent = helper;
+    const styling = selected === 'hair';
+    pane.hidden = styling;
+    hairPane.hidden = !styling;
+    hair.classList.toggle('chosen', styling);
+    hair.setAttribute('aria-pressed', String(styling));
+    notice.textContent = styling
+      ? 'Select a style to preview it. Some headgear covers the hair. Choose a slot to return to equipment.'
+      : helper;
     showPreview();
     bodies.forEach((b, i) => {
       const on = body === ['male', 'female'][i];
@@ -283,10 +380,11 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       const text = it?.name ?? (cover ? 'In use' : '');
       b.title =
         label + (it ? ' · ' + it.name + ' #' + it.id : cover ? ' · Used by ' + cover.name : ' · Empty');
+      if (b.disabled) b.title = label + ' · No visible model';
       b.setAttribute('aria-label', b.title);
       b.setAttribute('aria-pressed', String(selected === slot));
       b.classList.toggle('equipped', !!it);
-      b.lastChild.textContent = text;
+      b.lastChild.textContent = b.disabled ? 'Hidden' : text;
       if (slot !== selected) return;
       title.textContent = label;
       remove.hidden = !it;
@@ -307,9 +405,10 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     deep.hidden = true;
     if (!page && !all) {
       visible.disconnect();
-      queue.length = 0;
+      queue.clear();
       list.replaceChildren();
     }
+    if (selected === 'hair') return loadHair(stamp);
     const shown = new Set(Array.from(list.children, (b) => Number(b.dataset.id)));
     const limit = shown.size + 48;
     status.textContent = 'Checking wearable items…';
@@ -397,6 +496,8 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       clearTimeout(previewTimer);
       previewToken++;
       visible.disconnect();
+      portraits.disconnect();
+      queue.clear();
       preview.dispose();
       token++;
     },
@@ -413,7 +514,6 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       add.disabled = !canAdd;
     } else box.close();
   }
-  loadHair();
   render();
   search();
 }

@@ -1,8 +1,8 @@
 import { inventoryIcon } from './icon.js';
 import { bounded } from './reuse.js';
-import { outfit, oldStyles } from './osrsOutfit.js';
+import { outfit, oldStyles, defaultHair as oldHair } from './osrsOutfit.js';
 import { oldPicks } from './oldschool.js';
-import { gearSearch } from './rs3Outfit.js';
+import { gearSearch, defaultHair } from './rs3Outfit.js';
 import { player, hairstyles } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
@@ -104,8 +104,26 @@ export function createApi(open, snapshots, local = null, lookup = null) {
     if (endpoint === 'search' && kind === 'player') {
       const body = p.get('body');
       if (!['male', 'female'].includes(body)) throw Error('Choose a body type.');
+      if (p.get('slot') === 'hair' && p.has('style')) {
+        const style = p.get('style');
+        if (!/^(default|[0-9]{1,5})$/.test(style)) throw Error('Invalid hairstyle.');
+        source.portraits ??= bounded(96, 4 * 1024 * 1024, (d) => 2 * d.rgba.length);
+        return source.portraits(body + '/' + style, async () => {
+          const recipe = JSON.stringify({
+            body,
+            items: [],
+            hairstyle: style === 'default' ? undefined : +style,
+            colors: ['#ca9068', '#905438', '#537d5a', '#524637', '#714531'],
+          });
+          const { parts } = source.oldschool
+            ? await outfit(source.oldschool, 'osrs:' + recipe, true)
+            : await player(source, 'rs3:' + recipe, 0, '', [], true);
+          return inventoryIcon(parts, [48, 165, 0], 112);
+        });
+      }
       if (p.get('slot') === 'hair')
         return {
+          defaultStyle: source.oldschool ? oldHair(body) : defaultHair(body),
           styles: source.oldschool
             ? oldStyles(await source.oldschool.files(2, 3), body)
             : await hairstyles(source, body),

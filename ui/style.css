@@ -4993,7 +4993,8 @@ body.sculpting #stage > .paneToggle {
     height: 17px;
     width: 17px;
   }
-  .gearSlot.equipped span {
+  .gearSlot:disabled small,
+  .gearSlot.equipped:enabled span {
     display: none;
   }
   .gearPane {
@@ -5100,9 +5101,77 @@ body:not(.compact) #parts:has(.editOutfit) {
   gap: 8px;
   font-size: 13px;
 }
-.hairChoice select {
-  width: auto;
-  min-width: 100px;
+.gearSlot:disabled {
+  color: var(--muted);
+  opacity: .56;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+.outfitPreview .fitOutfit {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  background: #141410aa;
+  color: #fff4d4;
+}
+.hairGallery {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(79px, 30%),1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.hairTile {
+  position: relative;
+  padding: 4px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  background: var(--well);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.studioBody .hairTile canvas, .missingHair {
+  aspect-ratio: 1;
+  background: radial-gradient(ellipse,#504c46,#292724);
+}
+.hairTile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.hairTile:hover, .hairTile[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.hairTile[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.hairTile svg {
+  display: none;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--well);
+  background: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.hairTile svg.lucide {
+  pointer-events: none;
+}
+.hairTile[aria-pressed='true'] svg {
+  display: block;
 }
 .outfitPreview {
   grid-area: 1/2/7/3;
@@ -5176,11 +5245,6 @@ body:not(.compact) #parts:has(.editOutfit) {
     font-size: 11px;
     gap: 4px;
   }
-  .hairChoice select {
-    min-width: 0;
-    max-width: 94px;
-    font-size: 12px;
-  }
   .gearSlot span {
     line-height: 1.1;
   }
@@ -5220,8 +5284,8 @@ body:not(.compact) .ikBar .ikTabs {
   color: var(--muted);
   font-size: 12px;
 }
-.placementFields label:nth-child(n + 4) {
-  grid-column: span 3;
+.placementFields label:last-child {
+  grid-column: span 6;
 }
 .placementFields input {
   width: 100%;

@@ -191,6 +191,13 @@ def exercise(page, url):
     assert find(".gearSlot").count() == 11
     find(".gearTop button").nth(1).tap()
     assert find(".gearTop .chosen").inner_text() == "Female"
+    assert find(".gearSlot:disabled").count() == 2
+    find(".hairChoice").tap()
+    find(".hairTile canvas[data-ready]").first.wait_for(timeout=90000)
+    find(".hairTile").nth(1).tap()
+    assert find(".hairTile").nth(1).get_attribute("aria-pressed") == "true"
+    find('.gearSlot[data-slot="1"]').tap()
+    assert not find(".hairPane").is_visible()
     assert find("#studio").evaluate("e => e.scrollWidth <= e.clientWidth")
     find(".studioBar .tool").tap()
     layout(320, 744)
@@ -326,10 +333,26 @@ def exercise(page, url):
         find("#settingsButton").click()
         find("#interfaceScale").select_option(scale)
         find("#settingsDialog form button").click()
+        page.wait_for_timeout(250)
+        before = canvas.bounding_box()
         find("#poseStudio").click()
         find(".ikDot.selected").wait_for(timeout=90000)
+        # The source frame beneath the fading rig stays pinned as the browser closes.
+        pinned = canvas.bounding_box()
+        assert all(abs(pinned[k] - before[k]) < 1 for k in before), (before, pinned)
         assert find("#topview .toolbar").is_visible() and find("#angles").is_visible()
         pose_toolbars()
+        find(".ikTabs button[value=Objects]").click()
+        find(".objectModes button[title^=Rotate]").click()
+        fields = find(".placementFields input")
+        assert fields.count() == 7
+        for axis, value in enumerate(["32", "-22", "48"], 3):
+            fields.nth(axis).fill(value)
+            fields.nth(axis).blur()
+        find(".ikTabs button[value=Motion]").click()
+        find(".ikDot.selected").wait_for(timeout=90000)
+        find(".ikTabs button[value=Objects]").click()
+        assert [fields.nth(i).input_value() for i in range(3, 6)] == ["32", "-22", "48"]
         page.keyboard.press("Escape")
         assert not find(".ikTop").count()
         assert find("#export").is_enabled() and find("#triangles").inner_text() == original

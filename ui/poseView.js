@@ -1,8 +1,9 @@
+import { partMatrix, orientation } from './layout.js';
 import { movingBody } from './motionPreview.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { movable } from './movable.js';
-import { measure, fitDistance } from './framing.js';
+import { measure, fitDistance, floorGrid } from './framing.js';
 import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -44,7 +45,12 @@ export function poseView(host, panel, box, create, action, changed, context) {
   const canvas = renderer.domElement;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.1, 1e6);
-  camera.up.set(0, 0, 1);
+  // Keep the horizon in world space while solving in local rig space.
+  const { group: actor, groups } = context;
+  const anchor = actor.find((p) => p.slot === 'Body' || p.slot === 'Torso') ?? actor[0];
+  const localToWorld = partMatrix(anchor),
+    worldToLocal = localToWorld.clone().invert();
+  camera.up.set(0, 0, 1).transformDirection(worldToLocal);
   const orbit = new OrbitControls(camera, canvas);
   const gizmo = new TransformControls(camera, canvas);
   const target = new T.Object3D();
@@ -59,29 +65,19 @@ export function poseView(host, panel, box, create, action, changed, context) {
   const mesh = new T.Mesh(new T.BufferGeometry(), mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
-  // Solve joints in their native rig frame. Bring all other actors into
-  // that same frame, then return the camera to world space on mode change.
-  const { group: actor, groups } = context;
-  const anchor = actor.find((p) => p.slot === 'Body' || p.slot === 'Torso') ?? actor[0];
-  const localToWorld = new T.Matrix4()
-    .makeRotationZ(anchor.angle * radians)
-    .scale(vector().setScalar(anchor.factor))
-    .setPosition(...anchor.offset);
-  const worldToLocal = localToWorld.clone().invert();
   // Per-part offsets are applied after skinning, exactly as they are in
   // the print worker. Most parts share the actor transform and skip this.
   const relative = new Map();
   for (const p of actor) {
     if (
       p.angle === anchor.angle &&
+      p.pitch === anchor.pitch &&
+      p.roll === anchor.roll &&
       p.factor === anchor.factor &&
       p.offset.every((v, k) => v === anchor.offset[k])
     )
       continue;
-    const matrix = new T.Matrix4()
-      .makeRotationZ(p.angle * radians)
-      .scale(vector().setScalar(p.factor))
-      .setPosition(...p.offset);
+    const matrix = partMatrix(p);
     relative.set(p.index, matrix.premultiply(worldToLocal));
   }
   function positionParts() {
@@ -102,10 +98,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     scene.add(background.mesh);
   }
   const { set } = sceneLights(scene, document.getElementById('lightPreset').value);
-  const grid = new T.GridHelper(1, context.multi ? 48 : 32, 0xb7aa86, 0x848582);
-  grid.rotation.x = Math.PI / 2;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.24;
+  const grid = floorGrid();
   scene.add(grid);
   const lines = create('canvas', null, 'ikLines'),
     handles = create('div', null, 'ikHandles');
@@ -260,39 +253,16 @@ export function poseView(host, panel, box, create, action, changed, context) {
     return rig.nodes.filter((n) => / (foot|paw)$/.test(n.label ?? '') && n.movable);
   }
   let extent, distance, width, height, pendingRender;
-  const origin = viewport.poseCamera();
-  let restoreView;
-  // The rig uses cache coordinates. Match the visible, deformed body to
-  // its source bounds in print space, excluding the plinth and hidden faces.
-  function matchView(visible) {
-    const bounds = new T.Box3(),
-      p = vector();
-    for (const i of visible) bounds.expandByPoint(p.fromArray(positions, i * 3));
-    if (bounds.isEmpty()) return;
-    const span = Math.max(...bounds.getSize(vector()).toArray());
-    if (!span) return;
-    const scale = span / origin.span;
-    const offset = bounds.getCenter(vector()).addScaledVector(vector().fromArray(origin.center), -scale);
-    const intoRig = (v) => v.clone().multiplyScalar(scale).add(offset);
-    const intoPrint = (v) => v.clone().sub(offset).divideScalar(scale);
-    orbit.target.copy(intoRig(origin.target));
-    camera.position.copy(intoRig(origin.position));
-    camera.near = span * 0.0005;
-    camera.far = Math.max(span * 100, camera.position.distanceTo(orbit.target) * 10);
-    // Reveal more of the scene on the left without moving the optical
-    // centre when the browser panel slides away.
-    const rect = host.getBoundingClientRect(),
-      old = origin.rect;
-    if (!document.body.classList.contains('compact') && old?.height === rect.height)
-      camera.setViewOffset(width, height, rect.left + width / 2 - old.left - old.width / 2, 0, width, height);
-    camera.updateProjectionMatrix();
-    orbit.update();
-    restoreView = () => origin.restore(intoPrint(orbit.target), intoPrint(camera.position));
-  }
   function fit() {
     return fitDistance(camera, host, size * 0.6, extent);
   }
-  function frame(dir = viewport.directions[document.querySelector('#angles .on').textContent], zoom = 1) {
+  function frame(
+    dir = vector()
+      .fromArray(viewport.directions[document.querySelector('#angles .on').textContent])
+      .transformDirection(worldToLocal)
+      .toArray(),
+    zoom = 1,
+  ) {
     if (!rig) return;
     camera.clearViewOffset();
     extent = measure(camera, vector().fromArray(dir).normalize(), mesh.geometry.attributes.position, center);
@@ -472,7 +442,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     if (loose.length) warnings.push('Out of reach · ' + loose.map(name).join(', '));
     let low = Infinity;
     for (let i = 2; i < positions.length; i += 3) low = Math.min(low, positions[i]);
-    grid.position.z = context.multi ? (context.floor - anchor.offset[2]) / anchor.factor : low - size * 0.001;
+
     let raised = false;
     for (const n of footNodes()) {
       const gap = n.sole.length
@@ -796,15 +766,12 @@ export function poseView(host, panel, box, create, action, changed, context) {
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
     size = Math.max(...bounds.getSize(vector()).toArray(), 1);
-    grid.scale.setScalar(size * 1.6);
-    grid.position.copy(center);
-    if (context.multi) {
-      grid.position.fromArray(context.bounds.pivot).applyMatrix4(worldToLocal);
-      grid.scale.setScalar((Math.hypot(...context.bounds.size) * 3) / anchor.factor);
-      grid.rotation.set(Math.PI / 2, 0, -anchor.angle * radians, 'ZXY');
-    }
+    grid.position.copy(context.gridPosition).applyMatrix4(worldToLocal);
+    grid.scale.setScalar(context.gridSize / anchor.factor);
+    grid.quaternion
+      .copy(orientation(anchor).invert())
+      .multiply(new T.Quaternion().setFromAxisAngle(vector().set(1, 0, 0), Math.PI / 2));
     floor = bounds.min.z;
-    if (context.multi) grid.position.z = (context.floor - anchor.offset[2]) / anchor.factor;
     handles.replaceChildren();
     main = new Set(rig.nodes.filter((n) => n.label));
     if (main.size === rig.nodes.length) all.parentElement.hidden = true;
@@ -825,7 +792,8 @@ export function poseView(host, panel, box, create, action, changed, context) {
     stack = [];
     cursor = -1;
     resize();
-    if (!keep) frame(vector().fromArray(viewport.direction()).transformDirection(worldToLocal).toArray());
+    if (previous == null && !context.focus)
+      frame(vector().fromArray(viewport.direction()).transformDirection(worldToLocal).toArray());
     host.classList.add('loaded');
     choose(
       (keep && rig.index.get(previous)) ||
@@ -843,7 +811,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       camera.updateProjectionMatrix();
       orbit.update();
       context.focus = null;
-    } else if (!keep && !context.multi) matchView(visible);
+    }
   }
   return {
     load,
@@ -901,7 +869,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       mesh.geometry.dispose();
       mat.dispose();
       wirePass.dispose();
-      restoreView?.();
+
       if (grid.visible !== initialGrid) viewport.grid();
       if (mat.wireframe !== initialWire) viewport.wire(mat.wireframe);
       grid.dispose();

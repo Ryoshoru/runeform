@@ -1,5 +1,6 @@
 import { oldWearable } from './osrsOutfit.js';
 // The active cache supplies the geometry. A kit number is not a mesh number.
+export const defaultHair = (body) => bodies[body][8];
 const bodies = {
   male: { 4: 18, 6: 26, 7: 36, 8: 1, 9: 33, 10: 42 },
   female: { 4: 56, 6: 61, 7: 70, 8: 46, 9: 67, 10: 79 },

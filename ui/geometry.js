@@ -1,3 +1,5 @@
+import { Vector3 } from 'three';
+import { partMatrix } from './layout.js';
 import { textureResources } from './texture3mf.js';
 import { paintCode, projectMetadata } from './project3mf.js';
 import { zipSync, strToU8 } from 'fflate';
@@ -18,13 +20,12 @@ export function arrange(parts, length) {
   const data = new Float64Array(parts.reduce((n, p) => (p.visible ? n + p.xyz.length : n), 0));
   let at = 0;
   for (const part of parts.filter((p) => p.visible)) {
-    const { xyz, offset, angle, factor } = part;
-    const c = Math.cos((angle * Math.PI) / 180) * factor,
-      s = Math.sin((angle * Math.PI) / 180) * factor;
+    const { xyz } = part,
+      matrix = partMatrix(part),
+      point = new Vector3();
     for (let i = 0; i < xyz.length; i += 3) {
-      data[at++] = c * xyz[i] - s * xyz[i + 1] + offset[0];
-      data[at++] = s * xyz[i] + c * xyz[i + 1] + offset[1];
-      data[at++] = factor * xyz[i + 2] + offset[2];
+      point.fromArray(xyz, i).applyMatrix4(matrix).toArray(data, at);
+      at += 3;
     }
   }
   if (!data.length) throw Error('Enable at least one part.');
