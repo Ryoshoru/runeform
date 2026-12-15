@@ -1,6 +1,10 @@
 # Test the published app
 
-Use **Actions → Check published Runeform → Run workflow** to check [GitHub Pages](https://ryoshoru.github.io/runeform/) without deploying. The same read-only job follows a successful **Publish Runeform** run on main. That run also checks the deployed build against the publishing commit. Manual runs check whatever is currently public, which can lag behind main. The job reports each result in the run summary and keeps no uploaded artifacts.
+The publish build runs `npm test` before deployment. After a successful **Publish Runeform** run on main, **Check published Runeform** runs only `smoke` against [GitHub Pages](https://ryoshoru.github.io/runeform/). It verifies the publishing revision, loads the initial model from a real cache snapshot and downloads one 3MF. It checks millimetre units, finite coordinates, triangle indices and nonempty geometry. The check runs after publication, so it cannot block a deployment.
+
+## Run selected checks on the live site
+
+Open **Actions → Check published Runeform → Run workflow**. Leave all boxes clear for the smoke check, select any combination of the five scenarios below, or select **Run all five** to override the individual boxes. Manual runs test the current public version, which may lag behind main. They never deploy. The summary shows pass or fail, duration, snapshot and build. The job does not upload screenshots or other artifacts.
 
 ## Repeat locally
 
@@ -9,17 +13,18 @@ Use Python 3.12 in a virtual environment. From the repository root run
 ```sh
 python -m pip install -r tests/pages-requirements.txt
 python -m playwright install chromium
-npm run test:pages
+npm run test:pages -- --only smoke
 ```
 
 For a candidate build, run `npm ci`, `npm run build:pages` and `python -m http.server 8080 --bind 127.0.0.1 --directory site`. In another terminal run
 
 ```sh
-python tests/pages.py --url http://127.0.0.1:8080/ --out pages-results/candidate
-python tests/pages.py --only wings battle --out pages-results/public
+python tests/pages.py --url http://127.0.0.1:8080/ --only wings battle --out pages-results/candidate
 ```
 
-Pass `--expect-revision` with the published commit SHA to catch a stale deployment. Set `CHROMIUM_PATH` for an existing Chromium install. Each task uses a fresh browser context with real OpenRS2 data, no fixture routes or personal account. A failed task records an error and screenshot and the suite continues. Any failure makes the command exit nonzero. The output folder contains screenshots and `results.json` with build, snapshot, checks and elapsed times. Use different folders to preserve comparisons. Downloads stay in temporary browser storage.
+For visual changes, capture the same scenarios before and after the edit, rebuilding the local site each time. Open the screenshots side by side and inspect the affected areas. A pass means the listed assertions succeeded. It cannot confirm visual quality across the whole scene. Before substantial releases, omit `--only` to run all five detailed workflows and review the captures. Omitting `--url` targets the live site.
+
+Pass `--expect-revision` with the published commit SHA to catch a stale deployment. Set `CHROMIUM_PATH` for an existing Chromium install. Each task uses a fresh browser context with real OpenRS2 data, no fixture routes or personal account. A failed task records an error and screenshot and the suite continues. Any failure makes the command exit nonzero. Detailed scenarios save screenshots. The output folder includes `results.json` with build, snapshot, checks and elapsed times. Use different folders to preserve comparisons. Downloads stay in temporary browser storage.
 
 ## Scenarios and motivation
 

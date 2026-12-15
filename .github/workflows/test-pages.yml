@@ -2,6 +2,31 @@ name: Check published Runeform
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run all five detailed scenarios (leave all boxes clear for smoke only)
+        type: boolean
+        default: false
+      boss:
+        description: Dragon repair and original geometry
+        type: boolean
+        default: false
+      wings:
+        description: Wing textures, cutouts and Pose Studio
+        type: boolean
+        default: false
+      battle:
+        description: Multi-actor posing, undo and separate exports
+        type: boolean
+        default: false
+      gift:
+        description: OSRS outfit, project reload and export colours
+        type: boolean
+        default: false
+      touch:
+        description: Mobile layout and textured exports
+        type: boolean
+        default: false
   workflow_run:
     workflows: ["Publish Runeform"]
     types: [completed]
@@ -11,8 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: runeform-published-checks
-  cancel-in-progress: true
+  group: runeform-published-checks-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_run' }}
 
 jobs:
   journeys:
@@ -29,9 +54,25 @@ jobs:
       - run: python -m pip install -r tests/pages-requirements.txt
       - run: python -m playwright install --with-deps chromium
       - name: Exercise deployed build
+        shell: bash
         env:
           REVISION: ${{ github.event.workflow_run.head_sha }}
+          FULL: ${{ inputs.full }}
+          BOSS: ${{ inputs.boss }}
+          WINGS: ${{ inputs.wings }}
+          BATTLE: ${{ inputs.battle }}
+          GIFT: ${{ inputs.gift }}
+          TOUCH: ${{ inputs.touch }}
         run: |
-          args=()
-          if [[ -n "$REVISION" ]]; then args+=(--expect-revision "$REVISION"); fi
-          python tests/pages.py "${args[@]}"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            python tests/pages.py --only smoke --expect-revision "${REVISION:?Missing publishing SHA}"
+          elif [[ "$FULL" == true ]]; then
+            python tests/pages.py
+          else
+            cases=()
+            for check in BOSS WINGS BATTLE GIFT TOUCH; do
+              if [[ "${!check}" == true ]]; then cases+=("${check,,}"); fi
+            done
+            if (( ${#cases[@]} == 0 )); then cases=(smoke); fi
+            python tests/pages.py --only "${cases[@]}"
+          fi

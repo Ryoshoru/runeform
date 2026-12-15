@@ -66,6 +66,13 @@ class Session:
         self.ready()
         return data
 
+    def smoke(self):
+        """Download the initial model once and validate the exported 3MF."""
+        require(self.report["snapshot"], "No cache snapshot selected")
+        points, triangles, _ = model(self.download())
+        require(len(points) >= 3, "Empty or collapsed default model")
+        self.report.update(vertices=len(points), triangles=triangles)
+
     def boss(self):
         """Check surface preservation using the actual 3MF coordinates."""
         source, n, _ = model(self.download())
@@ -324,7 +331,12 @@ def main():
     parser.add_argument("--url", default="https://ryoshoru.github.io/runeform/")
     parser.add_argument("--out", type=Path, default=Path("pages-results"))
     parser.add_argument("--expect-revision")
-    parser.add_argument("--only", choices=SCENARIOS, nargs="+")
+    parser.add_argument(
+        "--only",
+        choices=("smoke", *SCENARIOS),
+        nargs="+",
+        help="Choose checks. Use smoke for one export. Omit --only for all five detailed scenarios.",
+    )
     args = parser.parse_args()
     args.out.mkdir(exist_ok=True, parents=True)
     results = {}
@@ -345,6 +357,7 @@ def main():
             try:
                 page.goto(args.url, timeout=90000, wait_until="domcontentloaded")
                 version = s.find('meta[name="runeform-build"]').get_attribute("content")
+                require(version, "Missing Runeform build identifier")
                 report["build"] = version
                 if args.expect_revision:
                     require(

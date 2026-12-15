@@ -20,7 +20,7 @@ Start with a boss, [build or import your RS3 character](docs/guide.md#import-a-p
 | [![3D pose controls and animation timeline](docs/pose-studio.png)](docs/pose-studio.png) | [![Eight printable base surfaces from broken slate to lava](docs/terrain.png)](docs/terrain.png) |
 | Pause an animation, drag a hand or pin the feet in **Pose studio**. | Sculpt hills, raise the terrain to meet a lifted foot and add a nameplate. |
 
-[Check the published app](docs/pages-testing.md) with five browser workflows covering repairs, wing textures, multi-model scenes, coloured exports and touch controls.
+Each deployment gets a quick load and 3MF export check. [Run detailed browser checks on demand](docs/pages-testing.md) for repairs, wing textures, multi-model scenes, coloured exports and touch controls.
 
 ## Choose your theme
 
