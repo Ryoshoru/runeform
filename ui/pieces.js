@@ -5,7 +5,7 @@ import { connectedVertices, inspect, threeMF, stl } from './geometry.js';
 
 // The cache often has overlapping armour, teeth and wings with no shared
 // vertices. Group actual surface contacts before suggesting detached pieces.
-export function findPieces({ verts, faces }, checkInside = false) {
+export function findPieces({ verts, faces, owners }, checkInside = false) {
   const roots = connectedVertices(verts.length / 3, faces);
   const groups = new Map();
   const a = new Vector3(),
@@ -80,15 +80,43 @@ export function findPieces({ verts, faces }, checkInside = false) {
     piece.area += s.area;
     piece.shells++;
   });
+  // A body is the largest surviving surface of *its own* actor. A base
+  // or Boolean union can put multiple actors in one physical piece.
+  const bodies = new Map();
+  if (owners) {
+    shells.forEach((s, i) => {
+      const piece = pieces.get(root(i));
+      piece.areas ??= new Map();
+      for (const f of s.indices) {
+        const owner = owners[f];
+        if (owner == null || owner < 0) continue;
+        a.fromArray(verts, 3 * faces[3 * f]);
+        b.fromArray(verts, 3 * faces[3 * f + 1]);
+        c.fromArray(verts, 3 * faces[3 * f + 2]);
+        const area = b.sub(a).cross(c.sub(a)).length();
+        piece.areas.set(owner, (piece.areas.get(owner) ?? 0) + area);
+      }
+    });
+    for (const piece of pieces.values()) {
+      piece.groups = [...piece.areas.keys()].sort((a, b) => a - b);
+      for (const [group, area] of piece.areas) {
+        if (!bodies.has(group) || area > bodies.get(group).areas.get(group)) bodies.set(group, piece);
+      }
+    }
+  }
   for (const [i, j, d] of distances) {
     const left = pieces.get(root(i)),
       right = pieces.get(root(j));
-    if (left === right) continue;
+    if (left === right || (owners && !left.groups.some((g) => right.areas.has(g)))) continue;
     left.gap = Math.min(left.gap, d);
     right.gap = Math.min(right.gap, d);
   }
   const ordered = [...pieces.values()].sort((a, b) => b.area - a.area);
   ordered.forEach((piece, id) => (piece.id = id));
+  for (const piece of ordered) {
+    piece.shared = !!owners && piece.groups.length !== 1;
+    piece.body = !owners ? 0 : piece.shared ? piece.id : bodies.get(piece.groups[0]).id;
+  }
   const labels = new Uint32Array(faces.length / 3);
   shells.forEach((s, i) => {
     const id = pieces.get(root(i)).id;
@@ -97,14 +125,14 @@ export function findPieces({ verts, faces }, checkInside = false) {
   // A sealed figure can contain tiny redundant inner shells. A bridge to
   // one would run through solid material. Require agreement across rays.
   if (checkInside && measured && ordered.length > 1) {
-    const main = shells.filter((_, i) => pieces.get(root(i)).id === 0);
     const directions = [
       [1, 0.213, 0.517],
       [-0.371, 1, 0.181],
       [0.107, -0.419, 1],
     ].map((d) => new Vector3(...d).normalize());
-    for (const piece of ordered.slice(1)) {
-      if (!ordered[0].box.containsBox(piece.box)) continue;
+    for (const piece of ordered) {
+      if (piece.id === piece.body || !ordered[piece.body].box.containsBox(piece.box)) continue;
+      const main = shells.filter((_, i) => pieces.get(root(i)).id === piece.body);
       const point = new Vector3().fromArray(verts, 3 * faces[3 * labels.indexOf(piece.id)]);
       piece.internal = directions.every((direction) => {
         const ray = new Ray(point, direction);
@@ -115,7 +143,11 @@ export function findPieces({ verts, faces }, checkInside = false) {
   return {
     labels,
     measured,
-    items: ordered.map(({ id, count, box, gap, shells, internal }) => ({
+    grouped: !!owners,
+    items: ordered.map(({ id, count, box, gap, shells, internal, groups, body, shared }) => ({
+      groups,
+      body,
+      shared,
       internal,
       id,
       count,
@@ -168,7 +200,12 @@ export function splitFiles(mesh, review, excluded, colors, format) {
   for (const part of keep) {
     const ids = faces[part.id];
     const output = extract(mesh, ids, colors);
-    const label = part.id === 0 ? 'main' : 'piece-' + part.id;
+    const label = review.grouped
+      ? (part.groups.length ? 'model-' + part.groups.map((g) => g + 1).join('-') : 'generated') +
+        (part.id === part.body && !part.shared ? '-body' : '-piece-' + part.id)
+      : part.id === 0
+        ? 'main'
+        : 'piece-' + part.id;
     files[label + '.' + format] = format === '3mf' ? threeMF(output) : new Uint8Array(stl(output));
   }
   return zipSync(files, { level: 1 });

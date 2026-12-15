@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "start": "npm run build && electron desktop.cjs",
     "test": "npm run build && npm run build:pages && node --test tests/*.test.mjs",
+    "test:pages": "python tests/pages.py",
     "web": "npm run build && node dist/server.cjs",
     "build:pages": "node build.mjs --pages"
   },

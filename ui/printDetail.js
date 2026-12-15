@@ -52,13 +52,21 @@ const tri = (mesh, f) => new Triangle(...[0, 1, 2].map((j) => point(mesh, mesh.f
 const linear = Array.from({ length: 256 }, (_, i) => new Color(i * 0x010101).r);
 const weights = new Vector3(),
   color = new Color();
-function sample({ a, b, c, layer, image, pixels }, triangle, p, fallback) {
+function sample({ a, b, c, layer, image, pixels }, triangle, p, fallback, cutouts) {
   triangle.closestPointToPoint(p, p);
   if (!triangle.getBarycoord(p, weights)) return fallback;
   const mix = (k) => a[k] * weights.x + b[k] * weights.y + c[k] * weights.z;
   const { width, height } = image;
   const index = 4 * (address(mix(4), width, layer.wrap[0]) + width * address(mix(5), height, layer.wrap[1]));
-  if (layer.alpha !== 'opaque' && pixels[index + 3] * mix(3) < 255 * (layer.cutoff || 0.1)) return fallback;
+  // A solid cannot carry alpha. Preserve membrane markings as a darkened
+  // version of the face colour, without sampling undefined RGB under zero alpha.
+  // With real cutouts enabled only the physical openings should read as holes.
+  if (layer.alpha !== 'opaque') {
+    const alpha = pixels[index + 3] / 255;
+    const threshold = layer.alpha === 'cutoff' ? layer.cutoff || 0.5 : 0.1;
+    if (alpha * mix(3) < threshold)
+      return cutouts ? fallback : color.setHex(fallback).multiplyScalar(0.16).getHex();
+  }
   return color
     .setRGB(
       linear[pixels[index]] * mix(0),
@@ -76,9 +84,9 @@ function contrast(a, b) {
   );
 }
 
-// Split only high-contrast faces. The opposite face must take every
+// Refine coarse faces, then concentrate the remaining budget on contrast. The opposite face must take every
 // midpoint too, even across a material seam or on an untextured wall.
-export function refinePrint(mesh, reference, sources, parents, pitch) {
+export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = false) {
   if (!Number.isFinite(pitch) || pitch < 0.15 || pitch > 2) throw Error('Check the texture detail size.');
   if (!sources.size) return mesh;
   if (mesh.colors.length > 240000) throw Error('Reduce smoothing before adding texture detail.');
@@ -87,7 +95,8 @@ export function refinePrint(mesh, reference, sources, parents, pitch) {
     limited = false;
   const budget = 280000;
   const triangles = new Map();
-  for (let pass = 0; pass <= 6; pass++) {
+  const maxPass = 9;
+  for (let pass = 0; pass <= maxPass; pass++) {
     const verts = Array.from(current.verts),
       mids = new Map(),
       colors = current.colors.slice();
@@ -111,15 +120,20 @@ export function refinePrint(mesh, reference, sources, parents, pitch) {
       const src = triangles.get(parent),
         t = tri(current, f),
         center = t.getMidpoint(new Vector3());
-      const read = (p) => sample(texture, src, p, mesh.colors[label]);
+      const read = (p) => sample(texture, src, p, mesh.colors[label], cutouts);
       const rgb = (colors[f] = read(center.clone()));
       const sides = [t.a, t.b, t.c];
       const lengths = sides.map((p, j) => p.distanceTo(sides[(j + 1) % 3]));
       if (Math.max(...lengths) <= pitch * 1.5 || t.getArea() < pitch * pitch * 0.18) continue;
+      // A spot wholly inside a broad triangle can miss every edge probe.
+      // Establish a coarse sampling grid before culling low contrast regions.
+      const probe =
+        texture.layer.alpha === 'opaque' || Math.max(...lengths) <= pitch * 4 || t.getArea() < pitch * pitch;
       if (
+        probe &&
         !sides.some(
           (p, j) =>
-            contrast(rgb, read(p.clone().lerp(center, 0.18))) >= 18 ||
+            contrast(rgb, read(p.clone().lerp(center, 0.18))) >= 15 ||
             contrast(
               rgb,
               read(
@@ -128,11 +142,11 @@ export function refinePrint(mesh, reference, sources, parents, pitch) {
                   .lerp(sides[(j + 1) % 3], 0.5)
                   .lerp(center, 0.1),
               ),
-            ) >= 18,
+            ) >= 15,
         )
       )
         continue;
-      if (pass === 6) {
+      if (pass === maxPass) {
         limited = true;
         continue;
       }
@@ -187,5 +201,11 @@ export function refinePrint(mesh, reference, sources, parents, pitch) {
   const verified = inspect(expandFaces(current.verts, current.faces), false, current.colors);
   if (verified.open !== mesh.open || verified.bad !== mesh.bad || verified.shells !== mesh.shells)
     throw Error('Texture refinement changed connectivity. Choose coarser detail.');
-  return { ...mesh, ...verified, removed: mesh.removed, limited };
+  return {
+    ...mesh,
+    ...verified,
+    removed: mesh.removed,
+    limited,
+    owners: mesh.owners && Int32Array.from(labels, (f) => mesh.owners[f]),
+  };
 }

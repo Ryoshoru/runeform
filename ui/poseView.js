@@ -3,7 +3,7 @@ import { movingBody } from './motionPreview.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { movable } from './movable.js';
-import { measure, fitDistance, floorGrid } from './framing.js';
+import { measure, fitDistance, floorGrid, studioDepth } from './framing.js';
 import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -267,8 +267,6 @@ export function poseView(host, panel, box, create, action, changed, context) {
     extent = measure(camera, vector().fromArray(dir).normalize(), mesh.geometry.attributes.position, center);
     distance = fit();
     const dist = distance * zoom;
-    camera.near = dist / 1000;
-    camera.far = dist * 60;
     camera.updateProjectionMatrix();
     orbit.target.copy(center);
     camera.position.copy(center).addScaledVector(vector().fromArray(dir).normalize(), dist);
@@ -289,6 +287,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
   function drawScene() {
     pendingRender = null;
     if (!rig || !chosen || disposed) return;
+    studioDepth(camera, orbit.target, Math.max(grid.scale.x, size));
     if (mat.wireframe) wirePass.draw(renderer, scene, camera, mesh);
     else renderer.render(scene, camera);
     if (host.classList.contains('ikPlaying')) return;
@@ -794,7 +793,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       if (context.focus.offset) camera.setViewOffset(width, height, context.focus.offset, 0, width, height);
       camera.position.copy(context.focus.position).applyMatrix4(worldToLocal);
       orbit.target.copy(context.focus.target).applyMatrix4(worldToLocal);
-      camera.far = Math.max(camera.far, camera.position.distanceTo(orbit.target) * 100);
+      studioDepth(camera, orbit.target, size);
       camera.updateProjectionMatrix();
       orbit.update();
       context.focus = null;

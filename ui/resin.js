@@ -197,6 +197,7 @@ export async function hollow(mesh, { wall, diameter, vent, axis = 'z' }) {
     const out = result.getMesh();
     separateContacts(out, Math.max(...bounds(mesh.verts).size));
     const colors = new Uint32Array(out.triVerts.length / 3);
+    const owners = mesh.owners && new Int32Array(colors.length);
     const tree = spatial(mesh),
       v = new Vector3();
     for (let k = 0; k < out.runOriginalID.length; k++) {
@@ -206,6 +207,7 @@ export async function hollow(mesh, { wall, diameter, vent, axis = 'z' }) {
             ? out.faceID[i]
             : tree.closestPointToPoint(v.fromArray(out.vertProperties, 3 * out.triVerts[3 * i])).faceIndex;
         colors[i] = mesh.colors[source];
+        if (owners) owners[i] = mesh.owners[source];
       }
     }
     // A pinched branch of the inset can split off as a sealed negative
@@ -224,6 +226,7 @@ export async function hollow(mesh, { wall, diameter, vent, axis = 'z' }) {
       false,
       Uint32Array.from(exterior, (i) => colors[i]),
     );
+    if (owners) shell.owners = Int32Array.from(exterior, (i) => owners[i]);
     if (shell.open || shell.bad || shell.shells !== mesh.shells)
       throw Error('Could not verify an open cavity. Change the drill axis, wall or hole diameter.');
     const final = keep(

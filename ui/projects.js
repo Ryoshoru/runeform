@@ -3,7 +3,7 @@ import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
-  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures embedTextures texturePitch threshold limit'.split(
+  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures embedTextures texturePitch monoColor threshold limit'.split(
     ' ',
   );
 export function settings() {
@@ -114,6 +114,7 @@ export function checkProject(p) {
   p.fields = {
     embedTextures: false,
     texturePitch: '0',
+    monoColor: '#e6e1d8',
     seed: '0',
     letterStyle: 'modern',
     wrap: false,

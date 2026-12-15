@@ -186,10 +186,12 @@ $('meshAlert').onclick = () => {
   if (expanded) $('check').scrollIntoView({ block: 'nearest' });
 };
 
+const monoColor = () => parseInt($('monoColor').value.slice(1), 16);
+const monoPaint = () => new Uint32Array(sourceColors.length).fill(monoColor());
 function comparisonState(original) {
   const paint =
     brush.painted ??
-    (mode === 'mono' ? undefined : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
+    (mode === 'mono' ? monoPaint() : mode === 'full' ? sourceColors : paintSlots(slots, palette()));
   const colors = paint && sourceFaces ? Uint32Array.from(sourceFaces, (i) => paint[i]) : paint;
   return {
     original,
@@ -261,6 +263,7 @@ $('spools').onclick = () =>
     },
   );
 const pieces = pieceControls($, {
+  groupName: (group) => parts.find((p) => p.group === group)?.owner ?? 'Model ' + (group + 1),
   mobile,
   view: () => view,
   clearInspection() {
@@ -551,7 +554,6 @@ function fileHint() {
   previewLabel();
   $('outputSummary').hidden = !currentMesh;
   if (!currentMesh) return;
-  const mono = mode === 'mono' || format === 'stl';
   const maps = embedMaps() || (usingTextures && ['glb', 'obj'].includes(format));
   const alpha = parts.some(
     (p) =>
@@ -564,28 +566,28 @@ function fileHint() {
     ? format === 'obj'
       ? 'OBJ + MTL + PNG maps'
       : 'Embedded textures'
-    : mono
+    : format === 'stl'
       ? 'Geometry only'
       : fmt(outputColours) + (outputColours === 1 ? ' face colour' : ' face colours');
-  const note = embedMaps()
-    ? 'Bambu Studio ignores embedded images.'
-    : maps
-      ? ''
-      : alpha && !currentMesh.cutFaces
-        ? 'Texture holes stay filled.'
-        : format === 'stl' && mode !== 'mono'
-          ? 'STL drops colour.'
-          : '';
+  const note =
+    format === 'stl'
+      ? 'STL drops colour.'
+      : embedMaps()
+        ? 'Bambu Studio ignores embedded images.'
+        : maps
+          ? ''
+          : alpha && !currentMesh.cutFaces
+            ? 'Texture holes stay filled.'
+            : '';
   $('fileHint').replaceChildren(detail);
   if (note) $('fileHint').append(el('br'), note);
   $('previewFile').hidden =
-    planIndex != null ||
-    !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures && !embedMaps()));
+    planIndex != null || !(format === 'stl' || (format === '3mf' && usingTextures && !embedMaps()));
 }
 function applyColors(reference) {
   previewFile(false);
   const colors = mode === 'mono' ? null : mode === 'full' ? sourceColors : paintSlots(slots, palette());
-  const painted = brush.apply(colors, mode === 'filament' ? palette() : null);
+  const painted = brush.apply(colors, mode === 'filament' ? palette() : null) ?? monoPaint();
   const display = painted && sourceFaces ? Uint32Array.from(sourceFaces, (i) => painted[i]) : painted;
   const showMaps = (preset === 'raw' || preset === 'clean') && mode === 'full';
   const eligible = showMaps && parts.some((p) => p.visible && p.override == null && p.layers?.length);
@@ -632,7 +634,7 @@ function applyColors(reference) {
     usingTextures
       ? 'Textured'
       : mode === 'mono'
-        ? 'No colour data'
+        ? $('monoColor').value.toUpperCase()
         : fmt(count) + (count === 1 ? ' colour' : ' colours'),
   );
   if (stopCompare && currentMesh) stopCompare.update(comparisonState(reference));
@@ -653,6 +655,7 @@ function colorInput(c, label, change) {
 }
 function drawPaint(reference) {
   $('paint').hidden = false;
+  $('monoRow').hidden = mode !== 'mono';
   $('separation').hidden = mode !== 'filament';
   show('palettes', protectedColors.length ? 'Protected · ' + protectedColors.length : 'Compare colours');
   for (const opt of $('limit').options) opt.disabled = +opt.value < protectedColors.length;
@@ -670,7 +673,7 @@ function drawPaint(reference) {
     {
       filament: 'Click a swatch to recolour its region.',
       full: 'Keep all sampled face colours.',
-      mono: 'Export geometry only.',
+      mono: '3MF, OBJ and GLB keep this colour. STL exports geometry only.',
     }[mode],
   );
   const missing = parts.reduce((n, p) => n + (p.visible && p.override == null ? p.fallback : 0), 0);
@@ -711,6 +714,10 @@ $('limit').onchange = () => {
   edits.clear();
   recolor();
 };
+$('monoColor').oninput = () => {
+  if (mode === 'mono' && ready && !busy) applyColors();
+};
+$('monoColor').onchange = () => checkpoint();
 $('modes').onclick = (e) => {
   if (!e.target.value || e.target.value === mode) return;
   const rebuild =
@@ -1512,7 +1519,7 @@ const playback = timeline({
       parts,
       reading('length'),
       $('hideMarkers').checked,
-      mode === 'mono',
+      mode === 'mono' && $('monoColor').value,
       usingTextures,
     );
   },
@@ -1736,7 +1743,14 @@ async function applyPose(edit, fromStudio = false) {
     // Display the applied pose while the worker seals the new mesh and
     // fits the base. Export stays disabled until the final surface arrives.
     if (fromStudio && printing() && parts.some((p) => p.visible)) {
-      view.animate(posed, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
+      view.animate(
+        posed,
+        parts,
+        reading('length'),
+        $('hideMarkers').checked,
+        mode === 'mono' && $('monoColor').value,
+        false,
+      );
     }
     processMesh(switching && !fromStudio, { quiet: !switching });
   } catch (e) {
@@ -1754,7 +1768,14 @@ function visibilityChanged() {
     parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))
   ) {
     const frame = { parts: model.parts.map((p, i) => parts.find((q) => q.primary === i) ?? p) };
-    view.animate(frame, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
+    view.animate(
+      frame,
+      parts,
+      reading('length'),
+      $('hideMarkers').checked,
+      mode === 'mono' && $('monoColor').value,
+      false,
+    );
   }
   processMesh(false, { visibilityOnly: true });
 }
@@ -1821,7 +1842,10 @@ function renameGroup(header, group, label) {
       else if (value !== label) sources[group].displayName = value;
     }
     drawParts();
-    if (save) checkpoint();
+    if (save) {
+      pieces.rename();
+      checkpoint();
+    }
     $('parts')
       .querySelector('[data-group="' + group + '"] .renameGroup')
       ?.focus({ preventScroll: true });
@@ -2278,6 +2302,7 @@ function processMesh(
   );
   $('detailRow').hidden =
     !printing() || !parts.some((p) => p.visible && p.override == null && p.layers?.length);
+  $('detailHelp').hidden = $('detailRow').hidden || !+$('texturePitch').value;
   $('cutoutOptions').hidden = !printing() || !eligible;
   show(
     'cutoutStatus',
@@ -2299,7 +2324,7 @@ function processMesh(
   else
     show(
       'description',
-      'Remove duplicate and collapsed faces, align faces, patch small holes and reduce crossings. Check remaining issues below.',
+      'Remove duplicate and collapsed faces, align faces and patch small holes. Intersections are reported without moving vertices.',
     );
   if (!printing() && mode !== 'full' && parts.some((p) => p.visible && p.layers?.some((l) => isEmblem(p, l))))
     $('description').textContent += ' Skillcape symbols use raised geometry.';
@@ -2494,9 +2519,7 @@ function processMesh(
             fmt(flipped) +
             ' reoriented · ' +
             fmt(filled) +
-            ' holes patched · ' +
-            fmt(r.cleanup.resolved) +
-            ' crossings fixed · Conflicts ' +
+            ' holes patched · Conflicts ' +
             fmt(before) +
             ' → ' +
             fmt(after) +
@@ -2767,6 +2790,7 @@ $('export').onclick = async () => {
         texture: embedMaps() ? view.texturePacket() : null,
         project: !$('projectRow').hidden && $('slicerProject').checked ? slicer : null,
         palette: palette(),
+        monoColor: monoColor(),
         painted: brush.painted,
       });
   } catch (e) {

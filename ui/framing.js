@@ -11,6 +11,17 @@ export function studioMapping(source, printed) {
     intoPrint: (v) => v.clone().sub(offset).divideScalar(scale),
   };
 }
+// The print view uses millimetres and the editors use cache units. Scale
+// depth precision with the orbit, including a camera inherited from another view.
+export function studioDepth(camera, target, span) {
+  const distance = camera.position.distanceTo(target);
+  const near = Math.max(0.0001, distance / 200);
+  const far = Math.max(1, distance * 10, span * 4);
+  if (camera.near === near && camera.far === far) return;
+  camera.near = near;
+  camera.far = far;
+  camera.updateProjectionMatrix();
+}
 export function floorGrid() {
   const grid = new T.GridHelper(1, 32, 0x84a8ae, 0x748797);
   grid.rotation.x = Math.PI / 2;

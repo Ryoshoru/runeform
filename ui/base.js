@@ -213,8 +213,10 @@ export async function addBase(
     // Follow input face IDs through the boolean cut. Base triangles are a
     // separate origin in Manifold, including those split around the feet.
     const colors = new Uint32Array(out.triVerts.length / 3);
+    const owners = mesh.owners && new Int32Array(colors.length).fill(-1);
     for (let k = 0; k < out.runOriginalID.length; k++) {
-      for (let i = out.runIndex[k] / 3; i < out.runIndex[k + 1] / 3; i++)
+      for (let i = out.runIndex[k] / 3; i < out.runIndex[k + 1] / 3; i++) {
+        if (owners && out.runOriginalID[k] === id) owners[i] = mesh.owners[out.faceID[i]];
         colors[i] =
           out.runOriginalID[k] === id
             ? mesh.colors[out.faceID[i]]
@@ -223,6 +225,7 @@ export async function addBase(
               : out.runOriginalID[k] === lettersId
                 ? accent
                 : color;
+      }
     }
     const xyz = expandFaces(out.vertProperties, out.triVerts);
     const { min, size } = bounds(xyz);
@@ -231,6 +234,7 @@ export async function addBase(
       xyz[i + 1] -= min[1] + size[1] / 2;
     }
     let result = inspect(xyz, false, colors);
+    if (owners) result.owners = owners;
     if ((contacts.length || hills.length) && !result.bad && !result.open && result.shells > mesh.shells)
       result = fillContactPockets(result, out, id);
     if (result.bad || result.open || result.shells > mesh.shells)
@@ -271,7 +275,7 @@ function fillContactPockets(mesh, out, bodyId) {
   for (const [root, s] of shells) if (s.sources === 3 && s.volume < 0 && s.volume >= -1) remove.add(root);
   if (!remove.size) return mesh;
   const keep = (i) => !remove.has(roots[faces[i]]);
-  return inspect(
+  const filtered = inspect(
     expandFaces(
       v,
       faces.filter((_, i) => keep(i)),
@@ -279,4 +283,6 @@ function fillContactPockets(mesh, out, bodyId) {
     false,
     colors.filter((_, i) => keep(3 * i)),
   );
+  if (mesh.owners) filtered.owners = mesh.owners.filter((_, i) => keep(3 * i));
+  return filtered;
 }

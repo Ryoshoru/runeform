@@ -110,3 +110,21 @@ test('OBJ keeps shared position indices and independent UV corners with relative
   assert.match(strFromU8(plain['model.mtl']), /Kd 0.25 0.25 0.25/);
   surface.dispose();
 });
+
+test('a transparent spot inside a wing is shaded on a solid and left to the cutter for physical holes', () => {
+  const pixels = new Uint8Array(64 * 64 * 4).fill(255);
+  for (let y = 10; y < 17; y++) for (let x = 10; x < 17; x++) pixels[4 * (64 * y + x) + 3] = 0;
+  const wing = {
+    ...part,
+    layers: [{ ...layer, alpha: 'blend' }],
+    maps: { 1: { width: 64, height: 64, pixels: Buffer.from(deflateSync(pixels)).toString('base64') } },
+  };
+  const sources = textureSources([wing], true, ids, null, 0);
+  const tagged = { ...mesh, owners: Int32Array.from(ids, (i) => (i === 0 ? 1 : 0)) };
+  const shaded = refinePrint(tagged, mesh, sources, ids, 0.4);
+  const cut = refinePrint(tagged, mesh, sources, ids, 0.4, true);
+  assert.equal(shaded.owners.length, shaded.colors.length);
+  assert.ok(shaded.colors.some((c, i) => shaded.owners[i] === 1 && c < 0x484848));
+  assert.ok(cut.colors.every((c) => c === 0x484848 || c === 0xffffff));
+  assert.equal(shaded.open + shaded.bad, 0);
+});

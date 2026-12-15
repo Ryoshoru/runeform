@@ -72,7 +72,7 @@ self.onmessage = async ({ data }) => {
     }
     if (data.excluded) {
       const supports = (data.attached ?? attached).filter(
-        (i) => !data.excluded.includes(i) && !data.excluded.includes(0),
+        (i) => !data.excluded.includes(i) && !data.excluded.includes(review.items[i]?.body ?? 0),
       );
       const next = supports.length
         ? await attachPieces(result, review, data.excluded, supports, profile)
@@ -106,7 +106,7 @@ self.onmessage = async ({ data }) => {
       const colors =
         data.painted ??
         (data.mode === 'mono'
-          ? undefined
+          ? new Uint32Array(result.colors.length).fill(data.monoColor ?? 0xe6e1d8)
           : data.mode === 'full'
             ? result.colors
             : paintSlots(separation.slots, data.palette));
@@ -207,7 +207,9 @@ self.onmessage = async ({ data }) => {
         }
         const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
         const actors = solid && visible.some((p) => p.slot);
-        const kept = actors || (preset === 'clean' && !baked) || data.cutouts || data.detail ? [] : null;
+        const multi = new Set(visible.map((p) => p.group)).size > 1;
+        const kept =
+          multi || actors || (preset === 'clean' && !baked) || data.cutouts || data.detail ? [] : null;
         result =
           baked || preset !== 'raw'
             ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
@@ -239,21 +241,24 @@ self.onmessage = async ({ data }) => {
         };
         if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod, followFit);
 
-        if (cleanup) {
-          // Attempt shallow crossings without changing the triangle mapping,
-          // edge health or connectivity needed by textured exports.
-          const { mesh, check, before } = fixCrossings(result);
-          if (check.complete && mesh !== result) {
-            const verified = inspect(expandFaces(mesh.verts, mesh.faces));
-            if (
-              verified.bad <= result.bad &&
-              verified.open <= result.open &&
-              verified.shells === result.shells
-            )
-              result = mesh;
+        // Intersections in game assets often mean overlapping clothing, teeth or
+        // skin. The local solver moves vertices and belongs to opt-in print repair.
+        if (cleanup) result.crossing = crosses(result);
+        // Map each surviving triangle back to its assembly group, independent
+        // of visibility, subdivision, duplicate removal and reversed winding.
+        if (multi) {
+          const groups = new Int32Array(input.length);
+          let cursor = 0;
+          for (const p of visible) {
+            groups.fill(p.group, cursor, cursor + p.colors.length);
+            cursor += p.colors.length;
           }
-          result.crossing = crosses(result);
-          cleanup.resolved = result === mesh ? before - check.pairs.length : 0;
+          const children = data.smoothMethod === 'taubin' ? 1 : 4 ** (data.levels || 0);
+          result.owners = Int32Array.from(result.colors, (_, i) => {
+            const parent = kept[Math.floor(i / children)];
+            const face = parent < 0 ? ~parent : parent;
+            return groups[baked ? baked.parents[face] : face] ?? -1;
+          });
         }
         if (baked) changes.push('Cape emblem traced from texture');
         if (solid) {
@@ -282,7 +287,7 @@ self.onmessage = async ({ data }) => {
             };
           }
           const reference = result,
-            parents = data.detail ? [] : null;
+            parents = data.detail || multi ? [] : null;
           result = await repair(
             result,
             length,
@@ -290,7 +295,7 @@ self.onmessage = async ({ data }) => {
             masks,
             (transform) => {
               followFit(transform);
-              if (parents) reference.verts = reference.verts.map(transform);
+              if (data.detail) reference.verts = reference.verts.map(transform);
             },
             parents,
             playerFace,
@@ -330,7 +335,8 @@ self.onmessage = async ({ data }) => {
           }
 
           delete result.motionLimits;
-          if (parents) {
+          if (multi) result.owners = Int32Array.from(parents, (f) => reference.owners[f] ?? -1);
+          if (data.detail) {
             const textures = textureSources(
               data.parts,
               data.hideMarkers,
@@ -339,7 +345,7 @@ self.onmessage = async ({ data }) => {
               data.smoothMethod === 'taubin' ? 0 : data.levels,
             );
             const before = result.colors.length;
-            result = refinePrint(result, reference, textures, parents, data.detail);
+            result = refinePrint(result, reference, textures, parents, data.detail, data.cutouts);
             changes.push(
               'Texture detail · ' +
                 (result.colors.length - before).toLocaleString('en-US') +
@@ -352,7 +358,7 @@ self.onmessage = async ({ data }) => {
             ? arrange(data.hideMarkers ? restParts.map(withoutMarkers) : restParts, length)
             : xyz;
           prepared = {
-            keepPieces: actors || new Set(visible.map((p) => p.group)).size > 1,
+            keepPieces: actors || multi,
             result,
             original,
             partBounds,
@@ -406,7 +412,7 @@ self.onmessage = async ({ data }) => {
         if (result.shells <= 128 && result.faces.length <= 900000) {
           review = findPieces(result, true);
           if (!prepared.keepPieces) excluded = review.items.slice(1).map((p) => p.id);
-          else if (review.items.length > 1)
+          else if (review.items.some((p) => p.id !== p.body))
             changes.push('Separate figures and equipment kept · review loose pieces');
           active = selectPieces(result, review, excluded);
           if (active !== result) active.crossing = crosses(active);
@@ -440,7 +446,10 @@ self.onmessage = async ({ data }) => {
       if (data.restore.key === meshKey(result)) {
         review ??= findPieces(result, solid);
         excluded = data.restore.excluded;
-        attached = data.restore.attached;
+        attached = data.restore.attached.filter((i) => {
+          const item = review.items[i];
+          return item && i !== item.body && !excluded.includes(item.body) && !item.shared;
+        });
         active = attached.length
           ? await attachPieces(result, review, excluded, attached, profile)
           : selectPieces(result, review, excluded);

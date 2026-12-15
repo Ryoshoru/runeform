@@ -1,4 +1,4 @@
-import { floorGrid } from './framing.js';
+import { floorGrid, studioDepth } from './framing.js';
 import { orientation } from './layout.js';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -28,6 +28,7 @@ export function figureView(host, layout = false, focus, direction) {
   scene.add(selection);
   const objects = [];
   function render() {
+    studioDepth(camera, orbit.target, grid.scale.x);
     renderer.render(scene, camera);
   }
   orbit.addEventListener('change', render);
@@ -71,8 +72,6 @@ export function figureView(host, layout = false, focus, direction) {
       } else camera.clearViewOffset();
     }
     const size = box.getSize(v).length();
-    camera.near = Math.max(0.001, size / 10000);
-    camera.far = Math.max(size, distance) * 100;
     camera.updateProjectionMatrix();
     camera.position
       .copy(center)

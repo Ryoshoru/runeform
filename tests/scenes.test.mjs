@@ -44,6 +44,11 @@ test('players and scene groups retain detached meshes and reuse the exact visibi
     assert.ifError(reply.error);
     return reply;
   }
+  const crossing = part(new Float32Array([0, 0, 0, 5, 0, 0, 0, 5, 0, 1, 1, -0.01, 1, 2, 1, 2, 1, 1]), 0, 0);
+  const raw = await run({ parts: [crossing], preset: 'raw' });
+  const cleaned = await run({ parts: [crossing], preset: 'clean' });
+  assert.equal(cleaned.crossing, true);
+  assert.deepEqual(cleaned.verts, raw.verts);
   for (const [group, slot] of [
     [1, undefined],
     [0, 'Neck'],
@@ -52,6 +57,10 @@ test('players and scene groups retain detached meshes and reuse the exact visibi
     const all = await run({ parts });
     assert.deepEqual(all.excluded, []);
     assert.equal(all.shells, 2);
+    assert.deepEqual(
+      all.pieceReview.items.map((p) => p.body),
+      group ? [0, 1] : [0, 0],
+    );
     if (slot) {
       assert.ok(all.limitedSheets);
       assert.ok(all.verts.filter((v, i) => i % 3 === 2 && all.verts[i - 2] > 4).every((z) => z < 2.6));

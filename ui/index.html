@@ -114,6 +114,9 @@
               <button value="filament">Filaments</button>
               <button value="mono">Mono</button>
             </div>
+            <label id="monoRow" class="row" hidden>Export colour
+              <input type="color" id="monoColor" value="#e6e1d8" />
+            </label>
             <div id="textureControls" hidden>
               <label class="toggle"><input id="textures" type="checkbox" checked />Original textures</label>
               <p id="textureNote" class="helper">
@@ -246,7 +249,7 @@
                   </label>
                 </div>
                 <p id="smoothHint" class="helper" hidden></p>
-                <label class="row" id="detailRow" hidden title="Subdivide high-contrast texture patches at print scale. Changes the paint mesh.">Texture detail
+                <label class="row" id="detailRow" hidden title="Sample texture colours on smaller flat triangles. Keeps the shape and changes the paint mesh.">Texture detail
                   <select id="texturePitch">
                     <option value="0">Face colours</option>
                     <option value="0.6">Coarse · 0.6 mm</option>
@@ -254,6 +257,7 @@
                     <option value="0.2">Extra fine · 0.2 mm</option>
                   </select>
                 </label>
+                <p id="detailHelp" class="helper" hidden>Smaller flat triangles capture colour without smoothing the shape. Transparent markings appear shaded unless physical cutouts are on.</p>
                 <div id="cutoutOptions" hidden>
                   <label class="toggle"><input id="cutouts" type="checkbox" />Physical texture cutouts</label>
                   <p class="helper" id="cutoutStatus" role="status"></p>
@@ -763,7 +767,7 @@
         its position in cache units, rotation on any axis or scale. Visible parts share a single final scale.
       </p>
       <p>
-        Exports contain static geometry. Original preserves the source surface in Full colour. Enable Repair mesh issues to remove duplicate or degenerate faces, correct winding, fill small holes and reduce intersections. FDM solid can join overlapping parts and close holes. Inspect detached shells,
+        Exports contain static geometry. Original preserves the source surface in Full colour. Enable Repair mesh issues to remove duplicate or degenerate faces, correct winding and fill small holes without moving existing vertices. FDM solid can join overlapping parts and close holes. Inspect detached shells,
         thin areas and supports in your slicer.
       </p>
       <p>
@@ -794,7 +798,7 @@
       <p>
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced
         settings lets you adjust thickness, repairs and resin drainage. Reset restores the selected preset.
-        FDM and SLA exclude confirmed loose pieces. Open Loose pieces to restore details or attach them with
+        FDM and SLA keep separate players and scene models. Review loose details under Model parts and attach them to their own body with
         permanent bridges. Under Model parts, choose a plug, loose dowel or plain cut. Adjust the cut and test the fit with Export tolerance test. Use the pulse icon above the model to check thickness, intersections and resin risks.
       </p>
       <p>

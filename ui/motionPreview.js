@@ -19,7 +19,7 @@ export function movingBody(parts, length, hideMarkers, mono, textured, wireframe
   let at = 0;
   for (const { p, faces } of groups)
     for (const face of faces) {
-      color.setHex(mono ? 0xe6e1d8 : (p.override ?? p.colors[face]));
+      color.set(mono === true ? 0xe6e1d8 : mono || (p.override ?? p.colors[face]));
       for (let i = 0; i < 3; i++) {
         color.toArray(rgb, at);
         at += 3;

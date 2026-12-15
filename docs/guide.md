@@ -197,7 +197,7 @@ New models open in **Full colour**. Select **Original** and choose **Top** on th
 
 For an editable textured reference, choose **Original**, **Full colour** and **Original textures**, then export **OBJ**. Extract the ZIP before importing `model.obj`. Keep `model.mtl` and the PNGs beside it. Coordinates are Z-up in millimetres. OBJ uses shared positions with separate UV coordinates. The material uses the mean tint of each triangle. Transparency and tint support depend on the importer. With print presets or hand painting, OBJ uses the resulting face materials.
 
-For a printable comparison, switch to **FDM solid** or **SLA resin** and try **Texture detail → Fine · 0.4 mm** before painting. Compare the wings from **Top** with **Face colours** at the same figure size. The setting is a target sampling scale. Runeform subdivides contrasting areas and shares edge midpoints with their neighbours. It transfers texture coordinates through smoothing and repair, leaves generated walls in their inherited colour and retains the separate cape relief. Very small markings can still be missed. The refinement budget caps the extra work. A finer setting can increase file size and reset triangle paint.
+For a printable comparison, switch to **FDM solid** or **SLA resin** and try **Texture detail → Fine · 0.4 mm** before painting. Compare the wings from **Top** with **Face colours** at the same figure size. The setting is a target sampling scale. Runeform samples the original UVs, adds smaller **flat** triangles and assigns one colour per triangle. Shared midpoints keep the surface closed. Unlike shape smoothing this leaves the contour and existing vertices in place. Transparent wing spots are shaded on a solid membrane. Turn on **Physical texture cutouts** for through-holes instead. The extra sampling has no colour benefit in Mono or STL. It transfers texture coordinates through smoothing and repair, leaves generated walls in their inherited colour and retains the separate cape relief. Very small markings can still be missed. The refinement budget caps the extra work. A finer setting can increase file size and reset triangle paint.
 
 **3MF** stores the resulting face colours. **Filaments** then reduces them to the selected palette. Lower **Merge patches below** if small markings disappear. If a hole should pass through the print, use **Physical texture cutouts** separately. STL does not carry colour.
 
@@ -217,9 +217,9 @@ After setting the pose, assembly and print settings, open **Print setup → Revi
 2. **Exclude** removes the selection from the preview and all exports. **Include** brings it back. **Keep only** isolates one group and **Restore all** resets the selection. Close the panel for normal colours. Original coordinates, scale, texture alignment and paint remain intact. Removing a part can leave another above Z = 0.
 3. For two or more measured groups, select **3MF** or **STL** and enable **Separate files** in Export for a ZIP. Every included group keeps its assembly coordinates. 3MF preserves the assigned face colours. Existing holes in Original are not sealed by this operation.
 
-The scan groups touching or intersecting surfaces. It reports approximate distances to the nearest other surface in the full model. A gap can also belong to a nested shell or an intentional accessory. Contact alone does not establish a strong joint. Above 128 shells or 300,000 triangles, review uses vertex connectivity only and separate-file export is disabled. Geometry rebuilds clear exclusions so a changed model cannot inherit another part's selection. Recheck the pieces after changing print settings.
+In a scene with multiple visible models, **Assembly** lists each body by name. The largest surface for each model is its body, even when a player is tiny beside a boss. Touching or fused models can share a physical piece. Review the assembly before adding a common base if you want to print the figures separately. The scan reports approximate gaps to surfaces of the same model. A gap can also belong to a nested shell or an intentional accessory. Contact alone does not establish a strong joint. Above 128 shells or 300,000 triangles, review uses vertex connectivity only and separate-file export is disabled. Geometry rebuilds clear exclusions so a changed model cannot inherit another part's selection. Recheck the pieces after changing print settings.
 
-Use **Attach to body** to restore a detail with a permanent bridge to the nearest point of the main body. **Attach all** tries all exterior pieces together. Enclosed fragments stay excluded unless restored explicitly. Check the bridge thickness and path, especially on thin details. **Remove bridge** keeps the loose piece. Excluding either end drops its bridge. Geometry changes reapply the preset defaults. Large models with an incomplete contact scan keep all pieces.
+Use **Attach to body** to restore a detail with a permanent bridge to the nearest point of its own body. **Attach all** tries all exterior pieces together. Enclosed fragments stay excluded unless restored explicitly. Check the bridge thickness and path, especially on thin details. **Remove bridge** keeps the loose piece. Excluding either end drops its bridge. Geometry changes reapply the preset defaults. Large models with an incomplete contact scan keep all pieces.
 
 ## Split a connected print
 
@@ -372,7 +372,7 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 | --- | --- |
 | Filaments | Start with **9 · H3C** or choose a limit of 2–9. Click a swatch to change every region assigned to it. Identical swatches export as one colour. |
 | Full colour | Send all sampled face colours to Studio and decide how to simplify or mix them there. This can produce thousands of colours. |
-| Mono | Export the geometry without any colour properties. STL always works this way. |
+| Mono | Choose **Export colour** for the preview, 3MF, OBJ and GLB. Projects remember it. STL carries geometry only. |
 
 **For the H3C**, the nine-colour preset is a cap for discrete colour regions. [Bambu’s CMYKW workflow](https://blog.bambulab.com/what-h3c-brings-to-makers/) uses layer mixing. Choose **Full colour** to retain the most source information, then configure filament matching and any mixed colours in Studio. Runeform does not generate mixing ratios, select physical tool slots or embed machine settings.
 
@@ -398,9 +398,11 @@ Strokes apply after automatic colour reduction. They remain in memory on up to s
 | Mode | Operation |
 | --- | --- |
 | Original | Retain the decoded visible triangles in the static pose, with axis conversion, assembly transforms and scaling. |
-| Original with **Repair mesh issues** | Remove duplicates and collapsed faces, align neighbouring faces, patch unambiguous convex holes of up to eight edges and try to resolve shallow intersections. Review remaining issues. Intentional double-sided faces can be lost. |
+| Original with **Repair mesh issues** | Remove duplicates and collapsed faces, align neighbouring faces, patch unambiguous convex holes of up to eight edges and report intersections without moving surviving vertices. Review remaining issues. Intentional double-sided faces can be lost. |
 | FDM solid | Clean the source triangles, orient connected patches, seal holes, add walls to open sheets and join overlapping volumes. Preserve matched face colours. |
 | SLA resin | Use the same sealing and local edits, with optional hollowing and two drilled openings. |
+
+Original repair uses Runeform’s own surface cleanup and intersection checks accelerated by **three-mesh-bvh**. Print presets restart from the source assembly. They use Runeform’s patch and thickness logic, then **Manifold** in WebAssembly for solid operations. **Repair local intersections** under advanced print settings can displace vertices. Use the comparison view to inspect changes.
 
 **FDM solid** and **SLA resin** estimate whether each open patch is a sheet by comparing the area needed to close its boundary with the existing surface area. Sheet thickness sets the total target thickness before final scaling. Very small player details use a lower limit to avoid swelling eyes, hair and armour trim. These features may fall below the nozzle width. Check thin walls and loose pieces, and enlarge the player or the whole scene if necessary. It does not impose a minimum thickness on existing solid parts. Small holes are capped and enclosed inward-facing shells removed. Disconnected accessories can remain separate. This method can leave self-intersections, especially where the original model folds into itself. The crossing check flags some intersections and can miss coplanar overlaps or very small features. If a layer is missing, inspect the affected part in isolation, check the pose and adjust the sheet thickness.
 
@@ -428,6 +430,7 @@ To preview the standalone build locally, run `npm ci`, `npm run build:pages` and
 - `ui/profiles.js` defines the FDM and SLA presets and how nozzle changes affect them.
 - `ui/pieces.js` groups surfaces and writes per-piece files. `ui/pieceControls.js` manages review and reversible exclusion. `ui/cutouts.js` builds cutters from texture masks.
 - `ui/textures.js` rebuilds UVs and material groups for the source view and GLB. `ui/analysis.js` handles local edits. `ui/diagnostics.js` maps measurement results to inspection colours and `ui/resin.js` handles hollowing, drill paths and resin risk estimates.
+- For the published app, see [automated browser journeys](pages-testing.md).
 - For the optional touch browser check, install Python Playwright and its Chromium browser, start `npm run web` and run `python tests/mobile.py` in another terminal. You can also pass the hosted app URL as the first argument. This loads NPC 50, checks the compact and desktop layouts and downloads a 3MF into the temporary browser session.
 - `npm test` rebuilds and runs offline tests. To include real cache integration on PowerShell, run the following.
 

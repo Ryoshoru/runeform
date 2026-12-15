@@ -1,11 +1,12 @@
 // Exclusions refer only to this worker's final mesh. Never replay a
 // numeric piece ID against an edited assembly or another pose.
-export function pieceControls($, { view, request, clearInspection, refresh, mobile }) {
+export function pieceControls($, { view, request, clearInspection, refresh, mobile, groupName }) {
   const panel = $('pieces'),
     list = $('pieceList');
   let review, sourceFaces, full, printing;
   let attached = [];
-  const external = () => review.items.filter((p) => p.id && !p.internal).map((p) => p.id);
+  const external = () =>
+    review.items.filter((p) => p.id !== p.body && !p.internal && !excluded.includes(p.body)).map((p) => p.id);
   let excluded = [];
   const selected = () => Number(list.value);
   const included = () => review.items.length - excluded.length;
@@ -38,14 +39,14 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     const colors = new Uint32Array(sourceFaces?.length ?? review.labels.length);
     for (let i = 0; i < colors.length; i++) {
       const id = review.labels[sourceFaces?.[i] ?? i];
-      colors[i] = id === piece.id ? 0x46dfbd : id === 0 ? 0x697684 : 0xff9f42;
+      colors[i] = id === piece.id ? 0x46dfbd : id === review.items[id].body ? 0x697684 : 0xff9f42;
     }
     view().diagnostic(colors);
     view().mark(piece, omitted ? full : null, review.labels);
     const joined = attached.includes(piece.id);
-    const valid = printing && full && review.measured && !excluded.includes(0);
+    const valid = printing && full && review.measured;
     $('supportActions').hidden = !valid || !external().length;
-    $('attachPiece').hidden = !piece.id || !!piece.internal;
+    $('attachPiece').hidden = !external().includes(piece.id);
     $('attachPiece').textContent = joined ? 'Remove bridge' : 'Attach to body';
     $('attachAll').hidden = external().length <= 1 || attached.length === external().length;
     $('supportActions').hidden ||= $('attachAll').hidden && $('attachPiece').hidden;
@@ -62,7 +63,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       (piece.min[2] <= 0.001 ? ' · on bed' : '') +
       (piece.internal ? ' · inside body' : '') +
       (joined ? ' · attached' : omitted ? ' · excluded' : '');
-    $('omitPiece').textContent = omitted ? 'Include' : piece.id === 0 ? 'Exclude main' : 'Exclude';
+    $('omitPiece').textContent = omitted ? 'Include' : piece.id === piece.body ? 'Exclude body' : 'Exclude';
     $('omitPiece').disabled = !omitted && included() === 1;
     $('onlyPiece').disabled = !omitted && included() === 1;
     $('allPieces').disabled = !excluded.length;
@@ -87,22 +88,48 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
               ? attached.length + ' attached'
               : 'all kept');
     $('reviewPieces').textContent = excluded.length ? 'Change selection' : 'Review loose pieces';
+    if (review.grouped) {
+      const loose = review.items.filter((p) => p.body !== p.id).length;
+      $('pieceTitle').textContent =
+        'Assembly · ' +
+        (count - loose) +
+        (count - loose === 1 ? ' body' : ' bodies') +
+        (loose ? ' · ' + loose + ' loose' : '') +
+        (excluded.length ? ' · ' + excluded.length + ' excluded' : '');
+      $('reviewPieces').textContent = 'Review assembly';
+      if (review.measured)
+        $('pieceNote').textContent =
+          'Each model has its own body. Touching models stay together. Gaps and bridges use the matching model.';
+    }
     if (count > 1) {
       const previous = list.value;
+      const options = review.items.slice();
+      if (review.grouped)
+        options.sort(
+          (a, b) =>
+            (a.groups[0] ?? Infinity) - (b.groups[0] ?? Infinity) ||
+            Number(a.body !== a.id) - Number(b.body !== b.id),
+        );
       list.replaceChildren(
-        ...review.items.map(
-          ({ id, count, internal }) =>
-            new Option(
-              (id ? 'Piece ' + id : 'Main') +
-                ' · ' +
-                faceLabel(count) +
-                (internal ? ' · inside' : '') +
-                (attached.includes(id) ? ' · attached' : excluded.includes(id) ? ' · excluded' : ''),
-              id,
-            ),
-        ),
+        ...options.map(({ id, count, internal, groups, body, shared }) => {
+          const name = groups?.map(groupName).join(' + ') || 'Generated surface';
+          const label = review.grouped
+            ? name +
+              (shared ? (groups.length ? ' · Joined' : '') : id === body ? ' · Body' : ' · Detail ' + id)
+            : id
+              ? 'Piece ' + id
+              : 'Main';
+          return new Option(
+            label +
+              ' · ' +
+              faceLabel(count) +
+              (internal ? ' · inside' : '') +
+              (attached.includes(id) ? ' · attached' : excluded.includes(id) ? ' · excluded' : ''),
+            id,
+          );
+        }),
       );
-      list.value = previous || String(external()[0] ?? 1);
+      list.value = previous || String(external()[0] ?? (review.grouped ? options[0].id : 1));
     }
   }
   function stop() {
@@ -138,7 +165,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     });
   };
   $('attachAll').onclick = () =>
-    request({ excluded: excluded.filter((i) => review.items[i].internal), attached: external() });
+    request({ excluded: excluded.filter((i) => !external().includes(i)), attached: external() });
   $('omitPiece').onclick = () => {
     const id = selected();
     request({ excluded: excluded.includes(id) ? excluded.filter((i) => i !== id) : [...excluded, id] });
@@ -165,6 +192,9 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
   });
   return {
     reset,
+    rename() {
+      if (review?.grouped) draw();
+    },
     stop,
     highlighting,
     highlight,

@@ -69,14 +69,28 @@ export async function attachPieces(mesh, review, excluded, attached, profile) {
   if (
     !profile ||
     !review.measured ||
-    excluded.includes(0) ||
-    attached.some((i) => !i || excluded.includes(i) || !review.items[i] || review.items[i].internal)
+    attached.some((i) => {
+      const p = review.items[i];
+      return !p || p.body === i || p.internal || excluded.includes(i) || excluded.includes(p.body);
+    })
   )
-    throw Error('Include the main body to attach a piece.');
+    throw Error('Include the matching body to attach a piece.');
   const ids = review.items.map((p) => p.id);
-  const main = selectPieces(mesh, review, ids.slice(1));
-  const tree = spatial(main);
+  const trees = new Map();
   const bridges = attached.map((id) => {
+    const body = review.items[id].body;
+    if (!trees.has(body))
+      trees.set(
+        body,
+        spatial(
+          selectPieces(
+            mesh,
+            review,
+            ids.filter((i) => i !== body),
+          ),
+        ),
+      );
+    const tree = trees.get(body);
     const detail = selectPieces(
       mesh,
       review,
@@ -109,7 +123,7 @@ export async function attachPieces(mesh, review, excluded, attached, profile) {
   const selected = selectPieces(
     mesh,
     review,
-    ids.filter((i) => i && !attached.includes(i)),
+    ids.filter((i) => !trees.has(i) && !attached.includes(i)),
   );
   const joined = await withSolid(selected, ({ body, keep, rod, output, Manifold }) => {
     const tint = new Map();
@@ -120,16 +134,19 @@ export async function attachPieces(mesh, review, excluded, attached, profile) {
     });
     return output(keep(Manifold.union([...body.decompose().map(keep), ...rods])), tint);
   });
-  const free = ids.filter((i) => i && !attached.includes(i) && !excluded.includes(i));
-  if (!free.length) return joined;
-  return combine([
-    joined,
-    selectPieces(
-      mesh,
-      review,
-      ids.filter((i) => !free.includes(i)),
-    ),
-  ]);
+  const free = ids.filter((i) => !trees.has(i) && !attached.includes(i) && !excluded.includes(i));
+  const output = !free.length
+    ? joined
+    : combine([
+        joined,
+        selectPieces(
+          mesh,
+          review,
+          ids.filter((i) => !free.includes(i)),
+        ),
+      ]);
+  if (mesh.owners) output.owners = Int32Array.from(output.sourceFaces, (f) => mesh.owners[f]);
+  return output;
 }
 
 export function combine(meshes) {

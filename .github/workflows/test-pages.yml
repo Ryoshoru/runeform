@@ -1,0 +1,37 @@
+name: Check published Runeform
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Publish Runeform"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runeform-published-checks
+  cancel-in-progress: true
+
+jobs:
+  journeys:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tests/pages-requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise deployed build
+        env:
+          REVISION: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          args=()
+          if [[ -n "$REVISION" ]]; then args+=(--expect-revision "$REVISION"); fi
+          python tests/pages.py "${args[@]}"

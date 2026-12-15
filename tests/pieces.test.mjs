@@ -126,3 +126,33 @@ test('only cutter-touched near-zero volume shells are discarded', () => {
     12,
   );
 });
+
+test('body, gap, bridge and ZIP follow actor ownership even with a closer neighbour', async () => {
+  const { attachPieces } = await import('../ui/joints.js');
+  const scene = inspect([...box(0, 4), ...box(9), ...box(3, 0.5)]);
+  scene.owners = Int32Array.from({ length: 36 }, (_, i) => (i < 12 ? 0 : 1));
+  const review = findPieces(scene, true);
+  assert.deepEqual(
+    review.items.map((p) => p.body),
+    [0, 1, 1],
+  );
+  assert.equal(review.items[2].gap, 4.75);
+  const zip = unzipSync(splitFiles(scene, review, [], undefined, 'stl'));
+  assert.ok(zip['model-1-body.stl'] && zip['model-2-body.stl'] && zip['model-2-piece-2.stl']);
+  await assert.rejects(attachPieces(scene, review, [], [1], { wall: 0.4 }), /matching body/);
+  const bridged = await attachPieces(scene, review, [0], [2], { wall: 0.4 });
+  assert.equal(bridged.shells, 1);
+  assert.equal(bridged.open + bridged.bad, 0);
+  assert.ok(bounds(bridged.verts).min[0] > 2);
+  assert.ok(bridged.sourceFaces.every((f) => f >= 12));
+  assert.deepEqual(findPieces(bridged).items[0].groups, [1]);
+});
+
+test('touching actors remain a shared physical body', () => {
+  const scene = inspect([...box(0, 4), ...box(2), ...box(6, 0.5)]);
+  scene.owners = Int32Array.from({ length: 36 }, (_, i) => (i < 12 ? 0 : 1));
+  const review = findPieces(scene, true);
+  assert.deepEqual(review.items[0].groups, [0, 1]);
+  assert.equal(review.items[0].shared, true);
+  assert.equal(review.items[1].body, 0);
+});
