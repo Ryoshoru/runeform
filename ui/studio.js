@@ -108,7 +108,7 @@ export function thumbnail(parts, source, width = 140, height = 120) {
   return canvas;
 }
 
-export function poseWorkspace(model, layout = false) {
+export function poseWorkspace(model) {
   const box = document.querySelector('main');
   const content = create('div', null, 'ikStudio');
   const notice = create('p', null, 'helper studioNotice');
@@ -116,11 +116,9 @@ export function poseWorkspace(model, layout = false) {
   const bar = create('div', null, 'row ikBar');
   const back = action('Cancel', () => close());
   back.prepend(createElement(ArrowLeft));
+  back.setAttribute('aria-label', 'Cancel');
   const heading = create('div', null, 'ikHeading');
-  heading.append(
-    create('div', layout ? 'Arrange scene' : 'Pose studio', 'caption'),
-    create('h2', model.name),
-  );
+  heading.append(create('div', 'Pose studio', 'caption'), create('h2', model.name));
   const tabs = create('div', null, 'ikTabs');
   const expand = action('', () => {
     document.body.classList.toggle('poseCollapsed');
@@ -137,17 +135,24 @@ export function poseWorkspace(model, layout = false) {
       b.setAttribute('aria-pressed', String(on));
     }
   }
-  for (const name of layout ? ['Layout'] : ['Motion', 'Joints']) {
+  for (const name of ['Objects', 'Motion', 'Joints']) {
     const b = action(name, () => {
+      if (!workspace.switchTab(name)) return;
       content.dataset.tab = name;
       document.body.classList.remove('poseCollapsed');
-      content.querySelector('.ikPanel').scrollTop = 0;
+      const panel = content.querySelector('.ikPanel');
+      if (panel) panel.scrollTop = 0;
       sync();
     });
+    if (name === 'Motion') {
+      const mobile = create('span', name, 'compactTab'),
+        desktop = create('span', 'Pose', 'desktopTab');
+      b.replaceChildren(mobile, desktop);
+    }
     b.value = name;
     tabs.append(b);
   }
-  content.dataset.tab = layout ? 'Layout' : 'Motion';
+  content.dataset.tab = 'Motion';
   expand.classList.add('ikCollapse');
   sync();
   bar.append(heading, expand, tabs, back);
@@ -175,18 +180,17 @@ export function poseWorkspace(model, layout = false) {
     content.remove();
     document.body.classList.remove('poseEditing', 'poseCollapsed');
     resume();
-    field(layout ? 'sceneLayout' : 'poseStudio').focus({ preventScroll: true });
+    field('poseStudio').focus({ preventScroll: true });
   }
-  return { box, content, notice, active, stage, close };
+  const workspace = { box, content, notice, active, stage, close, sync, tabs, bar, heading };
+  return workspace;
 }
 
 // Cache only the six thumbnails for the last sequence on a loaded body.
 // They are unedited reference frames, independent of the current IK pose.
 const poseStrips = new WeakMap();
-export function posing(model, state, apply, options, getClip, sourceParts = model.parts) {
-  const workspace = poseWorkspace(model);
+export function posing(model, state, apply, options, getClip, sourceParts, workspace) {
   const { content, box, notice, active } = workspace;
-  const close = workspace.close;
   const key =
     'poses.' +
     field('source').value +
@@ -241,6 +245,8 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
       element.inert = on;
     stage.classList.toggle('ikPlaying', on);
     content.querySelector('.ikTabs').inert = on;
+    const actor = content.querySelector('.ikBar select');
+    if (actor) actor.inert = on;
   }
   let frame = state.percent,
     edits = structuredClone(state.edit ?? {}),
@@ -249,9 +255,17 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
   let frames;
   let series = 0;
   try {
-    view = poseView(stage, panel, box, create, action, (studio) => {
-      edits.studio = studio;
-    });
+    view = poseView(
+      stage,
+      panel,
+      box,
+      create,
+      action,
+      (studio) => {
+        edits.studio = studio;
+      },
+      workspace.context,
+    );
     content.addEventListener(
       'leave',
       () => {
@@ -286,7 +300,9 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
     previewing(false);
     panel.querySelector('.poseTimeline').inert = true;
     tools.inert = true;
+    workspace.snapshot = null;
     stage.inert = true;
+    workspace.tabs.inert = true;
     panel.querySelector('.ikControls')?.setAttribute('inert', '');
     content.classList.remove('ikError');
     notice.textContent = 'Sampling pose…';
@@ -300,6 +316,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
       panel.querySelector('.poseTimeline').inert = false;
       again.hidden = !edits.rotations && !edits.goal;
       stage.inert = false;
+      workspace.tabs.inert = false;
       panel.querySelector('.ikControls').inert = false;
       const roots = data.controlRig.nodes.filter((n) => n.parent == null).length;
       notice.textContent =
@@ -310,9 +327,14 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
         roots +
         (roots === 1 ? ' root' : ' roots');
       tools.inert = false;
+      workspace.snapshot = () =>
+        sequence === original && !edits.studio
+          ? { state: { sequence: '', percent: 35 } }
+          : { state: { sequence, percent: frame, edit: edits }, clip: track };
       for (const b of strip.children) b.classList.toggle('chosen', Number(b.value) === frame);
     } catch (e) {
-      if (version === seq) {
+      if (active() && version === seq) {
+        workspace.tabs.inert = false;
         content.classList.add('ikError');
         notice.textContent = e.message;
         if (edits.studio)
@@ -383,15 +405,7 @@ export function posing(model, state, apply, options, getClip, sourceParts = mode
     }
   }
   tools.append(
-    action(
-      'Use pose',
-      () => {
-        close();
-        if (sequence === original && !edits.studio) apply({ sequence: '', percent: 35 });
-        else apply({ sequence, percent: frame, edit: edits });
-      },
-      'tool primary',
-    ),
+    action(workspace.context.multi ? 'Apply scene' : 'Use pose', apply, 'tool primary'),
     action('Save favourite', () => {
       const label =
         sequence === original

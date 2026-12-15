@@ -44,6 +44,9 @@ def exercise(page, url):
         stage = find("#stage").bounding_box()
         visible = {}
         for name in controls:
+            # Only the joint editor has a joint label and gesture hint.
+            if name in (".ikStatus", ".ikHint") and find(".objectModes").count():
+                continue
             box = find(name).bounding_box()
             if not box:
                 continue
@@ -128,6 +131,17 @@ def exercise(page, url):
     find("#exitPreview").tap()
     panel("save")
     find('#formats button[value="3mf"]').tap()
+    if find("#embedTextures").is_visible():
+        find("#embedTextures").tap()
+        assert "Bambu Studio" in find("#fileHint").inner_text()
+        assert not find("#previewFile").is_visible()
+        with page.expect_download(timeout=60000) as downloaded:
+            find("#export").tap()
+        with ZipFile(downloaded.value.path()) as archive:
+            assert b"<m:texture2d " in archive.read("3D/3dmodel.model")
+            assert "3D/_rels/3dmodel.model.rels" in archive.namelist()
+        ready()
+        find("#embedTextures").tap()
     panel("save")
     find("#compare").tap()
     find(".wipeLine").wait_for()
@@ -194,7 +208,13 @@ def exercise(page, url):
     pose_toolbars()
     assert find(".ikPanel > select").input_value().startswith("rest-")
     assert not find(".ikPanel .poseTimeline").is_visible()
+    find(".ikTabs button[value=Objects]").tap()
+    pose_toolbars()
+    layout(818, 344)
+    pose_toolbars()
+    layout(344, 818)
     find(".ikTabs button[value=Joints]").tap()
+    find(".ikDot.selected").wait_for(timeout=90000)
     assert find(".ikControls select").is_visible()
     assert find("#angles").is_visible()
     find(".ikControls select").select_option("116")

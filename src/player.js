@@ -112,7 +112,9 @@ export async function player(source, text, variant, name, equipment = []) {
     }
     const kit = id < 16384 ? kits.get(id) : null;
     if (id < 16384 && !kit) throw Error('Missing player kit. Try a newer cache snapshot.');
-    const item = kit ? null : await source.getObject('items', id - 16384);
+    const item = kit
+      ? null
+      : (manual?.definitions.get(id - 16384) ?? (await source.getObject('items', id - 16384)));
     const models = kit
       ? (kit.models?.flatMap((m) => [m, m]) ?? [])
       : [

@@ -118,7 +118,11 @@ self.onmessage = async ({ data }) => {
             : data.split
               ? splitFiles(result, review, excluded, colors, data.format)
               : data.format === '3mf'
-                ? threeMF({ ...active, colors: keptColors(colors, active.sourceFaces) }, data.project)
+                ? threeMF(
+                    { ...active, colors: keptColors(colors, active.sourceFaces) },
+                    data.project,
+                    data.texture,
+                  )
                 : stl(active);
       self.postMessage({ bytes, split: data.split }, [bytes.buffer || bytes]);
       return;

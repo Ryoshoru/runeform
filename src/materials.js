@@ -1,3 +1,4 @@
+import { bounded } from './reuse.js';
 import { deflateSync } from 'fflate';
 import { PNG } from 'pngjs';
 import { convertMaterial } from 'alt1cache/src/3d/materials/jmat';
@@ -18,8 +19,7 @@ async function texture(source, id) {
       const dds = major === cacheMajors.texturesDds;
       const width = dds ? bytes.readUInt32LE(16) : bytes.readUInt32BE(16);
       const height = dds ? bytes.readUInt32LE(12) : bytes.readUInt32BE(20);
-      if (!width || !height || width * height > 4096 ** 2 || bytes.length !== file.readUInt32BE(1))
-        continue;
+      if (!width || !height || width * height > 4096 ** 2 || bytes.length !== file.readUInt32BE(1)) continue;
       if (dds && (width <= 64 || height <= 64 || bytes.toString('ascii', 0, 4) !== 'DDS ')) continue;
       return dds ? loadDds(bytes, 32, false) : PNG.sync.read(bytes);
     } catch {
@@ -55,12 +55,27 @@ export async function surface(source, meshes, def) {
         /* Unknown material versions fall back to vertex tints. */
       }
     }
+    const read = (source.diffuseImages ??= bounded(48, 16 * 1024 * 1024, (img) =>
+      img ? img.data.byteLength + 2 * (img.packed?.length ?? 0) : 0,
+    ));
     const queue = [...images.keys()];
     await Promise.all(
       Array.from({ length: Math.min(4, queue.length) }, async () => {
         while (queue.length) {
           const id = queue.pop();
-          images.set(id, await texture(source, id));
+          images.set(
+            id,
+            await read(id, async () => {
+              const img = await texture(source, id);
+              if (!img) return null;
+              return {
+                data: img.data,
+                width: img.width,
+                height: img.height,
+                packed: Buffer.from(deflateSync(img.data, { level: 1 })).toString('base64'),
+              };
+            }),
+          );
         }
       }),
     );
@@ -84,7 +99,7 @@ export async function surface(source, meshes, def) {
       maps[tex] ??= {
         width: image.width,
         height: image.height,
-        pixels: Buffer.from(deflateSync(image.data, { level: 1 })).toString('base64'),
+        pixels: image.packed,
       };
       corners = [];
       layers.push({

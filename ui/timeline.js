@@ -12,6 +12,7 @@ export function clips(query) {
     const task = query('pose', {
       kind: model.kind,
       id: model.id,
+      ...(model.rigKey ? { rig: model.rigKey } : {}),
       ...(source ? { source } : {}),
       sequence: original ? key.slice(5) : key,
       percent: 0,

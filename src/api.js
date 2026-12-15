@@ -1,9 +1,39 @@
+import { inventoryIcon } from './icon.js';
+import { bounded } from './reuse.js';
 import { outfit, oldStyles } from './osrsOutfit.js';
 import { oldPicks } from './oldschool.js';
 import { gearSearch } from './rs3Outfit.js';
 import { player, hairstyles } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
+
+// Separate actor keys let a second outfit animate independently. Preview
+// requests never replace the live player's rig or retain temporary avatars.
+function actor(source, p, model, rig) {
+  if (p.get('extra') === '1' && p.get('preview') === '1') {
+    if (source.oldschool) return model;
+    const known = new Set((p.get('known') || '').split(','));
+    const tokens = (source.previewTokens ??= new WeakMap());
+    return {
+      ...model,
+      parts: model.parts.map((part) => {
+        let token = tokens.get(part.xyz);
+        if (!token) {
+          token = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+          tokens.set(part.xyz, token);
+        }
+        return known.has(token) ? { reuse: token } : { ...part, token };
+      }),
+    };
+  }
+  const rigKey = JSON.stringify([rig.models, rig.offsets]);
+  const actors = (source.actors ??= new Map());
+  actors.delete(rigKey);
+  actors.set(rigKey, rig);
+  if (actors.size > 128) actors.delete(actors.keys().next().value);
+  if (p.get('extra') !== '1') source.avatar = rig;
+  return { ...model, rigKey };
+}
 
 export function createApi(open, snapshots, local = null, lookup = null) {
   let active, loading, list;
@@ -48,14 +78,12 @@ export function createApi(open, snapshots, local = null, lookup = null) {
     const source = active;
     if (snapshot.oldschool && kind === 'player' && endpoint === 'model') {
       const model = await outfit(source.oldschool, p.get('appearance'));
-      if (p.get('extra') !== '1')
-        source.avatar = {
-          models: model.parts.map((p) => p.id),
-          offsets: model.parts.map((p) => p.offsetZ),
-          widthScale: 128,
-          heightScale: 128,
-        };
-      return model;
+      return actor(source, p, model, {
+        models: model.parts.map((p) => p.id),
+        offsets: model.parts.map((p) => p.offsetZ),
+        widthScale: 128,
+        heightScale: 128,
+      });
     }
     if (kind === 'player' && endpoint === 'model') {
       const name = (p.get('name') || '').trim();
@@ -66,11 +94,12 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       if (!code && name && lookup) code = await lookup(name);
       if (!code) throw Error('Paste a player appearance or choose an appearance.dat file.');
       const result = await player(source, code, Number(v), name, JSON.parse(p.get('equipment') || '[]'));
-      if (p.get('extra') !== '1') {
-        source.avatar = { models: result.parts.map((p) => p.id), animation_group: 2699 };
-        source.lastRig = null;
-      }
-      return { ...result, appearance: code };
+      return actor(
+        source,
+        p,
+        { ...result, appearance: code },
+        { models: result.parts.map((p) => p.id), animation_group: 2699 },
+      );
     }
     if (endpoint === 'search' && kind === 'player') {
       const body = p.get('body');
@@ -99,7 +128,10 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       );
     }
     const v = p.get('variant') || '0';
-    const avatar = kind === 'player' && id === 'avatar' && source.avatar;
+    const avatar =
+      kind === 'player' &&
+      id === 'avatar' &&
+      (p.has('rig') ? source.actors?.get(p.get('rig')) : source.avatar);
     if ((!avatar && !/^\d{1,7}$/.test(id)) || !/^\d{1,3}$/.test(v)) throw Error('Invalid ID or variant.');
     if (endpoint === 'poses' || endpoint === 'pose') {
       if (kind !== 'npc' && !avatar) throw Error('Pose selection is available for NPC bodies.');
@@ -134,8 +166,16 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       }
     }
     if (kind === 'player') throw Error('Load a player first.');
-    if (source.oldschool) return source.oldschool.resolve(kind, +id, +v);
-    return await resolve(source, kind, +id, +v);
+    const read = () =>
+      source.oldschool ? source.oldschool.resolve(kind, +id, +v) : resolve(source, kind, +id, +v);
+    if (kind === 'item' && +v === 0 && p.get('icon') === '1') {
+      source.icons ??= bounded(160, 2 * 1024 * 1024, (d) => 2 * d.rgba.length);
+      return source.icons(id, async () => {
+        const { parts, angles } = await read();
+        return inventoryIcon(parts, angles);
+      });
+    }
+    return read();
   }
   return { request, close: () => active?.close?.() };
 }

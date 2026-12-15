@@ -2005,7 +2005,7 @@ body.compact:not([data-panel='save']) #reviewPieces {
   font-size: 11px;
 }
 #posing .tool,
-#sceneLayout {
+#poseStudio {
   width: 100%;
   margin-top: 7px;
 }
@@ -5184,4 +5184,130 @@ body:not(.compact) #parts:has(.editOutfit) {
   .gearSlot span {
     line-height: 1.1;
   }
+}
+
+.ikStudio .ikBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ikBar .ikHeading {
+  flex: 1;
+}
+.ikBar > select {
+  width: 100%;
+  min-width: 0;
+}
+body:not(.compact) .ikBar .ikTabs {
+  display: flex;
+  flex: 1 0 100%;
+  order: 2;
+  gap: 4px;
+}
+.ikBar .ikTabs button {
+  flex: 1;
+}
+.placementFields {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px 6px;
+}
+.placementFields label {
+  grid-column: span 2;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.placementFields label:nth-child(n + 4) {
+  grid-column: span 3;
+}
+.placementFields input {
+  width: 100%;
+  min-width: 0;
+}
+body.compact.poseEditing .ikBar .ikTabs {
+  flex: 1;
+  min-width: 0;
+}
+body.compact.poseEditing .ikBar button {
+  padding-inline: 5px;
+  font-size: 12px;
+}
+body.compact.poseEditing .ikBar .ikTabs button {
+  padding-inline: 2px;
+  min-width: 0;
+}
+body.compact.poseEditing .ikBar:has(.ikTabs) > button:last-of-type {
+  font-size: 0;
+  gap: 0;
+  min-width: 34px;
+  justify-content: center;
+}
+body.compact.poseEditing .ikBar:has(.ikTabs) > button:last-of-type svg {
+  width: 18px;
+  height: 18px;
+}
+body.compact.poseEditing.poseCollapsed .ikBar > select {
+  display: none;
+}
+
+body:not(.compact) .ikTabs :is([value='Joints'], .compactTab),
+body.compact .ikTabs .desktopTab {
+  display: none;
+}
+.ikBar .ikTabs button.chosen {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.placementFields label input[type='number'] {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px;
+  background: rgb(0 0 0 / 16%);
+  font-variant-numeric: tabular-nums;
+}
+.placementFields label input[type='number']:focus {
+  outline: 1px solid var(--accent);
+}
+/* A six-button strip needs more vertical space than the joint controls. */
+@container (height < 334px) {
+  body.compact.poseEditing #stage .objectModes {
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: repeat(2, 39px);
+    gap: 3px;
+  }
+  body.compact.poseEditing #stage .objectModes button.grip {
+    grid-column: span 2;
+    width: 100%;
+    height: 17px;
+  }
+}
+@media (max-height: 610px) {
+  body.compact.poseEditing .ikStudio[data-tab='Objects'] .studioNotice {
+    display: none;
+  }
+  body.compact.poseEditing .ikStudio[data-tab='Objects'] .ikPanel {
+    padding-block: 5px;
+  }
+  body.compact.poseEditing .placementFields {
+    gap: 4px;
+  }
+  body.compact.poseEditing .placementFields label input[type='number'] {
+    padding-block: 3px;
+    min-height: 32px;
+  }
+}
+@media (max-height: 610px) and (orientation: portrait) {
+  body.compact.poseEditing:not(.poseCollapsed) main:has(.ikStudio[data-tab='Objects']) {
+    grid-template-rows: minmax(0, 1fr) 270px !important;
+  }
+}
+#embedRow:has(input[hidden]) {
+  pointer-events: none;
+  color: var(--muted);
+  min-height: 15px;
 }

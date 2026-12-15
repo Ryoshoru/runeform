@@ -178,9 +178,8 @@
                   <input type="range" min="0" max="100" step="0.1" value="35" id="percent" aria-label="Pose position" />
                   <output id="poseLabel" for="percent">35%</output>
                 </div>
-                <button id="poseStudio" class="tool" hidden>Pose studio</button>
               </div>
-              <button id="sceneLayout" class="tool" hidden>Arrange scene</button>
+              <button id="poseStudio" title="Move, rotate, scale or pose figures" class="tool" hidden>Pose studio</button>
               <details id="partPanel">
                 <summary>Assembly <span id="partCount"></span></summary>
                 <div id="parts"></div>
@@ -468,6 +467,7 @@
                 ><button value="glb">GLB</button><button value="obj" title="OBJ and MTL with available PNG maps">OBJ</button>
               </div>
             </div>
+            <label class="toggle" id="embedRow" hidden><input type="checkbox" id="embedTextures" /><span id="embedLabel">Embed textures in 3MF</span></label>
             <label class="toggle" id="splitRow" hidden
               ><input id="separateFiles" type="checkbox" /> <span id="splitHint"></span
             ></label>
@@ -767,7 +767,7 @@
         thin areas and supports in your slicer.
       </p>
       <p>
-        Full colour shows textures and transparency in Original, with or without repairs. GLB embeds maps. Extract OBJ, MTL and PNG together. FDM and SLA can refine face colours with Texture detail. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
+        Full colour shows textures and transparency in Original, with or without repairs. GLB embeds maps. For compatible 3MF readers, enable Embed textures in 3MF. Leave it off for Bambu Studio. Extract OBJ, MTL and PNG together. FDM and SLA can refine face colours with Texture detail. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
         off Original textures for the printable view. Filaments groups similar colours by area. Click a
         swatch to change a group, or expand a part to override its colour. Changing the model or palette
         limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
@@ -787,7 +787,9 @@
         In Pose studio, use the floating toolbar to drag a joint (G), move along an axis (T)
         or rotate it (R). Orbit on empty space. Press F to reframe. Pin feet holds the current stance. Plant feet
         tries to lower a raised foot. Use pose applies your changes before print processing.
-        On phones, switch between Motion and Joints. Collapse the panel for a larger 3D view. Use Arrange scene to move whole figures.
+        In Objects, drag a whole figure (G), move along axes (T), rotate (R) or scale uniformly (S).
+        Select a figure and switch to Pose to edit its joints. Apply scene commits all changes together.
+        On phones, switch between Objects, Motion and Joints. Collapse the panel for a larger 3D view.
       </p>
       <p>
         Start with Balanced for FDM or Solid for SLA. Choose Fine detail for minimal FDM edits. Advanced

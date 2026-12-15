@@ -2,7 +2,7 @@ import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
 export const fields =
-  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures texturePitch threshold limit'.split(
+  'length base baseHeight embed rim terrain seed wrap connectFeet inlay terrainColor smoothMethod letterStyle baseName accent border baseColor levels nozzle wall target fix cutouts reinforce shellWall drain vent axis hollow hideMarkers textures embedTextures texturePitch threshold limit'.split(
     ' ',
   );
 export function settings() {
@@ -51,6 +51,16 @@ export function checkProject(p) {
     p.edits.some((pair) => !valid(pair) || pair.length !== 2 || !pair.every(rgb))
   )
     throw Error('Invalid Runeform project.');
+  if (
+    p.companionPoses != null &&
+    (!valid(p.companionPoses) ||
+      p.companionPoses.length !== p.models.length - 1 ||
+      p.companionPoses.some(
+        (s) =>
+          !s || !within(s.percent, 100) || s.percent < 0 || !/^(?:(?:rest-)?[0-9]{1,10})?$/.test(s.sequence),
+      ))
+  )
+    throw Error('Invalid character pose.');
   for (const m of p.models) {
     if (
       !['player', 'npc', 'loc', 'model', 'item'].includes(m.kind) ||
@@ -98,6 +108,7 @@ export function checkProject(p) {
     throw Error('Invalid paint layer.');
   // Older version-one recipes predate wrapped relief and smoothing choices.
   p.fields = {
+    embedTextures: false,
     texturePitch: '0',
     seed: '0',
     letterStyle: 'modern',

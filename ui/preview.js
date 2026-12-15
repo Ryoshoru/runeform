@@ -586,6 +586,24 @@ export function preview(host) {
         render();
       }
     },
+    texturePacket() {
+      if (!textured) throw Error('Enable original textures first.');
+      const { geometry, materials } = textured;
+      const wrap = (v) =>
+        v === T.ClampToEdgeWrapping ? 'clamp' : v === T.MirroredRepeatWrapping ? 'mirror' : 'wrap';
+      const images = [],
+        seen = new Map();
+      const groups = geometry.groups.map(({ start, count, materialIndex }) => {
+        const { map } = materials[materialIndex];
+        if (map && !seen.has(map)) {
+          seen.set(map, images.length);
+          const { width, height, data } = map.image;
+          images.push({ width, height, data, u: wrap(map.wrapS), v: wrap(map.wrapT) });
+        }
+        return { start, count, image: seen.get(map) ?? -1 };
+      });
+      return { images, groups, uv: geometry.attributes.uv.array, tint: geometry.attributes.color.array };
+    },
     obj: () =>
       texturedOBJ({
         geometry: textured?.geometry ?? display,

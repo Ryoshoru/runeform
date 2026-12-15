@@ -1,3 +1,4 @@
+import { movingBody } from './motionPreview.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
 import { movable } from './movable.js';
@@ -38,7 +39,7 @@ export function releaseRenderer(renderer) {
   }, 60000);
 }
 
-export function poseView(host, panel, box, create, action, changed) {
+export function poseView(host, panel, box, create, action, changed, context) {
   const renderer = studioRenderer();
   const canvas = renderer.domElement;
   const scene = new T.Scene(),
@@ -58,8 +59,50 @@ export function poseView(host, panel, box, create, action, changed) {
   const mesh = new T.Mesh(new T.BufferGeometry(), mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
+  // Solve joints in their native rig frame. Bring all other actors into
+  // that same frame, then return the camera to world space on mode change.
+  const { group: actor, groups } = context;
+  const anchor = actor.find((p) => p.slot === 'Body' || p.slot === 'Torso') ?? actor[0];
+  const localToWorld = new T.Matrix4()
+    .makeRotationZ(anchor.angle * radians)
+    .scale(vector().setScalar(anchor.factor))
+    .setPosition(...anchor.offset);
+  const worldToLocal = localToWorld.clone().invert();
+  // Per-part offsets are applied after skinning, exactly as they are in
+  // the print worker. Most parts share the actor transform and skip this.
+  const relative = new Map();
+  for (const p of actor) {
+    if (
+      p.angle === anchor.angle &&
+      p.factor === anchor.factor &&
+      p.offset.every((v, k) => v === anchor.offset[k])
+    )
+      continue;
+    const matrix = new T.Matrix4()
+      .makeRotationZ(p.angle * radians)
+      .scale(vector().setScalar(p.factor))
+      .setPosition(...p.offset);
+    relative.set(p.index, matrix.premultiply(worldToLocal));
+  }
+  function positionParts() {
+    const point = vector();
+    for (const [index, matrix] of relative) {
+      const { output } = parts[index];
+      for (let j = 0; j < output.length; j += 3)
+        point.fromArray(output, j).applyMatrix4(matrix).toArray(output, j);
+    }
+  }
+  const neighbours = groups.filter((g) => g !== actor).flat();
+  const background = neighbours.length
+    ? movingBody(neighbours, 1, document.getElementById('hideMarkers').checked, false, false, false)
+    : null;
+  if (background) {
+    background.mesh.matrixAutoUpdate = false;
+    background.mesh.matrix.copy(worldToLocal);
+    scene.add(background.mesh);
+  }
   const { set } = sceneLights(scene, document.getElementById('lightPreset').value);
-  const grid = new T.GridHelper(1, 32, 0x74a7aa, 0x7794ad);
+  const grid = new T.GridHelper(1, context.multi ? 48 : 32, 0xb7aa86, 0x848582);
   grid.rotation.x = Math.PI / 2;
   grid.material.transparent = true;
   grid.material.opacity = 0.24;
@@ -164,12 +207,14 @@ export function poseView(host, panel, box, create, action, changed) {
     initialWire = enabled('wire');
   grid.visible = initialGrid;
   mat.wireframe = initialWire;
+  if (background) background.mesh.material.wireframe = initialWire;
   host.cameraTools = {
     lighting(name) {
       set(name);
       render();
     },
-    frame: (label) => frame(viewport.directions[label]),
+    frame: (label) =>
+      frame(vector().fromArray(viewport.directions[label]).transformDirection(worldToLocal).toArray()),
     grid() {
       grid.visible = !grid.visible;
       render();
@@ -177,6 +222,7 @@ export function poseView(host, panel, box, create, action, changed) {
     },
     wire(flag) {
       mat.wireframe = flag;
+      if (background) background.mesh.material.wireframe = flag;
       render();
     },
   };
@@ -419,13 +465,14 @@ export function poseView(host, panel, box, create, action, changed) {
   let warningsText = '';
   function update() {
     for (const p of parts) deform(p.xyz, p.weights, rig.index, p.output);
+    positionParts();
     mesh.geometry.attributes.position.needsUpdate = true;
     const loose = rig.nodes.filter((n) => n.pin && n.pos.distanceTo(n.pin) > size * 0.002);
     const warnings = [];
     if (loose.length) warnings.push('Out of reach · ' + loose.map(name).join(', '));
     let low = Infinity;
     for (let i = 2; i < positions.length; i += 3) low = Math.min(low, positions[i]);
-    grid.position.z = low - size * 0.001;
+    grid.position.z = context.multi ? (context.floor - anchor.offset[2]) / anchor.factor : low - size * 0.001;
     let raised = false;
     for (const n of footNodes()) {
       const gap = n.sole.length
@@ -685,6 +732,7 @@ export function poseView(host, panel, box, create, action, changed) {
       at += p.xyz.length;
       return { ...p, output };
     });
+    positionParts();
     const feet = footNodes();
     for (const n of feet) n.sole = [];
     let corner = 0;
@@ -750,7 +798,13 @@ export function poseView(host, panel, box, create, action, changed) {
     size = Math.max(...bounds.getSize(vector()).toArray(), 1);
     grid.scale.setScalar(size * 1.6);
     grid.position.copy(center);
+    if (context.multi) {
+      grid.position.fromArray(context.bounds.pivot).applyMatrix4(worldToLocal);
+      grid.scale.setScalar((Math.hypot(...context.bounds.size) * 3) / anchor.factor);
+      grid.rotation.set(Math.PI / 2, 0, -anchor.angle * radians, 'ZXY');
+    }
     floor = bounds.min.z;
+    if (context.multi) grid.position.z = (context.floor - anchor.offset[2]) / anchor.factor;
     handles.replaceChildren();
     main = new Set(rig.nodes.filter((n) => n.label));
     if (main.size === rig.nodes.length) all.parentElement.hidden = true;
@@ -771,7 +825,7 @@ export function poseView(host, panel, box, create, action, changed) {
     stack = [];
     cursor = -1;
     resize();
-    if (!keep) frame(viewport.direction());
+    if (!keep) frame(vector().fromArray(viewport.direction()).transformDirection(worldToLocal).toArray());
     host.classList.add('loaded');
     choose(
       (keep && rig.index.get(previous)) ||
@@ -781,7 +835,15 @@ export function poseView(host, panel, box, create, action, changed) {
     );
     if (saved && saved.frame != null && saved.frame !== data.frame) rig.pins(limits.checked);
     commit();
-    if (!keep) matchView(visible);
+    if (!keep && context.focus) {
+      if (context.focus.offset) camera.setViewOffset(width, height, context.focus.offset, 0, width, height);
+      camera.position.copy(context.focus.position).applyMatrix4(worldToLocal);
+      orbit.target.copy(context.focus.target).applyMatrix4(worldToLocal);
+      camera.far = Math.max(camera.far, camera.position.distanceTo(orbit.target) * 100);
+      camera.updateProjectionMatrix();
+      orbit.update();
+      context.focus = null;
+    } else if (!keep && !context.multi) matchView(visible);
   }
   return {
     load,
@@ -811,10 +873,18 @@ export function poseView(host, panel, box, create, action, changed) {
       mesh.geometry.attributes.color.needsUpdate = true;
       updateMask?.(data);
       for (const [i, p] of data.parts.entries()) parts[i].output.set(p.xyz);
+      positionParts();
       mesh.geometry.attributes.position.needsUpdate = true;
       render();
     },
     dispose() {
+      if (rig)
+        context.saveCamera({
+          position: camera.position.clone().applyMatrix4(localToWorld),
+          target: orbit.target.clone().applyMatrix4(localToWorld),
+          offset: camera.view?.enabled ? camera.view.offsetX : 0,
+        });
+      background?.dispose();
       disposed = true;
       cancelAnimationFrame(pendingRender);
       releaseModes();

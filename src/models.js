@@ -1,3 +1,4 @@
+import { bounded, partBytes } from './reuse.js';
 const featured = {
   npc: [
     [50, 'King Black Dragon'],
@@ -91,31 +92,46 @@ export async function resolve(source, kind, id, variant = 0) {
         : [def.scale_0, def.scale_1, def.scale_2];
   const parts = await decodeParts(source, choices[variant].ids, def, scale);
   if (!parts.length) throw Error('No visible triangles in this model.');
-  return { kind, id, name: def.name || 'Model ' + id, variant, choices: choices.map((o) => o.name), parts };
+  const angles =
+    kind === 'item' ? [def.rotation_0 ?? 0, def.rotation_1 ?? 0, def.rotation_2 ?? 0] : undefined;
+  return {
+    angles,
+    kind,
+    id,
+    name: def.name || 'Model ' + id,
+    variant,
+    choices: choices.map((o) => o.name),
+    parts,
+  };
 }
 export async function decodeParts(source, ids, def, scale) {
   const parts = [];
+  const decode = (source.decodedParts ??= bounded(96, 32 * 1024 * 1024, partBytes));
+  const recipe = JSON.stringify([scale, def.color_replacements, def.material_replacements]);
   for (const modelId of ids) {
-    const data = await source.mesh(modelId);
-    const xyz = [];
-    // Use only referenced vertices of the highest-detail index buffer. Several
-    // materials can share one position buffer. Swap Y/Z and reverse winding for Z-up.
-    for (const { attributes, indices } of data.meshes) {
-      const pos = attributes.pos;
-      if (indices.count % 3) throw Error('Incomplete triangle in model ' + modelId);
-      for (let i = 0; i < indices.count; i += 3) {
-        for (const j of [i, i + 2, i + 1]) {
-          const v = indices.getX(j);
-          xyz.push(
-            (pos.getX(v) * (scale[0] ?? 128)) / 128,
-            (pos.getZ(v) * (scale[2] ?? 128)) / 128,
-            (pos.getY(v) * (scale[1] ?? 128)) / 128,
-          );
+    const part = await decode(modelId + '/' + recipe, async () => {
+      const data = await source.mesh(modelId);
+      const xyz = [];
+      // Use only referenced vertices of the highest-detail index buffer. Several
+      // materials can share one position buffer. Swap Y/Z and reverse winding for Z-up.
+      for (const { attributes, indices } of data.meshes) {
+        const pos = attributes.pos;
+        if (indices.count % 3) throw Error('Incomplete triangle in model ' + modelId);
+        for (let i = 0; i < indices.count; i += 3) {
+          for (const j of [i, i + 2, i + 1]) {
+            const v = indices.getX(j);
+            xyz.push(
+              (pos.getX(v) * (scale[0] ?? 128)) / 128,
+              (pos.getZ(v) * (scale[2] ?? 128)) / 128,
+              (pos.getY(v) * (scale[1] ?? 128)) / 128,
+            );
+          }
         }
       }
-    }
-    if (!xyz.every(Number.isFinite)) throw Error('Invalid vertices in model ' + modelId);
-    if (xyz.length) parts.push({ id: modelId, xyz, ...(await source.surface?.(data.meshes, def)) });
+      if (!xyz.every(Number.isFinite)) throw Error('Invalid vertices in model ' + modelId);
+      if (xyz.length) return { id: modelId, xyz, ...(await source.surface?.(data.meshes, def)) };
+    });
+    if (part) parts.push(part);
   }
   return parts;
 }

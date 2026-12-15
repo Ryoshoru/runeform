@@ -286,6 +286,7 @@ export class OldSchool {
       }),
     );
     const name = d.name && d.name !== 'null' ? d.name : 'Model ' + id;
-    return { kind, id, name, variant, choices: choices.map((o) => o.name), parts, oldschool: true };
+    const angles = kind === 'item' ? [d.xan2d, d.yan2d, d.zan2d] : undefined;
+    return { angles, kind, id, name, variant, choices: choices.map((o) => o.name), parts, oldschool: true };
   }
 }

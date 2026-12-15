@@ -1,0 +1,106 @@
+// Scene edits are in cache space. The print stage fits the entire assembly
+// to one target length, so it must never rescale the individual actors.
+export function extent(group) {
+  const min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
+  for (const { visible, xyz, angle, factor, offset } of group) {
+    if (!visible) continue;
+    const c = Math.cos((angle * Math.PI) / 180) * factor,
+      s = Math.sin((angle * Math.PI) / 180) * factor;
+    for (let i = 0; i < xyz.length; i += 3) {
+      const x = xyz[i] * c - xyz[i + 1] * s + offset[0],
+        y = xyz[i] * s + xyz[i + 1] * c + offset[1],
+        z = xyz[i + 2] * factor + offset[2];
+      if (x < min[0]) min[0] = x;
+      if (x > max[0]) max[0] = x;
+      if (y < min[1]) min[1] = y;
+      if (y > max[1]) max[1] = y;
+      if (z < min[2]) min[2] = z;
+      if (z > max[2]) max[2] = z;
+    }
+  }
+  const size = max.map((n, i) => n - min[i]);
+  return { min, max, size, pivot: [min[0] + size[0] / 2, min[1] + size[1] / 2, min[2]] };
+}
+export function shift(group, x, y, z = 0) {
+  for (const p of group) {
+    p.offset[0] += x;
+    p.offset[1] += y;
+    p.offset[2] += z;
+  }
+}
+export function transform(group, [x, y, h], degrees, scale) {
+  const c = Math.cos((degrees * Math.PI) / 180) * scale,
+    s = Math.sin((degrees * Math.PI) / 180) * scale;
+  if (group.some((p) => p.factor * scale > 100 || p.factor * scale < 0.001)) return;
+  for (const p of group) {
+    const [a, b, z] = p.offset;
+    p.offset = [x + (a - x) * c - (b - y) * s, y + (a - x) * s + (b - y) * c, h + (z - h) * scale];
+    p.factor *= scale;
+    p.angle = (p.angle + degrees) % 360;
+  }
+}
+export function visibleGroups(parts) {
+  const groups = new Map();
+  for (const p of parts) {
+    if (!groups.has(p.group)) groups.set(p.group, []);
+    groups.get(p.group).push(p);
+  }
+  return [...groups.values()].filter((g) => g.some((p) => p.visible && p.xyz.length));
+}
+// Test each neighbouring footprint in all four directions. The outermost
+// candidates always have space, even with arbitrary prior translations.
+export function placeBeside(parts, added) {
+  const boxes = visibleGroups(parts).map(extent),
+    next = extent(added);
+  if (!boxes.length || !Number.isFinite(next.min[0])) return;
+  const [w, d] = next.size;
+  const gap = Math.max(...next.size, 1) * 0.075;
+  const left = Math.min(...boxes.map((b) => b.min[0])),
+    right = Math.max(...boxes.map((b) => b.max[0]));
+  const front = Math.min(...boxes.map((b) => b.min[1])),
+    back = Math.max(...boxes.map((b) => b.max[1]));
+  let best = Infinity,
+    at;
+  for (const { min, max, pivot } of boxes) {
+    const x = pivot[0] - w / 2,
+      y = pivot[1] - d / 2;
+    // Put the first companion beside the figure. A smaller footprint
+    // behind a wide wing can hide the entire actor.
+    const candidates = [
+      [max[0] + gap, y],
+      [min[0] - gap - w, y],
+    ];
+    if (boxes.length > 1) candidates.push([x, max[1] + gap], [x, min[1] - gap - d]);
+    for (const [a, b] of candidates) {
+      if (
+        boxes.some(
+          (o) =>
+            a + w > o.min[0] - gap * 0.99 &&
+            a < o.max[0] + gap * 0.99 &&
+            b + d > o.min[1] - gap * 0.99 &&
+            b < o.max[1] + gap * 0.99,
+        )
+      )
+        continue;
+      const score = Math.hypot(
+        Math.max(right, a + w) - Math.min(left, a),
+        1.25 * (Math.max(back, b + d) - Math.min(front, b)),
+      );
+      if (score < best) {
+        best = score;
+        at = [a, b];
+      }
+    }
+  }
+  const floor = Math.min(...boxes.map((b) => b.min[2]));
+  shift(added, at[0] - next.min[0], at[1] - next.min[1], floor - next.min[2]);
+}
+export function poseParts(parts, frame, body) {
+  for (const p of parts) {
+    const f = frame.parts[p.index];
+    if (f?.id !== p.id || f.xyz.length !== p.xyz.length) throw Error('Pose does not match these parts.');
+    p.xyz = new Float32Array(f.xyz);
+    p.markers = f.markers ?? body.parts[p.index].markers;
+  }
+}

@@ -65,8 +65,7 @@ function normal(text) {
 function matcher(q) {
   const words = normal(q).split(' ');
   const terms = words.filter((w) => !['of', 'the', 'armour', 'armor', 'set'].includes(w));
-  return (label) => {
-    const text = normal(label);
+  return (label, text = normal(label)) => {
     return (terms.length ? terms : words).every((w) => text.includes(w));
   };
 }
@@ -83,7 +82,13 @@ async function displayNames(source, body, slot, matches, page) {
           .gearPage(i)
           .then(({ entries, total }) => ({
             total,
-            items: entries.map(([id, item]) => ['male', 'female'].map((sex) => wearable(item, id, sex))),
+            items: entries
+              .map(([id, item]) => {
+                const pair = ['male', 'female'].map((sex) => wearable(item, id, sex));
+                const it = pair[0] ?? pair[1];
+                return it ? { pair, key: normal(it.name) } : null;
+              })
+              .filter(Boolean),
           }))
           .catch((e) => {
             cache.delete(i);
@@ -98,12 +103,21 @@ async function displayNames(source, body, slot, matches, page) {
   for (const group of await Promise.all(
     Array.from({ length: Math.max(0, end - page) }, (_, i) => read(page + i)),
   )) {
-    for (const pair of group.items) {
+    for (const { pair, key } of group.items) {
       const it = pair[body === 'female' ? 1 : 0];
-      if (it && it.slot === slot && matches(it.name)) entries.push(it);
+      if (it && it.slot === slot && matches(it.name, key)) entries.push(it);
     }
   }
-  if (end === total && cache.size === total) source.fullGearIndex = true;
+  if (end === total && cache.size === total && !source.fullGearIndex) {
+    const index = new Map();
+    for (const group of await Promise.all(cache.values()))
+      for (const row of group.items) {
+        const slot = (row.pair[0] ?? row.pair[1]).slot;
+        if (!index.has(slot)) index.set(slot, []);
+        index.get(slot).push(row);
+      }
+    source.fullGearIndex = index;
+  }
   return { entries, next: end, total };
 }
 
@@ -153,11 +167,9 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
   }
   if (q && !numeric && source.fullGearIndex) {
     const hits = [];
-    for (const { items } of await Promise.all(source.gearPages.values())) {
-      for (const pair of items) {
-        const it = pair[body === 'female' ? 1 : 0];
-        if (it?.slot === slot && matches(it.name)) hits.push(it);
-      }
+    for (const { pair, key } of source.fullGearIndex.get(slot) ?? []) {
+      const it = pair[body === 'female' ? 1 : 0];
+      if (it && matches(it.name, key)) hits.push(it);
     }
     if (hits.length) {
       hits.sort((a, b) => a.name.length - b.name.length || a.id - b.id);
@@ -226,5 +238,12 @@ export async function buildOutfit(source, code) {
   for (const [slot, kit] of Object.entries(bodies[body])) if (!used.has(Number(slot))) ids[slot] = 256 + kit;
   if (hairstyle !== undefined && (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 16128))
     throw Error('Invalid hairstyle.');
-  return { hairstyle, female: body === 'female', ids, gear, body };
+  return {
+    definitions: new Map(items.map((id, i) => [id, data[i]])),
+    hairstyle,
+    female: body === 'female',
+    ids,
+    gear,
+    body,
+  };
 }

@@ -454,6 +454,18 @@ test(
       assert.ok(head.parts.some((p) => p.slot === 'Helm'));
       const plain = await get('model', { appearance: 'rs3:' + JSON.stringify({ body, items: [] }) });
       assert.ok(plain.parts.some((p) => p.slot === 'Face') && plain.parts.some((p) => p.slot === 'Arms'));
+      const companion = await get('model', { appearance, extra: 1 });
+      const preview = await get('model', { appearance, extra: 1, preview: 1 });
+      const known = preview.parts.map((p) => p.token).join(',');
+      const repeated = await get('model', { appearance, extra: 1, preview: 1, known });
+      assert.ok(repeated.parts.every((p) => p.reuse && !p.xyz));
+      for (const actor of [plain, companion]) {
+        const sampled = await get('pose', { rig: actor.rigKey, sequence: seq.id, percent: 35 });
+        assert.deepEqual(
+          sampled.parts.map((p) => p.id),
+          actor.parts.map((p) => p.id),
+        );
+      }
     }
     assert.notEqual(armour[0], armour[1]);
   },

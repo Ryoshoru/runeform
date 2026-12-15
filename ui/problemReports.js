@@ -91,7 +91,7 @@ function viewport(canvas, limit = 1280) {
   ctx.drawImage(canvas, 0, 0, target.width, target.height);
   // The skeleton and handles are separate layers over the WebGL canvas.
   const pose = canvas.closest?.('.ikStage');
-  if (pose && !pose.classList.contains('ikPlaying')) {
+  if (pose?.querySelector('.ikLines') && !pose.classList.contains('ikPlaying')) {
     const rect = canvas.getBoundingClientRect();
     ctx.drawImage(pose.querySelector('.ikLines'), 0, 0, target.width, target.height);
     ctx.scale(target.width / rect.width, target.height / rect.height);

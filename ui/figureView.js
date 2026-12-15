@@ -6,12 +6,12 @@ import { studioRenderer, releaseRenderer } from './poseView.js';
 
 // The outfit and layout editors use the same unsealed, textured source
 // parts. Keep the transformed objects separate for picking and dragging.
-export function figureView(host, layout = false) {
+export function figureView(host, layout = false, focus, direction) {
   const renderer = studioRenderer(),
     canvas = renderer.domElement;
   host.append(canvas);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(32, 1, 0.1, 1e6);
+    camera = new T.PerspectiveCamera(layout ? 36 : 32, 1, 0.1, 1e6);
   camera.up.set(0, 0, 1);
   camera.position.set(...(layout ? [0.46, -1, 0.62] : [0.12, -1, 0.05]));
   const orbit = new OrbitControls(camera, canvas);
@@ -32,9 +32,13 @@ export function figureView(host, layout = false) {
     renderer.render(scene, camera);
   }
   orbit.addEventListener('change', render);
-  function frame(direction) {
+  let framed;
+  function frame(direction, selected) {
+    framed = selected;
     if (!objects.length) return;
-    const box = new T.Box3().setFromObject(root, true);
+    const box = new T.Box3();
+    const shown = objects.filter((o) => selected == null || o.mesh.userData.index === selected);
+    for (const { mesh } of shown) box.expandByObject(mesh, true);
     if (box.isEmpty()) return;
     const dir = (
       direction ? new T.Vector3(...direction) : camera.position.clone().sub(orbit.target)
@@ -45,7 +49,7 @@ export function figureView(host, layout = false) {
     const v = new T.Vector3();
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     let distance = 0;
-    for (const { mesh } of objects) {
+    for (const { mesh } of shown) {
       const attr = mesh.geometry.attributes.position;
       for (let i = 0; i < attr.count; i++) {
         v.fromBufferAttribute(attr, i).applyMatrix4(mesh.matrixWorld).sub(center);
@@ -55,6 +59,17 @@ export function figureView(host, layout = false) {
         );
       }
     }
+    // Leave room for the tool strip in compact viewports. Move the
+    // optical centre, so a pick still projects onto the displayed point.
+    if (layout) {
+      const w = host.clientWidth,
+        h = host.clientHeight;
+      const gutter = w < 620 ? (h < 334 ? 90 : 52) : 0;
+      if (gutter && w > gutter) {
+        camera.setViewOffset(w, h, -gutter / 2, 0, w, h);
+        distance *= w / (w - gutter);
+      } else camera.clearViewOffset();
+    }
     const size = box.getSize(v).length();
     camera.near = Math.max(0.001, size / 10000);
     camera.far = Math.max(size, distance) * 100;
@@ -62,19 +77,22 @@ export function figureView(host, layout = false) {
     camera.position
       .copy(center)
       .addScaledVector(dir, Math.max(distance * (layout ? 1.32 : 1.1), size * 0.55));
-    grid.scale.setScalar(size * 3);
-    grid.position.set(center.x, center.y, 0);
+
     orbit.update();
     render();
   }
+  let width, height;
   function resize() {
     const w = host.clientWidth,
       h = host.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h || (w === width && h === height)) return;
+    width = w;
+    height = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    frame();
+    if (objects.length) frame(null, framed);
+    else render();
   }
   const observer = new ResizeObserver(resize);
   observer.observe(host);
@@ -91,15 +109,28 @@ export function figureView(host, layout = false) {
       mesh.position.fromArray(part.offset ?? [0, 0, 0]);
       mesh.scale.setScalar(part.factor ?? 1);
       mesh.rotation.z = ((part.angle ?? 0) * Math.PI) / 180;
-      if (mesh.userData.index === selected) selection.box.expandByObject(mesh, true);
+      if (mesh.userData.index === selected) selection.box.expandByObject(mesh);
     }
     render();
   }
   function set(groups) {
-    clear();
+    // An incremental preview can reference the same decoded part twice.
+    // Keep distinct meshes and release every retained GPU allocation.
+    const old = new Map();
+    for (const o of objects) {
+      if (!old.has(o.part)) old.set(o.part, []);
+      old.get(o.part).push(o);
+    }
+    objects.length = 0;
     groups.forEach((parts, index) => {
       for (const part of parts) {
         if (part.visible === false || part.colors.length === part.markers?.length) continue;
+        if (old.get(part)?.length) {
+          const retained = old.get(part).pop();
+          retained.mesh.userData.index = index;
+          objects.push(retained);
+          continue;
+        }
         const local = {
           ...part,
           visible: true,
@@ -115,8 +146,29 @@ export function figureView(host, layout = false) {
         root.add(body.mesh);
       }
     });
+    for (const remaining of old.values())
+      for (const o of remaining) {
+        root.remove(o.mesh);
+        o.dispose();
+      }
     update();
-    frame();
+    frame(direction);
+    if (focus) {
+      camera.position.copy(focus.position);
+      orbit.target.copy(focus.target);
+      if (focus.offset)
+        camera.setViewOffset(
+          host.clientWidth,
+          host.clientHeight,
+          focus.offset,
+          0,
+          host.clientWidth,
+          host.clientHeight,
+        );
+      else camera.clearViewOffset();
+      orbit.update();
+      render();
+    }
   }
   function wire(flag) {
     for (const { mesh } of objects) for (const m of [mesh.material].flat()) m.wireframe = flag;
@@ -132,5 +184,5 @@ export function figureView(host, layout = false) {
     }
     releaseRenderer(renderer);
   }
-  return { canvas, orbit, camera, root, grid, frame, update, set, dispose, wire, render, lights };
+  return { scene, canvas, orbit, camera, root, grid, frame, update, set, dispose, wire, render, lights };
 }

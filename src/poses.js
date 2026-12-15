@@ -181,7 +181,7 @@ async function rig(source, npc, seqId) {
   return { sample, packet };
 }
 export async function pose(source, npc, seqId, percent, edits, live = false, timeline = false) {
-  const key = (typeof npc === 'object' ? npc.models.join(',') : npc) + '/' + seqId;
+  const key = (typeof npc === 'object' ? 'player:' + npc.models.join(',') : npc) + '/' + seqId;
   if (source.lastRig?.key !== key) source.lastRig = { key, build: rig(source, npc, seqId) };
   const current = source.lastRig;
   try {

@@ -42,7 +42,9 @@ Open **Gallery** above the results for 12 previews per page. It starts with your
 
 Open an NPC or player body. The **Pose** menu loads automatically. Pick an animation and press **Play**, or drag the slider to find a frame. Pause or release the slider to prepare that frame for export.
 
-**Pose studio** opens on **Original** unless you already chose a pose. Use the animation menu to pick a sequence and reveal its timeline. Edits to Original appear as **Custom pose** in the main view. The editor remembers your tool when you change joints. If a joint only supports rotation, your move tool returns on the next compatible joint.
+**Pose studio** opens in **Objects** for a scene with multiple visible models. A single supported character opens in **Pose**. On a phone, **Motion** and **Joints** split the Pose controls into two tabs. The object selector picks the figure to edit. Other models remain visible while you work.
+
+**Pose** starts on **Original** unless you already chose a pose. Use the animation menu to pick a sequence and reveal its timeline. Edits to Original appear as **Custom pose** in the main view. The editor remembers your tool when you change joints. If a joint only supports rotation, your move tool returns on the next compatible joint.
 
 On desktop, **Pose studio** folds away the left sidebar and puts animation and joint controls on the right. Camera direction, relative zoom, grid, shading and the angle buttons carry across. Try Amaskitty (NPC 32217), enable **Mirror** and drag the turquoise left hand upwards. The selected joint turns orange.
 
@@ -60,11 +62,20 @@ The status line reports the active joints and roots in the selected animation. T
 
 In snapshot 2798 the idle animations for Amascut, the Devourer (32060) and Amaskitty (32217) each have 157 joints connected to one root. The Stray dog (5917) also has one connected skeleton with 68 joints.
 
-The editor shows the primary source body before scene transforms, part visibility changes, display bases and print processing. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
+The editor works on the selected body, including part visibility and placement, before display bases and print processing. The joint view uses surface colours to keep handles legible. Switch to Objects to check the original maps. Modern animation frames provide a skeleton. For older frames Runeform reconstructs chains from rotation groups and pivots, with a specific mapping for the standard player rig. These are approximations. Some models support rotation only, and large movements can distort clothing or separate pieces. Saved poses from the older 2D editor still load. Use **Clear legacy rotations** to remove those adjustments.
 
 Open **Assembly** to expand or collapse each model and toggle an entire figure or individual parts. **Edit outfit** is on the player’s group header, including for added players. On an imported RS3 body it opens **Try on equipment** to swap worn items or remove a swap with **×**. Check paint and any custom pose after changing the mesh.
 
-Choose **Arrange scene** to drag whole figures in the 3D viewport. Drag empty space to orbit, or zoom to pick a small figure. **3D** moves a figure across the floor. Use **Front** or **Side** to adjust its height. Select a covered figure in the list. Rotate or resize it, then choose **Apply layout**. **Cancel** discards the draft. **Line up** moves their bounds apart and grounds them. **Ground all** keeps the horizontal layout. The optional shared base defaults to oval if no other shape is selected. In a print preset, choose **Display base** for rock, cobblestone, grass, sand or dungeon relief, a raised border and a nameplate in a separate colour. The base height specifies the underlying slab. Raised terrain and lettering add material above it. Short labels work best on small bases.
+### Place figures together
+
+Use **+** or **Add to scene** to place a model beside the existing figures. The first pair stands side by side. Later additions look for free rectangular footprints around the group. This leaves space around wings, equipment and tails. You can move them closer by hand. Existing figures keep their arrangement. Runeform fits the whole assembly to the requested export size.
+
+1. Open **Pose studio → Objects**. Pick a model in the viewport or the selector. Double-click to frame a model, or press **F**. Choose **Fit view** to see everything.
+2. **G** drags across the floor. In Front or Side you can also drag vertically. **T** shows axis handles. **R** turns the model around its vertical axis. **S** scales uniformly around the bottom centre. The magnet snaps movement in 1 mm steps, rotation by 15° and scale by 10% of the starting size. Hold Shift to invert snapping.
+3. For precise placement, type the position, yaw or scale. Positions use the opening scene's scale and bottom centre. **Ground** seats the selection. **Line up** rearranges the group. Undo and redo placement with the toolbar or Ctrl+Z and Ctrl+Y.
+4. Switch to **Pose** and adjust one figure at a time. Switch back to **Objects** to change their spacing. **Apply scene** commits the entire draft, including poses. **Cancel** or Escape leaves the previous scene intact. Save a project to keep each character's animation and edits.
+
+Adding a figure does not change the base. For a connected print, choose a display base in FDM or SLA and check contacts and loose pieces after applying the scene.
 
 Under **Inspect print**, **Original preview** temporarily shows the unprocessed assembly and disables export. Choose **Off** to return to the print surface. **Change from original** samples each processed triangle centre against the nearest source triangle, including added geometry. This one-way distance cannot detect every missing detail. **Fine tips** estimates the width of pointed features at one wall-target depth. Use it alongside the wall scan and check the sliced layers.
 
@@ -177,7 +188,9 @@ Open the mesh status next to **Export** for counts and loose-piece review. On ph
 New models open in **Full colour**. Select **Original** and choose **Top** on the RS3 King Black Dragon. The tears along the wings come from the diffuse texture's alpha channel. Use **Original textures** to compare the game surface with the face colours sent to the slicer. Pose changes, transparent marker filtering and mesh subdivision keep the UV seams.
 
 - A textured **GLB** includes the diffuse images, tint, transparency and texture coordinates. Lighting, procedural effects and animated materials can differ from the game.
-- **3MF** uses sampled face colours. **STL** contains the triangles only. In Full colour, Original keeps the underlying triangles at transparent pixels.
+- **3MF** uses sampled face colours by default. To include the image maps in a single file, choose **Original → Full colour → Original textures**, then **File format → 3MF → Embed textures in 3MF**. This option supports Original with or without repair. It uses the [3MF Materials and Properties extension](https://github.com/3MFConsortium/spec_materials/blob/master/3MF%20Materials%20Extension.md) for PNGs, UVs and vertex colours. Split files, filament projects and geometry with custom paint use face colours. A compatible reader must support both textures and layered properties.
+- **Bambu Studio** [ignores the embedded texture resources in its standard 3MF importer](https://github.com/bambulab/BambuStudio/blob/master/src/libslic3r/Format/bbs_3mf.cpp). Leave embedding off for slicing. Use the refined face colours below, or match filaments with a slicer project. Embedded transparency changes appearance only. It cannot cut the mesh.
+- **STL** contains the triangles only. In Full colour, Original keeps the underlying triangles at transparent pixels.
 - Filaments, Mono, FDM solid and SLA resin show the printable triangles. For supported skillcapes these modes trace the small transparent emblem layer into a shallow relief. Other decals and printed detail inside the icon can still lose colour or disappear at small sizes. Check loose pieces and the sliced preview. Opening the paintbrush switches to face colours. Clear custom paint before enabling textures again.
 
 ### Fine texture detail

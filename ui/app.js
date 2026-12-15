@@ -4,10 +4,11 @@ import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
-import { arrangeScene } from './scene.js';
+import { editScene } from './scene.js';
+import { placeBeside, poseParts } from './layout.js';
 import { spoolEditor, closestSpools } from './filaments.js';
 import { comparePalette, compareModel } from './compare.js';
-import { stored, persist, posing, wardrobe, browseGallery } from './studio.js';
+import { stored, persist, wardrobe, browseGallery } from './studio.js';
 import { lettering } from './terrain.js';
 import { pieceControls } from './pieceControls.js';
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
@@ -517,12 +518,39 @@ function previewLabel() {
       ? 'View the mesh without colour'
       : 'View face colours without original textures';
 }
+function canEmbed() {
+  return format === '3mf' && usingTextures && planIndex == null && !pieces.exports(format);
+}
+const embedMaps = () => canEmbed() && $('embedTextures').checked;
+$('embedTextures').onchange = () => {
+  previewFile(false);
+  fileHint();
+  checkpoint();
+};
 function fileHint() {
+  // Keep the format bar anchored across game switches, even when the
+  // selected body has no diffuse image maps.
+  $('embedRow').hidden =
+    !currentMesh ||
+    format !== '3mf' ||
+    mode !== 'full' ||
+    printing() ||
+    planIndex != null ||
+    pieces.exports(format);
+  $('embedTextures').hidden = !canEmbed();
+  show(
+    'embedLabel',
+    canEmbed()
+      ? 'Embed textures in 3MF'
+      : $('textures').indeterminate
+        ? 'No image maps available'
+        : 'Original textures are off',
+  );
   previewLabel();
   $('outputSummary').hidden = !currentMesh;
   if (!currentMesh) return;
   const mono = mode === 'mono' || format === 'stl';
-  const maps = usingTextures && ['glb', 'obj'].includes(format);
+  const maps = embedMaps() || (usingTextures && ['glb', 'obj'].includes(format));
   const alpha = parts.some(
     (p) =>
       p.visible &&
@@ -537,17 +565,20 @@ function fileHint() {
     : mono
       ? 'Geometry only'
       : fmt(outputColours) + (outputColours === 1 ? ' face colour' : ' face colours');
-  const note = maps
-    ? ''
-    : alpha && !currentMesh.cutFaces
-      ? 'Texture holes stay filled.'
-      : format === 'stl' && mode !== 'mono'
-        ? 'STL drops colour.'
-        : '';
+  const note = embedMaps()
+    ? 'Bambu Studio ignores embedded images.'
+    : maps
+      ? ''
+      : alpha && !currentMesh.cutFaces
+        ? 'Texture holes stay filled.'
+        : format === 'stl' && mode !== 'mono'
+          ? 'STL drops colour.'
+          : '';
   $('fileHint').replaceChildren(detail);
   if (note) $('fileHint').append(el('br'), note);
   $('previewFile').hidden =
-    planIndex != null || !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures));
+    planIndex != null ||
+    !((format === 'stl' && mode !== 'mono') || (format === '3mf' && usingTextures && !embedMaps()));
 }
 function applyColors(reference) {
   previewFile(false);
@@ -586,7 +617,7 @@ function applyColors(reference) {
         : scrolling
           ? 'Scrolling textures use the first frame.'
           : usingTextures
-            ? 'GLB and OBJ keep maps. 3MF uses face colours.'
+            ? 'GLB and OBJ keep maps. Embed them in 3MF under File format.'
             : 'Showing printable face colours.',
     );
   }
@@ -1103,6 +1134,8 @@ let contactPaint = null;
 let hills = [],
   baseMap;
 let sources = [],
+  actors = [],
+  companionPoses = [],
   players = [],
   baseline,
   restoring;
@@ -1120,6 +1153,7 @@ function capture() {
     hills,
     contactPaint,
     pose: poseState,
+    companionPoses: companionPoses.slice(1),
     profile: printing() ? $('printProfile').value : null,
     parts: parts.map(({ group, index, id, offset, visible, angle, factor, override }) => ({
       group,
@@ -1183,20 +1217,6 @@ $('projects').onclick = () => {
     },
   );
 };
-$('sceneLayout').onclick = () => {
-  closePlan();
-  previewFile(false);
-  closeCompare();
-  brush.stop();
-  $('stage').viewport = view;
-  arrangeScene(parts, (draft, connect) => {
-    if (connect && $('base').value === 'off') $('base').value = 'oval';
-    if (!connect) $('base').value = 'off';
-    parts = draft;
-    drawParts();
-    processMesh(true);
-  });
-};
 async function restoreProject(data) {
   if (busy && ready) return;
   closeCompare();
@@ -1238,19 +1258,32 @@ async function restoreProject(data) {
     let options, restoredClip;
     if (data.pose?.sequence) {
       const { kind, id } = primary;
-      const params = { kind, id, source: data.source };
+      const params = { kind, id, source: data.source, ...(primary.rigKey ? { rig: primary.rigKey } : {}) };
       options = await api('poses', params);
       const { sequence, percent, edit } = data.pose;
       restoredClip = await getClip(primary, sequence, data.source);
       const posed = restoredClip.sample(percent, edit);
-      for (const p of next.filter((p) => p.group === 0)) {
-        const part = posed.parts[p.index];
-        if (part?.id !== p.id || part.xyz.length !== p.xyz.length)
-          throw Error('This pose does not match the saved body.');
-        p.xyz = new Float32Array(part.xyz);
-        p.markers = part.markers ?? p.markers;
-      }
+      poseParts(
+        next.filter((p) => p.group === 0),
+        posed,
+        primary,
+      );
     }
+    const saved = models.map((m, i) =>
+      i ? (data.companionPoses?.[i - 1] ?? { sequence: '', percent: 35 }) : null,
+    );
+    for (let i = 1; i < models.length; i++) {
+      const state = saved[i];
+      if (!state.sequence) continue;
+      const clip = await getClip(models[i], state.sequence, data.source);
+      poseParts(
+        next.filter((p) => p.group === i),
+        clip.sample(state.percent, state.edit),
+        models[i],
+      );
+    }
+    actors = models;
+    companionPoses = saved;
     restoring = data;
     worker?.terminate();
     $('source').value = data.source;
@@ -1382,12 +1415,18 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
     }
     if (!append) {
       sources = [];
+      actors = [];
+      companionPoses = [];
       players = [];
       baseline = undefined;
       folded.clear();
     } else if (sources.length === 1) folded.add(0);
     players.push(playerInfo(data));
-    parts.push(...modelParts(data, sources.length));
+    const added = modelParts(data, sources.length);
+    if (append) placeBeside(parts, added);
+    parts.push(...added);
+    actors.push(data);
+    companionPoses.push({ sequence: '', percent: 35 });
     sources.push({ kind: data.kind, id: data.id, variant: data.variant, ...profile(data) });
     showAssembly();
     if (!append && !document.body.classList.contains('switchingSource')) mobile.closeBrowser();
@@ -1433,7 +1472,6 @@ function motionMode(on) {
     'save',
     'parts',
     'variant',
-    'sceneLayout',
     'markers',
     'poseChoice',
     'poseStudio',
@@ -1491,26 +1529,26 @@ $('poseStudio').onclick = () => {
   closeCompare();
   brush.stop();
   $('stage').viewport = view;
-  posing(
-    model,
-    poseState,
-    (state) => {
-      // Reusing an already applied pose must not discard the prepared
-      // base, loose-piece decisions or paint by restarting the worker.
-      if (
-        state.sequence === poseState.sequence &&
-        state.percent === poseState.percent &&
-        JSON.stringify(state.edit ?? {}) === JSON.stringify(poseState.edit ?? {})
-      )
-        return;
-      poseChoice(state.sequence);
-      $('percent').value = state.percent;
-      applyPose(state.edit, true);
-    },
-    availablePoses,
+  editScene({
+    parts,
+    actors,
+    states: [poseState, ...companionPoses.slice(1)],
+    options: availablePoses,
     getClip,
-    model.parts.map((p, i) => ({ ...p, visible: parts.some((part) => part.primary === i && part.visible) })),
-  );
+    query: api,
+    length: reading('length'),
+    commit(draft, states, tracks) {
+      parts = draft;
+      if (poseState !== states[0]) {
+        poseState = states[0];
+        track = tracks[0];
+        showPose();
+      }
+      companionPoses = states;
+      drawParts();
+      processMesh(true);
+    },
+  });
 };
 function playerInfo(m) {
   if (m.kind !== 'player' || m.variant !== 0) return null;
@@ -1549,10 +1587,11 @@ async function replacePlayer(group, extra) {
       }
     }
     let posed;
-    if (!group && poseState.sequence) {
+    const state = group ? companionPoses[group] : poseState;
+    if (state.sequence) {
       try {
-        const clip = await getClip(data, poseState.sequence);
-        const frame = clip.sample(poseState.percent, poseState.edit);
+        const clip = await getClip(data, state.sequence);
+        const frame = clip.sample(state.percent, state.edit);
         if (
           next.every(
             (p) => frame.parts[p.index]?.id === p.id && frame.parts[p.index].xyz.length === p.xyz.length,
@@ -1572,6 +1611,8 @@ async function replacePlayer(group, extra) {
       .filter((p) => p.group !== group)
       .concat(next)
       .sort((a, b) => a.group - b.group);
+    actors[group] = data;
+    if (group && !posed) companionPoses[group] = { sequence: '', percent: 35 };
     players[group] = playerInfo(data);
     sources[group] = { kind: 'player', id: 'avatar', variant: 0, ...profile(data) };
     if (!group) {
@@ -1602,14 +1643,17 @@ async function readPoses(options) {
   $('posing').classList.add('loading');
   show('poseLoading', 'Loading poses…');
   try {
-    const list = options ?? (await api('poses', { kind: body.kind, id: body.id }));
+    const list =
+      options ??
+      (await api('poses', { kind: body.kind, id: body.id, ...(body.rigKey ? { rig: body.rigKey } : {}) }));
     if (model !== body) return;
     availablePoses = list;
     $('sequence').replaceChildren(
       new Option('Original', ''),
       ...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
     );
-    $('poseChoice').hidden = $('poseStudio').hidden = !list.length;
+    $('poseChoice').hidden = !list.length;
+    syncStudio();
     $('poseLoading').hidden = !!list.length;
     if (!list.length) show('poseLoading', 'No supported animation for this body');
   } catch {
@@ -1690,8 +1734,12 @@ function visibilityChanged() {
   }
   processMesh(false, false, false, true);
 }
+function syncStudio() {
+  const visible = parts.filter((p) => p.visible);
+  $('poseStudio').hidden = !visible.length || (!availablePoses.length && actors.length < 2);
+}
 function drawParts() {
-  $('sceneLayout').hidden = new Set(parts.filter((p) => p.visible).map((p) => p.group)).size < 2;
+  syncStudio();
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
   const host = $('parts');
   const markers = parts.reduce((n, p) => n + (p.visible ? p.markers.length : 0), 0);
@@ -1746,63 +1794,66 @@ function drawParts() {
       check.type = 'checkbox';
       check.checked = p.visible;
       check.title = 'Include model ' + p.id;
+      check.setAttribute('aria-label', 'Include ' + p.owner + ' · ' + (p.slot ?? 'Model') + ' ' + p.id);
       check.onchange = () => {
         p.visible = check.checked;
         visibilityChanged();
       };
-      edit.hidden = !p.edit;
-      for (const [label, key, idx, min, max] of [
-        ['X', 'offset', 0, -1e6, 1e6],
-        ['Y', 'offset', 1, -1e6, 1e6],
-        ['Z', 'offset', 2, -1e6, 1e6],
-        ['Yaw °', 'angle', null, -360, 360],
-        ['Scale', 'factor', null, 0.001, 100],
-      ]) {
-        const l = el('label', '', label),
-          input = el('input');
-        input.type = 'number';
-        input.step = key === 'factor' ? 0.05 : 1;
-        input.min = min;
-        input.max = max;
-        input.value = idx === null ? p[key] : p[key][idx];
-        input.onchange = () => {
-          const value = Math.min(max, Math.max(min, Number(input.value)));
-          input.value = value;
-          if (idx === null) p[key] = value;
-          else p[key][idx] = value;
-          processMesh(true);
-        };
-        l.append(input);
-        edit.append(l);
-      }
-      const override = el('label', 'partColor', 'Part colour');
-      override.append(
-        colorInput(p.override ?? p.colors[0], 'Override model ' + p.id, (value) => {
-          p.override = value;
-          drawParts();
-          processMesh();
-        }),
-      );
-      edit.append(override);
-      if (p.slot && parts.some((o) => o !== p && o.group === p.group && o.slot === p.slot)) {
-        const match = el('button', 'tool', 'Match ' + p.slot);
-        match.title = 'Apply this part colour to the whole equipment slot';
-        match.onclick = () => {
-          for (const other of parts)
-            if (other.group === p.group && other.slot === p.slot) other.override = p.override ?? p.colors[0];
-          drawParts();
-          processMesh();
-        };
-        edit.append(match);
-      }
-      if (p.override != null) {
-        const restore = el('button', 'restore', 'Restore');
-        restore.onclick = () => {
-          delete p.override;
-          drawParts();
-          processMesh();
-        };
-        edit.append(restore);
+      if (p.edit) {
+        for (const [label, key, idx, min, max] of [
+          ['X', 'offset', 0, -1e6, 1e6],
+          ['Y', 'offset', 1, -1e6, 1e6],
+          ['Z', 'offset', 2, -1e6, 1e6],
+          ['Yaw °', 'angle', null, -360, 360],
+          ['Scale', 'factor', null, 0.001, 100],
+        ]) {
+          const l = el('label', '', label),
+            input = el('input');
+          input.type = 'number';
+          input.step = key === 'factor' ? 0.05 : 1;
+          input.min = min;
+          input.max = max;
+          input.value = idx === null ? p[key] : p[key][idx];
+          input.onchange = () => {
+            const value = Math.min(max, Math.max(min, Number(input.value)));
+            input.value = value;
+            if (idx === null) p[key] = value;
+            else p[key][idx] = value;
+            processMesh(true);
+          };
+          l.append(input);
+          edit.append(l);
+        }
+        const override = el('label', 'partColor', 'Part colour');
+        override.append(
+          colorInput(p.override ?? p.colors[0], 'Override model ' + p.id, (value) => {
+            p.override = value;
+            drawParts();
+            processMesh();
+          }),
+        );
+        edit.append(override);
+        if (p.slot && parts.some((o) => o !== p && o.group === p.group && o.slot === p.slot)) {
+          const match = el('button', 'tool', 'Match ' + p.slot);
+          match.title = 'Apply this part colour to the whole equipment slot';
+          match.onclick = () => {
+            for (const other of parts)
+              if (other.group === p.group && other.slot === p.slot)
+                other.override = p.override ?? p.colors[0];
+            drawParts();
+            processMesh();
+          };
+          edit.append(match);
+        }
+        if (p.override != null) {
+          const restore = el('button', 'restore', 'Restore');
+          restore.onclick = () => {
+            delete p.override;
+            drawParts();
+            processMesh();
+          };
+          edit.append(restore);
+        }
       }
       const label = el('span', '', (p.slot || 'Model') + ' ' + p.id);
       label.title = p.itemName || p.owner;
@@ -1816,7 +1867,7 @@ function drawParts() {
           drawParts();
         }),
       );
-      if (parts.length > 1)
+      if (p.edit && parts.length > 1)
         edit.append(
           button(Trash2, 'Remove part', () => {
             parts = parts.filter((other) => other !== p);
@@ -1826,7 +1877,8 @@ function drawParts() {
             processMesh(true);
           }),
         );
-      host.append(row, edit);
+      host.append(row);
+      if (p.edit) host.append(edit);
     }
   }
 }
@@ -2425,8 +2477,8 @@ function processMesh(reset = false, quiet = false, baseOnly = false, visibilityO
       reuseBase || sameSource
         ? undefined
         : parts.map(({ maps, layers, ...p }) => {
-            if (printing() && poseState.sequence && p.primary != null)
-              p.rest = new Float32Array(model.parts[p.primary].xyz);
+            if (printing() && (p.group ? companionPoses[p.group] : poseState)?.sequence)
+              p.rest = new Float32Array(actors[p.group].parts[p.index].xyz);
             return (printing() && ($('cutouts').checked || +$('texturePitch').value)) ||
               (p.slot === 'Cape' && (printing() || mode !== 'full'))
               ? { ...p, maps, layers }
@@ -2572,6 +2624,7 @@ function download(bytes, split = false, filename) {
         ? ['detail' + $('texturePitch').value]
         : []),
       ...(format === 'obj' ? ['obj'] : []),
+      ...(embedMaps() ? ['textures'] : []),
       ...(pieces.excluded ? ['selection'] : []),
       ...(pieces.attached ? ['bridged'] : []),
       ...(split ? [format, planIndex != null ? 'split' : 'pieces'] : []),
@@ -2595,6 +2648,7 @@ $('export').onclick = async () => {
         mode,
         split: planIndex != null || pieces.exports(format),
         planExport: planIndex,
+        texture: embedMaps() ? view.texturePacket() : null,
         project: !$('projectRow').hidden && $('slicerProject').checked ? slicer : null,
         palette: palette(),
         painted: brush.painted,

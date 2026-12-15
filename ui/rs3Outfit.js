@@ -1,5 +1,6 @@
 import { figureView } from './figureView.js';
-import { action, create, dialog, miniature } from './studio.js';
+import { inflateSync } from 'fflate';
+import { action, create, dialog } from './studio.js';
 import { createElement, Gem, Sword, Shirt, Shield, Hand, CircleDot, Check } from 'lucide';
 
 const outline = (d) => [['path', { d }]];
@@ -91,9 +92,10 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
   input.setAttribute('aria-label', 'Find equipment by name or ID');
   const list = create('div', null, 'gearMatches'),
     status = create('div', null, 'helper'),
-    more = action('Check more matches', () => search(nextPage));
+    more = action('Check more matches', () => search(nextPage, continueDeep));
   status.setAttribute('role', 'status');
-  let nextPage = 0;
+  let nextPage = 0,
+    continueDeep = false;
   heading.append(title, remove);
   const deep = action('Search all display names', () => search(0, true));
   deep.title = 'Read item definitions from this cache. The first search downloads additional groups.';
@@ -130,6 +132,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     ? 'Apply changes to this player. Check the pose and paint after changing equipment.'
     : 'Drag the preview to rotate. Load replaces the scene. Add keeps the current models.';
   const preview = figureView(center);
+  let known = new Map();
   let previewTimer,
     previewToken = 0,
     previous;
@@ -148,9 +151,18 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
     previewStatus.textContent = 'Updating…';
     previewTimer = setTimeout(async () => {
       try {
-        const data = await query('model', { kind: 'player', id: 'avatar', appearance, extra: 1 });
+        const data = await query('model', {
+          kind: 'player',
+          id: 'avatar',
+          appearance,
+          extra: 1,
+          preview: 1,
+          known: [...known.keys()].join(','),
+        });
         if (!active() || stamp !== previewToken) return;
-        preview.set([data.parts]);
+        const parts = data.parts.map((p) => (p.reuse ? known.get(p.reuse) : p));
+        known = new Map(parts.filter((p) => p.token).map((p) => [p.token, p]));
+        preview.set([parts]);
         previewStatus.textContent = gear.some((g) => g.uses.includes(8)) ? 'Hair covered' : '';
         load.disabled = false;
         add.disabled = !canAdd;
@@ -225,9 +237,13 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       running++;
       try {
         if (!images.has(id)) {
-          const data = await query('model', { kind: 'item', id, extra: 1, variant: 0 });
+          const data = await query('model', { kind: 'item', id, extra: 1, variant: 0, icon: 1 });
           if (!active() || !canvas.isConnected) continue;
-          miniature(canvas, data.parts, data.parts, 2);
+          canvas.width = canvas.height = data.size;
+          const rgba = inflateSync(Uint8Array.from(atob(data.rgba), (c) => c.charCodeAt(0)));
+          canvas
+            .getContext('2d')
+            .putImageData(new ImageData(new Uint8ClampedArray(rgba), data.size, data.size), 0, 0);
           images.set(id, canvas);
           if (images.size > 60) images.delete(images.keys().next().value);
         } else canvas.getContext('2d').drawImage(images.get(id), 0, 0);
@@ -295,6 +311,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
       list.replaceChildren();
     }
     const shown = new Set(Array.from(list.children, (b) => Number(b.dataset.id)));
+    const limit = shown.size + 48;
     status.textContent = 'Checking wearable items…';
     try {
       let data;
@@ -329,7 +346,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
           if (!it.visible) label.append(create('small', 'Saved without geometry'));
           if (it.uses.includes(5) && it.slot === 3) label.append(create('small', 'Uses both hands'));
           const img = create('canvas');
-          img.width = img.height = 76;
+          img.width = img.height = 80;
           img.setAttribute('aria-hidden', 'true');
           b.append(img, label, create('small', '#' + it.id), icon(Check));
           visible.observe(img);
@@ -338,10 +355,11 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false) {
         if (!all) break;
         page = data.next;
         status.textContent = 'Checking display names · ' + page + ' / ' + data.total;
-      } while (page < data.total);
+      } while (page < data.total && shown.size < limit);
       deep.hidden = old || all || data.indexed || !q || /^#?\d+$/.test(q);
-      more.hidden = !data.more;
-      nextPage = page + 1;
+      continueDeep = all && page < data.total;
+      more.hidden = !continueDeep && !data.more;
+      nextPage = continueDeep ? page : page + 1;
       status.textContent = list.childElementCount
         ? q
           ? 'Matching items'
