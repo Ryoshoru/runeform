@@ -1,4 +1,5 @@
 import { partMatrix, orientation } from './layout.js';
+import { textureGeometry } from './textures.js';
 import { movingBody } from './motionPreview.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
@@ -46,7 +47,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.1, 1e6);
   // Keep the horizon in world space while solving in local rig space.
-  const { group: actor, groups } = context;
+  const { group: actor, groups, appearance } = context;
   const anchor = actor.find((p) => p.slot === 'Body' || p.slot === 'Torso') ?? actor[0];
   const localToWorld = partMatrix(anchor),
     worldToLocal = localToWorld.clone().invert();
@@ -65,6 +66,23 @@ export function poseView(host, panel, box, create, action, changed, context) {
   const mesh = new T.Mesh(new T.BufferGeometry(), mat);
   mesh.frustumCulled = false;
   scene.add(mesh);
+  // Highlight new intersections without overwriting UV tints or multiplying
+  // warning red by a dark diffuse texture.
+  const overlaps = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshBasicMaterial({
+      color: 0xff334b,
+      side: T.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      depthWrite: false,
+      transparent: true,
+    }),
+  );
+  overlaps.renderOrder = 2;
+  overlaps.visible = overlaps.frustumCulled = false;
+  scene.add(overlaps);
   // Per-part offsets are applied after skinning, exactly as they are in
   // the print worker. Most parts share the actor transform and skip this.
   const relative = new Map();
@@ -90,7 +108,14 @@ export function poseView(host, panel, box, create, action, changed, context) {
   }
   const neighbours = groups.filter((g) => g !== actor).flat();
   const background = neighbours.length
-    ? movingBody(neighbours, 1, document.getElementById('hideMarkers').checked, false, false, false)
+    ? movingBody(
+        neighbours.map(appearance.part),
+        1,
+        appearance.hideMarkers,
+        false,
+        appearance.textures,
+        false,
+      )
     : null;
   if (background) {
     background.mesh.matrixAutoUpdate = false;
@@ -201,7 +226,10 @@ export function poseView(host, panel, box, create, action, changed, context) {
     initialWire = enabled('wire');
   grid.visible = initialGrid;
   mat.wireframe = initialWire;
-  if (background) background.mesh.material.wireframe = initialWire;
+  const wireBackground = (flag) => {
+    if (background) for (const material of [background.mesh.material].flat()) material.wireframe = flag;
+  };
+  wireBackground(initialWire);
   host.cameraTools = {
     lighting(name) {
       set(name);
@@ -216,7 +244,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     },
     wire(flag) {
       mat.wireframe = flag;
-      if (background) background.mesh.material.wireframe = flag;
+      wireBackground(flag);
       render();
     },
   };
@@ -235,8 +263,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     chosen,
     parts,
     positions,
-    colors,
-    baseColors,
+    surface,
     main,
     center,
     size,
@@ -459,8 +486,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     clearTimeout(timer);
     checking?.terminate();
     checking = null;
-    colors.set(baseColors);
-    mesh.geometry.attributes.color.needsUpdate = true;
+    overlaps.visible = false;
     render();
     if (!automatic) {
       report.textContent = warningsText;
@@ -484,18 +510,21 @@ export function poseView(host, panel, box, create, action, changed, context) {
           report.textContent = 'Overlap scan incomplete.';
           return;
         }
-        for (const t of data.hits)
-          for (let k = t * 9; k < t * 9 + 9; k += 3) {
-            colors[k] = 1;
-            colors[k + 1] = 0.04;
-            colors[k + 2] = 0.12;
-          }
-        mesh.geometry.attributes.color.needsUpdate = true;
+        const visible = mesh.geometry.index.array;
+        const hits = overlaps.geometry.index;
+        let count = 0;
+        for (const t of data.hits) {
+          const start = t * 3;
+          if (visible[start + 1] !== start + 1) continue;
+          hits.array.set([start, start + 1, start + 2], count);
+          count += 3;
+        }
+        hits.needsUpdate = true;
+        overlaps.geometry.setDrawRange(0, count);
+        overlaps.visible = count > 0;
         report.textContent +=
           (report.textContent ? ' · ' : '') +
-          (data.hits.length
-            ? warning(data.hits.length + ' faces in new crossings (red)')
-            : 'No new crossings detected');
+          (count ? warning(count / 3 + ' faces in new crossings (red)') : 'No new crossings detected');
         render();
       };
       checking.postMessage({ poseScan: true, original: parts.map((p) => p.xyz), positions });
@@ -535,8 +564,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     clearTimeout(timer);
     checking?.terminate();
     checking = null;
-    colors.set(baseColors);
-    mesh.geometry.attributes.color.needsUpdate = true;
+    overlaps.visible = false;
     drag = { saved: rig.save(), from: chosen.pos.clone(), rotation: chosen.world.clone() };
     orbit.enabled = false;
   }
@@ -670,22 +698,12 @@ export function poseView(host, panel, box, create, action, changed, context) {
     limits.checked = saved?.limits !== false;
     if (!rig.nodes.length) throw Error('No editable joints in this pose.');
     const length = data.parts.reduce((sum, p) => sum + p.xyz.length, 0);
-    positions = new Float32Array(length);
-    colors = new Float32Array(length);
+    const initialize = positions?.length !== length;
+    if (initialize) positions = new Float32Array(length);
     let at = 0;
-    const visible = [];
-    const hideMarkers = document.getElementById('hideMarkers').checked;
-    const color = new T.Color();
     parts = data.parts.map((p, i) => {
       const output = positions.subarray(at, at + p.xyz.length);
       output.set(p.xyz);
-      const skip = new Set(hideMarkers ? (p.markers ?? source[i]?.markers) : []);
-      for (let j = 0; j < p.xyz.length; j += 9) {
-        const corner = (at + j) / 3;
-        if (source[i]?.visible !== false && !skip.has(j / 9)) visible.push(corner, corner + 1, corner + 2);
-        color.setHex(source[i]?.colors?.[j / 9] ?? 0x91acbc);
-        for (let k = 0; k < 9; k += 3) color.toArray(colors, at + j + k);
-      }
       at += p.xyz.length;
       return { ...p, output };
     });
@@ -710,45 +728,68 @@ export function poseView(host, panel, box, create, action, changed, context) {
         if (owner) owner.sole.push(corner + 2);
       }
     }
-    baseColors = colors.slice();
-    mesh.geometry.dispose();
-    mesh.geometry = new T.BufferGeometry();
-    mesh.geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
-    mesh.geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
-    const animatedMask = hideMarkers && data.parts.some((p) => p.markers);
-    updateMask = null;
-    if (animatedMask) {
-      // Keep a single GPU index buffer even when faces fade out and back.
+    if (initialize) {
+      // Keep every corner in rig order. A hidden triangle uses a degenerate
+      // index triplet so changing a frame never shifts a UV or material group.
+      if (surface) surface.dispose();
+      else mesh.geometry.dispose();
+      overlaps.geometry.dispose();
+      const geometry = new T.BufferGeometry();
+      const position = new T.BufferAttribute(positions, 3).setUsage(T.DynamicDrawUsage);
+      geometry.setAttribute('position', position);
+      const colors = new Float32Array(length);
+      const color = new T.Color();
+      let offset = 0;
+      for (const p of source) {
+        for (const rgb of p.colors) {
+          color.setHex(rgb);
+          for (let k = 0; k < 3; k++, offset += 3) color.toArray(colors, offset);
+        }
+      }
+      geometry.setAttribute('color', new T.BufferAttribute(colors, 3));
+      surface =
+        appearance.textures && source.some((p) => p.visible && p.layers?.length)
+          ? textureGeometry(
+              geometry,
+              source.map((p) => ({ ...p, visible: true })),
+              false,
+              0,
+            )
+          : null;
+      mesh.geometry = surface?.geometry ?? geometry;
+      mesh.material = surface?.materials ?? mat;
       const indices = new Uint32Array(length / 3);
-      indices.set(visible);
       const index = new T.BufferAttribute(indices, 1).setUsage(T.DynamicDrawUsage);
       mesh.geometry.setIndex(index);
-      mesh.geometry.setDrawRange(0, visible.length);
-      const key = (frame) => frame.parts.map((p) => p.markers?.join(',') ?? '').join('/');
-      let lastMask = key(data);
+      overlaps.geometry = new T.BufferGeometry();
+      overlaps.geometry.setAttribute('position', position);
+      overlaps.geometry.setIndex(
+        new T.BufferAttribute(new Uint32Array(length / 3), 1).setUsage(T.DynamicDrawUsage),
+      );
+      let lastMask;
       updateMask = (frame) => {
-        const mask = key(frame);
-        if (mask === lastMask) return;
-        lastMask = mask;
-        let count = 0,
-          base = 0;
+        const markers = frame.parts.map((p, i) =>
+          appearance.hideMarkers ? (p.markers ?? source[i].markers) : null,
+        );
+        const key = markers.map((m) => m?.join(',') ?? '').join('/');
+        if (key === lastMask) return;
+        lastMask = key;
+        let start = 0;
         for (const [i, p] of frame.parts.entries()) {
-          const skip = new Set(p.markers ?? source[i]?.markers);
-          if (source[i]?.visible !== false)
-            for (let j = 0; j < p.xyz.length / 9; j++) {
-              const k = base + 3 * j;
-              if (!skip.has(j)) {
-                indices[count++] = k;
-                indices[count++] = k + 1;
-                indices[count++] = k + 2;
-              }
-            }
-          base += p.xyz.length / 3;
+          const skip = new Set(markers[i]);
+          for (let f = 0; f < p.xyz.length / 9; f++, start += 3) {
+            const show = source[i].visible !== false && !skip.has(f);
+            indices[start] = start;
+            indices[start + 1] = show ? start + 1 : start;
+            indices[start + 2] = show ? start + 2 : start;
+          }
         }
         index.needsUpdate = true;
-        mesh.geometry.setDrawRange(0, count);
       };
-    } else if (visible.length < length / 3) mesh.geometry.setIndex(visible);
+    }
+    overlaps.visible = false;
+    updateMask(data);
+    mesh.geometry.attributes.position.needsUpdate = true;
     mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
@@ -830,8 +871,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
         checking.terminate();
         checking = null;
       }
-      colors.set(baseColors);
-      mesh.geometry.attributes.color.needsUpdate = true;
+      overlaps.visible = false;
       updateMask?.(data);
       for (const [i, p] of data.parts.entries()) parts[i].output.set(p.xyz);
       positionParts();
@@ -859,7 +899,10 @@ export function poseView(host, panel, box, create, action, changed, context) {
       box.removeEventListener('keydown', key);
       orbit.dispose();
       gizmo.dispose();
-      mesh.geometry.dispose();
+      if (surface) surface.dispose();
+      else mesh.geometry.dispose();
+      overlaps.geometry.dispose();
+      overlaps.material.dispose();
       mat.dispose();
       wirePass.dispose();
 

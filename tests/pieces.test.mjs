@@ -156,3 +156,30 @@ test('touching actors remain a shared physical body', () => {
   assert.equal(review.items[0].shared, true);
   assert.equal(review.items[1].body, 0);
 });
+
+test('a narrow tear stays open to the rim while an isolated pinhole is filtered', async () => {
+  const xyz = new Float32Array([0, 0, 0, 20, 0, 0, 20, 20, 0, 0, 0, 0, 20, 20, 0, 0, 20, 0]);
+  const rgba = new Uint8Array(64 * 64 * 4).fill(255);
+  for (let y = 0; y < 18; y++) for (const x of [31, 32]) rgba[4 * (64 * y + x) + 3] = 0;
+  rgba[4 * (64 * 8 + 48) + 3] = 0;
+  const layer = { first: 0, id: 1, alpha: 'cutoff', cutoff: 0.5, wrap: ['clamp', 'clamp'], corners: [] };
+  for (let i = 0; i < xyz.length; i += 3) layer.corners.push(1, 1, 1, 1, xyz[i] / 20, xyz[i + 1] / 20);
+  const colors = new Uint32Array([1, 1]);
+  const part = {
+    visible: true,
+    markers: [],
+    colors,
+    layers: [layer],
+    maps: { 1: { width: 64, height: 64, pixels: Buffer.from(deflateSync(rgba)).toString('base64') } },
+  };
+  const masks = makeMasks([part], xyz, colors, true, 0.8);
+  const result = await repair(inspect(xyz, true, colors), 20, 0.8, masks);
+  assert.equal(result.open + result.bad, 0);
+  const tree = spatial(result);
+  const hits = (x, y) =>
+    tree.raycast(new Ray(new Vector3(x, y, 6), new Vector3(0, 0, -1)), DoubleSide).length;
+  assert.equal(hits(0, -9.6), 0);
+  assert.equal(hits(0, -6), 0);
+  assert.ok(hits(1, -9.6) > 0);
+  assert.ok(hits(5.15, -7.34) > 0);
+});

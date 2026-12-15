@@ -63,6 +63,7 @@ import {
   Shell,
   Cat,
 } from 'lucide';
+import { studioAppearance } from './studioAppearance.js';
 import { paintSlots } from './palette.js';
 import { preview } from './preview.js';
 
@@ -573,7 +574,7 @@ function fileHint() {
     format === 'stl'
       ? 'STL drops colour.'
       : embedMaps()
-        ? 'Bambu Studio ignores embedded images.'
+        ? 'If Bambu Studio skips the maps, use OBJ instead.'
         : maps
           ? ''
           : alpha && !currentMesh.cutFaces
@@ -1550,7 +1551,33 @@ $('poseStudio').onclick = () => {
   closeCompare();
   brush.stop();
   $('stage').viewport = view;
+  const direct =
+    preset === 'raw' &&
+    !+$('levels').value &&
+    sourceColors.length ===
+      parts.reduce(
+        (n, p) =>
+          n + (p.visible ? p.colors.length - ($('hideMarkers').checked ? (p.markers?.length ?? 0) : 0) : 0),
+        0,
+      );
+  const appearance = studioAppearance(parts, {
+    mode,
+    mono: monoColor(),
+    textures:
+      usingTextures ||
+      (printing() &&
+        mode === 'full' &&
+        !$('detailRow').hidden &&
+        +$('texturePitch').value > 0 &&
+        !brush.painted),
+    hideMarkers: $('hideMarkers').checked,
+    swatches,
+    palette: palette(),
+    direct,
+    paint: brush.painted ?? (direct && mode === 'filament' ? paintSlots(slots, palette()) : null),
+  });
   editScene({
+    appearance,
     parts,
     actors,
     states: [poseState, ...companionPoses.slice(1)],

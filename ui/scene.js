@@ -23,7 +23,18 @@ function restore(parts, values) {
 }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function editScene({ parts, actors, states, options, getClip, query, commit, length, hideMarkers }) {
+export function editScene({
+  appearance,
+  parts,
+  actors,
+  states,
+  options,
+  getClip,
+  query,
+  commit,
+  length,
+  hideMarkers,
+}) {
   const draft = parts.map((p) => ({ ...p, offset: p.offset.slice() })),
     groups = visibleGroups(draft);
   if (!groups.length) return;
@@ -202,6 +213,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     const token = ++version;
     const active = () => workspace.active() && version === token;
     const context = {
+      appearance,
       group: group(),
       groups,
       history,
@@ -252,10 +264,10 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
           if (!list.length) throw Error('No supported poses for this body.');
           choices.set(key, list);
           loading.remove();
-          const source = body.parts.map((p, j) => ({
-            ...p,
-            visible: group().some((q) => q.index === j && q.visible),
-          }));
+          const source = body.parts.map((p, j) => {
+            const part = group().find((q) => q.index === j);
+            return part ? appearance.part(part) : { ...p, visible: false, layers: [] };
+          });
           posing(body, recall?.state ?? poses[key], apply, list, getClip, source, current);
         } catch (e) {
           if (!active()) return;
@@ -281,7 +293,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     const viewport = stage.parentElement.viewport;
     const view = figureView(stage, true, focus, viewport.direction());
     const { canvas, camera, orbit, grid, scene } = view;
-    view.set(groups);
+    view.set(groups, appearance);
     stage.classList.add('loaded');
 
     const initialGrid = grid.visible,

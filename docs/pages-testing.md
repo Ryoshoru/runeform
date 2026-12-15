@@ -26,7 +26,7 @@ Pass `--expect-revision` with the published commit SHA to catch a stale deployme
 | Task | Workflow | Failure signal |
 | --- | --- | --- |
 | boss | Print a 120 mm RS3 King Black Dragon without distorting its faces. Download Original, repair, then undo. | A repaired 3MF has vertex positions absent from the source, or turning repair off fails to restore it. |
-| wings | Preserve the dragon’s spots on solid FDM wings. Compare 0.4 mm detail with actual cutouts. | Lost original vertices, missing colour samples, fewer than three of five reference markings, or no geometry change from cutouts. |
+| wings | Check the dragon in Pose Studio and preserve its markings on solid FDM wings. Compare 0.4 mm detail with actual cutouts. | Lost original vertices, missing colour samples, fewer than three of five reference markings in any view, a flat outer wing panel, a bridge across the upper tear, or no geometry change from cutouts. |
 | battle | Add and rename a player beside the boss. Cancel an accidental replacement, pin and undo a joint, then print separately. | Missing name, body offered as a detail, or missing body files in the ZIP. Inspect the two studio screenshots for depth artifacts. |
 | gift | Equip an OSRS Fire cape. Set a 75 mm resin figure and a single reference colour. Save the project, reopen it and export. | Lost colour, scale, invalid geometry, mismatched STL size, OBJ material or GLB vertex colours. |
 | touch | With a 360 × 780 touch viewport, export a textured model for further editing. Reload the page. | Horizontal page overflow, absent 3MF image resources, missing OBJ UV or material references, or reload failure. |

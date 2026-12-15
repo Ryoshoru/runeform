@@ -135,7 +135,7 @@ export function makeMasks(parts, xyz, colors, hideMarkers, wall, baked = false, 
         // Adjacent faces in a layer share edge samples, while a finer
         // physical pitch follows larger prints. Bound work after subdivision.
         const longest = Math.max(x.length(), y.length(), v[1].distanceTo(v[2]));
-        const steps = Math.min(64 / 2 ** levels, Math.ceil(longest / Math.max(0.18, wall * 0.45)));
+        const steps = Math.min(112 / 2 ** levels, Math.ceil(longest / Math.max(0.12, wall * 0.22)));
         resolutions.set(layer, Math.max(resolutions.get(layer) ?? 16, steps));
         patches.push({
           face: id,
@@ -181,10 +181,24 @@ export function carve(kernel, whole, patches, objects, wall) {
     try {
       const mask = keep(new kernel.CrossSection(polygons));
       const clean = keep(mask.simplify(0.035));
-      const shrunk = keep(clean.offset(-radius, 'Round', 2, 8));
-      const expanded = keep(shrunk.offset(radius + 0.04, 'Round', 2, 8));
-      const final = keep(expanded.simplify(0.045));
-      if (final.area() < 0.12) continue;
+      // A morphological opening on each triangle independently rounds
+      // away a tear crossing a seam or exiting the rim. Keep edge segments
+      // intact and overlap the neighbouring tool. Filter isolated pinholes.
+      const cuts = [];
+      for (const piece of clean.decompose().map(keep)) {
+        const edge = piece.toPolygons().some((loop) =>
+          loop.some(([a, b]) => {
+            const t = b / height,
+              u = (a - skew * t) / length;
+            return t < 1e-6 || u < 1e-6 || u + t > 1 - 1e-6;
+          }),
+        );
+        const core = edge ? piece : keep(piece.offset(-radius, 'Round', 2, 8));
+        const expanded = keep(core.offset((edge ? 0 : radius) + 0.04, 'Round', 2, 8));
+        if (expanded.area() >= (edge ? 0.008 : 0.12)) cuts.push(expanded);
+      }
+      if (!cuts.length) continue;
+      const final = keep(keep(kernel.CrossSection.union(cuts)).simplify(0.02));
       // Limit the cut to a shallow band around this particular surface.
       const depth = wall + 0.15;
       const tool = keep(

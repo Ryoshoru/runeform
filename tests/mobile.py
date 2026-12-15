@@ -3,6 +3,7 @@
 import os
 import sys
 from zipfile import ZipFile
+
 from playwright.sync_api import sync_playwright
 
 
@@ -134,6 +135,8 @@ def exercise(page, url):
     if find("#embedTextures").is_visible():
         find("#embedTextures").tap()
         assert "Bambu Studio" in find("#fileHint").inner_text()
+        tip = find("#embedRow").get_attribute("title")
+        assert "colour mixing" in tip and "H3C" in tip
         assert not find("#previewFile").is_visible()
         with page.expect_download(timeout=60000) as downloaded:
             find("#export").tap()

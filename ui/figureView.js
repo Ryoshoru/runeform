@@ -112,7 +112,8 @@ export function figureView(host, layout = false, focus, direction) {
     }
     render();
   }
-  function set(groups) {
+  function set(groups, appearance) {
+    const hide = appearance?.hideMarkers ?? true;
     // An incremental preview can reference the same decoded part twice.
     // Keep distinct meshes and release every retained GPU allocation.
     const old = new Map();
@@ -123,24 +124,25 @@ export function figureView(host, layout = false, focus, direction) {
     objects.length = 0;
     groups.forEach((parts, index) => {
       for (const part of parts) {
-        if (part.visible === false || part.colors.length === part.markers?.length) continue;
+        if (part.visible === false || (hide && part.colors.length === part.markers?.length)) continue;
         if (old.get(part)?.length) {
           const retained = old.get(part).pop();
           retained.mesh.userData.index = index;
           objects.push(retained);
           continue;
         }
+        const style = appearance ? appearance.part(part) : part;
         const local = {
-          ...part,
+          ...style,
           visible: true,
           offset: [0, 0, 0],
           factor: 1,
           angle: 0,
           pitch: 0,
           roll: 0,
-          layers: part.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
+          layers: style.layers?.map((l) => ({ ...l, corners: new Float32Array(l.corners) })),
         };
-        const body = movingBody([local], 1, true, false, true, false);
+        const body = movingBody([local], 1, hide, false, appearance?.textures ?? true, false);
         body.part = part;
         body.mesh.userData.index = index;
         objects.push(body);

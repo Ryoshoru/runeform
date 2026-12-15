@@ -369,8 +369,13 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     const token = ++series;
     const cached = poseStrips.get(model);
     const visible = sourceParts.map((p) => (p.visible === false ? 0 : 1)).join('');
-    frames = cached?.sequence === sequence && visible === cached.visible ? cached.frames : new Map();
-    poseStrips.set(model, { sequence, visible, frames });
+    frames =
+      cached?.appearance === workspace.context.appearance.key &&
+      cached.sequence === sequence &&
+      visible === cached.visible
+        ? cached.frames
+        : new Map();
+    poseStrips.set(model, { sequence, visible, frames, appearance: workspace.context.appearance.key });
     strip.replaceChildren();
     await draw(label, joint);
     if (token !== series || sequence === original) return;

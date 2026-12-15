@@ -11,7 +11,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from PIL import Image
+from PIL import Image, ImageStat
 from playwright.sync_api import Error as BrowserError
 from playwright.sync_api import sync_playwright
 
@@ -83,6 +83,12 @@ class Session:
         self.find('#angles button:text-is("Top")').click()
         self.p.wait_for_timeout(600)
         self.shot("wing-source")
+        self.find("#poseStudio").click()
+        self.find(".ikStage:not([inert]) .ikDot.selected").wait_for(timeout=90000)
+        self.shot("wing-studio")
+        self.p.keyboard.press("Escape")
+        self.find("#studio").wait_for(state="hidden")
+        self.ready()
         self.click('#presets [value="solid"]')
         base, n, palette = model(self.download())
         self.find("#texturePitch").select_option("0.4")
@@ -115,6 +121,32 @@ class Session:
 
         scores = [dark_marks(stage) for stage in ("source", "print", "cut")]
         self.report["visible_marks"] = scores
+        self.report["studio_marks"] = dark_marks("studio")
+        require(self.report["studio_marks"] >= 3, "Pose Studio lost the membrane textures")
+
+        # A plain backing triangle can retain the five marks yet lose
+        # all the fine veins on the outer panel. Measure local contrast.
+        def panel(stage):
+            with Image.open(self.out / f"wing-{stage}.png") as shot:
+                return round(
+                    ImageStat.Stat(shot.convert("L").crop((890, 394, 910, 409))).stddev[0], 2
+                )
+
+        contrast = [panel(name) for name in ("source", "print", "cut")]
+        self.report["outer_panel_contrast"] = contrast
+        require(min(contrast) > 1.2, f"Flat outer wing panel {contrast}")
+
+        # Sample the mouth of the tear above the grid line, away from the spar.
+        def bridge(stage):
+            with Image.open(self.out / f"wing-{stage}.png") as shot:
+                region = shot.convert("L").crop((825, 324, 835, 331))
+                return sum(region.histogram()[49:])
+
+        counts = [bridge(name) for name in ("source", "cut")]
+        self.report["tear_coverage"] = counts
+        require(
+            counts[0] <= 12 and counts[1] <= counts[0] + 12, f"Bridge across upper tear {counts}"
+        )
         require(
             scores[0] >= 3, "Wing reference changed. Inspect Top view and update sample positions"
         )

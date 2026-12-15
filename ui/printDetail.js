@@ -10,6 +10,53 @@ function address(x, n, wrap) {
   return wrap === 'mirror' && whole % 2 ? n - 1 - i : i;
 }
 
+// Some game membranes have a textured underside overlaid by an untextured
+// backing. Offset walls expose that backing. Accept only reversed triangles in
+// this part with an exact common corner and two nearly coincident corners.
+// Recover the UV order *before* subdivision, never by nearest surface in 3D.
+function backingMaps(part, faces, mapped) {
+  const { xyz } = part;
+  if (!xyz || !mapped.size || mapped.size === faces.length) return;
+  const key = (i) => xyz[i] + ',' + xyz[i + 1] + ',' + xyz[i + 2];
+  const distance = (i, j) =>
+    (xyz[i] - xyz[j]) ** 2 + (xyz[i + 1] - xyz[j + 1]) ** 2 + (xyz[i + 2] - xyz[j + 2]) ** 2;
+  const common = new Map();
+  for (const [face, source] of mapped) {
+    if (source.layer.alpha !== 'opaque') continue;
+    for (let k = 0; k < 3; k++) {
+      const id = key(face * 9 + k * 3);
+      if (!common.has(id)) common.set(id, []);
+      common.get(id).push({ face, k, source });
+    }
+  }
+  faces.forEach((id, face) => {
+    if (id == null || mapped.has(face)) return;
+    const at = (k) => face * 9 + (k % 3) * 3;
+    let match;
+    for (let i = 0; i < 3; i++) {
+      const options = common.get(key(at(i)));
+      if (!options) continue;
+      const limit =
+        Math.min(distance(at(0), at(1)), distance(at(1), at(2)), distance(at(2), at(0))) * 0.015 ** 2;
+      for (const candidate of options) {
+        const { face: other, k, source } = candidate;
+        const index = (j) => (k + i + 3 - j) % 3;
+        if (![0, 1, 2].every((j) => distance(at(j), other * 9 + index(j) * 3) <= limit)) continue;
+        if (match && match.face !== other) return;
+        match = { face: other, source, index };
+      }
+    }
+    if (!match) return;
+    const { source, index } = match;
+    const raw = source.layer.corners;
+    const corners = [0, 1, 2].flatMap((j) => {
+      const start = source.j + 6 * index(j);
+      return Array.from(raw.slice(start, start + 6));
+    });
+    mapped.set(face, { ...source, corners, j: 0 });
+  });
+}
+
 // Build a map from the smoothed, pre-seal triangle to its own UV corners.
 // Never project by global proximity: opposite wing skins can be closer
 // than the thickness of a repaired sheet.
@@ -27,20 +74,24 @@ export function textureSources(parts, hide, kept, parents, levels) {
     const faces = [];
     for (let i = 0; i < part.colors.length; i++) if (!skip.has(i)) faces[i] = indices.get(offset++);
     if (part.override != null) continue;
-    const images = new Map();
+    const images = new Map(),
+      mapped = new Map();
     for (const layer of part.layers ?? []) {
       const image = part.maps[layer.id];
       if (!images.has(image))
         images.set(image, inflateSync(Uint8Array.from(atob(image.pixels), (c) => c.charCodeAt(0))));
       const pixels = images.get(image);
       for (let j = 0; j < layer.corners.length; j += 18) {
-        const id = faces[layer.first + j / 18];
-        if (id == null) continue;
-        let child = id * 4 ** levels;
-        textureTriangles(layer.corners, j, levels, (a, b, c) =>
-          samples.set(child++, { a, b, c, layer, image, pixels }),
-        );
+        const face = layer.first + j / 18;
+        if (faces[face] != null) mapped.set(face, { layer, image, pixels, j, corners: layer.corners });
       }
+    }
+    backingMaps(part, faces, mapped);
+    for (const [face, { layer, image, pixels, corners, j }] of mapped) {
+      let child = faces[face] * 4 ** levels;
+      textureTriangles(corners, j, levels, (a, b, c) =>
+        samples.set(child++, { a, b, c, layer, image, pixels }),
+      );
     }
   }
   return samples;
@@ -128,7 +179,8 @@ export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = 
       // A spot wholly inside a broad triangle can miss every edge probe.
       // Establish a coarse sampling grid before culling low contrast regions.
       const probe =
-        texture.layer.alpha === 'opaque' || Math.max(...lengths) <= pitch * 4 || t.getArea() < pitch * pitch;
+        Math.max(...lengths) <= pitch * (texture.layer.alpha === 'opaque' ? 7 : 4) ||
+        t.getArea() < pitch * pitch;
       if (
         probe &&
         !sides.some(

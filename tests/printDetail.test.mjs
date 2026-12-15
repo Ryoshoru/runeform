@@ -128,3 +128,23 @@ test('a transparent spot inside a wing is shaded on a solid and left to the cutt
   assert.ok(cut.colors.every((c) => c === 0x484848 || c === 0xffffff));
   assert.equal(shaded.open + shaded.bad, 0);
 });
+
+test('only an unambiguous reversed backing in the same part inherits ordered UVs', () => {
+  const skin = [0, 0, 0, 10, 0, 0, 0, 10, 0];
+  const back = [10, 0, 0, 0, 0, 0.03, 0, 10, 0.03];
+  const piece = {
+    ...part,
+    xyz: new Float32Array([...skin, ...back, ...skin, 10, 0, 0, 0, 0, 1, 0, 10, 1]),
+    colors: new Uint32Array(4),
+  };
+  const other = { ...part, xyz: new Float32Array(back), colors: new Uint32Array(1), layers: [] };
+  const get = (layers, level = 0) =>
+    textureSources([{ ...piece, layers }, other], true, [0, 1, 2, 3, 4], null, level);
+  const mapped = get([layer]);
+  assert.deepEqual([...mapped.keys()], [0, 1]);
+  const { a, b, c } = mapped.get(1);
+  assert.deepEqual([a[4], a[5], b[4], b[5], c[4], c[5]], [1, 0, 0, 0, 0, 1]);
+  assert.equal(get([layer], 1).size, 8);
+  assert.equal(get([layer, { ...layer, first: 2 }]).has(1), false);
+  assert.equal(get([{ ...layer, alpha: 'cutoff' }]).has(1), false);
+});
