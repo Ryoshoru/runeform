@@ -17,7 +17,7 @@ const radians = Math.PI / 180;
 // Keep one WebGL context warm for repeated visits. Controls and model
 // geometry belong to a single session and are always released on close.
 let cachedRenderer, retire;
-function studioRenderer() {
+export function studioRenderer() {
   clearTimeout(retire);
   if (!cachedRenderer || cachedRenderer.getContext().isContextLost()) {
     cachedRenderer?.dispose();
@@ -27,7 +27,7 @@ function studioRenderer() {
   if (cachedRenderer.getPixelRatio() !== ratio) cachedRenderer.setPixelRatio(ratio);
   return cachedRenderer;
 }
-function releaseRenderer(renderer) {
+export function releaseRenderer(renderer) {
   // A retained canvas must not keep the detached controls and rig alive.
   renderer.domElement.remove();
   renderer.renderLists.dispose();

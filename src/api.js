@@ -1,7 +1,7 @@
-import { outfit } from './osrsOutfit.js';
+import { outfit, oldStyles } from './osrsOutfit.js';
 import { oldPicks } from './oldschool.js';
 import { gearSearch } from './rs3Outfit.js';
-import { player } from './player.js';
+import { player, hairstyles } from './player.js';
 import { listPoses, pose } from './poses.js';
 import { resolve, search, types } from './models.js';
 
@@ -72,8 +72,17 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       }
       return { ...result, appearance: code };
     }
-    if (endpoint === 'search' && kind === 'player' && !snapshot.oldschool)
-      return gearSearch(source, p.get('body'), p.get('slot'), q, Number(p.get('page') || 0));
+    if (endpoint === 'search' && kind === 'player') {
+      const body = p.get('body');
+      if (!['male', 'female'].includes(body)) throw Error('Choose a body type.');
+      if (p.get('slot') === 'hair')
+        return {
+          styles: source.oldschool
+            ? oldStyles(await source.oldschool.files(2, 3), body)
+            : await hairstyles(source, body),
+        };
+      return gearSearch(source, body, p.get('slot'), q, Number(p.get('page') || 0), p.get('deep') === '1');
+    }
     if (endpoint === 'search' && kind !== 'player') {
       if (p.has('page') && !/^\d{1,6}$/.test(p.get('page'))) throw Error('Invalid gallery page.');
       const page = p.has('page') ? Number(p.get('page')) : null;

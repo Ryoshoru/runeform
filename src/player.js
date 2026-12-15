@@ -77,16 +77,33 @@ async function loadKits(source) {
   return { kits, hair, skin, body, feet };
 }
 
+function avatarKits(source) {
+  source.avatarKits ??= loadKits(source).catch((err) => {
+    source.avatarKits = null;
+    throw err;
+  });
+  return source.avatarKits;
+}
+function styles(kits, body) {
+  return [...kits]
+    .filter(
+      ([id, k]) => id < 16384 && k.bodypart === (body === 'male' ? 0 : 7) && !k.iscopy && k.models?.length,
+    )
+    .map(([id]) => id - 256);
+}
+export async function hairstyles(source, body) {
+  return styles((await avatarKits(source)).kits, body);
+}
 export async function player(source, text, variant, name, equipment = []) {
   const manual = text.startsWith('rs3:') ? await buildOutfit(source, text) : null;
   const { female, ids, overrides } = manual ?? decodeAppearance(text);
   if (manual && (!Array.isArray(equipment) || equipment.length))
     throw Error('Edit the equipment in the outfit builder.');
-  source.avatarKits ??= loadKits(source).catch((err) => {
-    source.avatarKits = null;
-    throw err;
-  });
-  const { kits, hair, skin, body, feet } = await source.avatarKits;
+  const { kits, hair, skin, body, feet } = await avatarKits(source);
+  if (manual?.hairstyle !== undefined) {
+    if (!styles(kits, manual.body).includes(manual.hairstyle)) throw Error('Invalid hairstyle.');
+    if (ids[8]) ids[8] = manual.hairstyle + 256;
+  }
   const equipped = [];
   for (const [index, id] of ids.entries()) {
     if (!id) {
@@ -203,7 +220,7 @@ export async function player(source, text, variant, name, equipment = []) {
   return {
     kind: 'player',
     name: manual ? 'RS3 adventurer' : name || 'Player',
-    ...(manual ? { outfit: { body: manual.body, gear: manual.gear } } : {}),
+    ...(manual ? { outfit: { body: manual.body, gear: manual.gear, hairstyle: manual.hairstyle } } : {}),
     id: 'avatar',
     variant,
     choices: ['Body', 'Head'],

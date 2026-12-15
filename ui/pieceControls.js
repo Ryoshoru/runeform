@@ -75,7 +75,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       : count === 1
         ? 'All shells touch or intersect. No separate pieces found.'
         : printing && full
-          ? 'Only the main body is kept by default. Include restores a piece. Attach adds a permanent bridge to the body.'
+          ? 'Check each separate figure and detail. Include restores a piece. Attach adds a permanent bridge to the main body.'
           : 'Touching surfaces grouped. Main has the largest surface area. Gaps use the complete model.';
     $('pieceTitle').textContent =
       count === 1

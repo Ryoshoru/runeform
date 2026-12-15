@@ -42,7 +42,32 @@ export function kitModels(bytes) {
   throw Error('Missing Old School body kit in this snapshot.');
 }
 
-export function outfitParts(body, items, kits) {
+export function oldWearable(item, body) {
+  const slot = item.wearpos1;
+  if (![0, 1, 2, 3, 4, 5, 7, 9, 10, 12, 13].includes(slot)) return null;
+  const visible = ['', '1', '2'].some((n) => {
+    const id = item[body + 'Model' + n];
+    return Number.isInteger(id) && id >= 0 && id !== 65535;
+  });
+  if (!visible && ![12, 13].includes(slot)) return null;
+  const uses = [
+    ...new Set([slot, item.wearpos2, item.wearpos3].filter((x) => Number.isInteger(x) && x >= 0 && x <= 13)),
+  ];
+  return { slot, uses, visible, name: item.name || 'Item ' + item.id, id: item.id };
+}
+export function oldStyles(kits, body) {
+  const styles = [];
+  for (const [id, bytes] of kits) {
+    if (bytes[0] !== 1 || bytes[1] !== (body === 'male' ? 0 : 7) || bytes[2] === 3) continue;
+    try {
+      if (kitModels(bytes).length) styles.push(id);
+    } catch {
+      /* Incomplete kit. */
+    }
+  }
+  return styles;
+}
+export function outfitParts(body, items, kits, hairstyle) {
   if (!Object.hasOwn(bodies, body)) throw Error('Choose a body type.');
   const used = new Map(),
     parts = [];
@@ -62,7 +87,7 @@ export function outfitParts(body, items, kits) {
     for (const id of ids)
       parts.push({ id, slot: slots[slot], title: name, def: item, offset: item[body + 'Offset'] || 0 });
   }
-  for (const [slot, kit] of Object.entries(bodies[body])) {
+  for (const [slot, kit] of Object.entries({ ...bodies[body], 8: hairstyle ?? bodies[body][8] })) {
     if (used.has(+slot)) continue;
     for (const id of kitModels(kits.get(kit)))
       parts.push({ id, slot: slots[slot], title: 'Body kit ' + kit, offset: 0 });
@@ -73,7 +98,7 @@ export function outfitParts(body, items, kits) {
 export async function outfit(cache, appearance) {
   if (!appearance?.startsWith('osrs:') || appearance.length > 2048)
     throw Error('Name lookup is available in RS3 only. Choose an Old School outfit.');
-  const { body, items, colors } = JSON.parse(appearance.slice(5));
+  const { body, items, colors, hairstyle } = JSON.parse(appearance.slice(5));
   if (
     !Array.isArray(items) ||
     items.length > 12 ||
@@ -89,7 +114,17 @@ export async function outfit(cache, appearance) {
     cache.files(2, 3),
   ]);
   const equipment = items.map((id) => cache.definition('item', id, files, version));
-  const models = outfitParts(body, equipment, kits);
+  const gear = equipment.map((item) => oldWearable(item, body));
+  if (gear.some((it) => !it) || new Set(gear.map((it) => it.slot)).size !== gear.length)
+    throw Error('Choose one wearable item per slot.');
+  if (hairstyle !== undefined && !oldStyles(kits, body).includes(hairstyle))
+    throw Error('Invalid hairstyle.');
+  const models = outfitParts(
+    body,
+    equipment.filter((_, i) => gear[i].visible),
+    kits,
+    hairstyle,
+  );
   const dyes = new Map([4550, 6798, 8741, 25238, 4626].map((h, i) => [h, parseInt(colors[i].slice(1), 16)]));
   const parts = await Promise.all(
     models.map(async ({ id, slot, title, def, offset }) => {
@@ -111,6 +146,7 @@ export async function outfit(cache, appearance) {
     choices: ['Body'],
     variant: 0,
     appearance,
+    outfit: { body, gear, colors, hairstyle },
     parts,
   };
 }

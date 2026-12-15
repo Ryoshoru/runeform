@@ -113,7 +113,7 @@ function move(mesh, deltas, limit, expand = false) {
   const { min, max, size } = bounds(verts);
   const longest = Math.max(...size);
   for (const [id, d] of deltas) {
-    d.clampLength(0, limit);
+    d.clampLength(0, Math.min(limit, mesh.motionLimits?.[id] ?? Infinity));
     for (let j = 0; j < 3; j++) {
       const i = 3 * id + j;
       // Hold the longest dimension. Allow a thin slab to expand on shorter axes.

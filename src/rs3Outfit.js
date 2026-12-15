@@ -1,3 +1,4 @@
+import { oldWearable } from './osrsOutfit.js';
 // The active cache supplies the geometry. A kit number is not a mesh number.
 const bodies = {
   male: { 4: 18, 6: 26, 7: 36, 8: 1, 9: 33, 10: 42 },
@@ -8,6 +9,7 @@ const bodies = {
 // don't always contain the display name. Resolve every result before offering it.
 const examples = {
   0: {
+    37061: 'Anima core helm of Sliske',
     2619: 'Rune full helm (g)',
     20135: 'Torva full helm',
     1038: 'Red partyhat',
@@ -16,9 +18,19 @@ const examples = {
   1: { 6570: 'Fire cape', 6568: 'Obsidian cape', 10499: 'Ava’s accumulator' },
   2: { 6585: 'Amulet of fury', 1704: 'Amulet of glory', 1725: 'Amulet of strength' },
   3: { 4151: 'Abyssal whip', 11694: 'Armadyl godsword', 11235: 'Dark bow', 11700: 'Zamorak godsword' },
-  4: { 2615: 'Rune platebody (g)', 20139: 'Torva platebody', 11724: 'Bandos chestplate' },
+  4: {
+    37064: 'Anima core body of Sliske',
+    2615: 'Rune platebody (g)',
+    20139: 'Torva platebody',
+    11724: 'Bandos chestplate',
+  },
   5: { 2621: 'Rune kiteshield (g)', 8850: 'Rune defender', 1187: 'Dragon square shield' },
-  7: { 2617: 'Rune platelegs (g)', 20143: 'Torva platelegs', 11726: 'Bandos tassets' },
+  7: {
+    37067: 'Anima core legs of Sliske',
+    2617: 'Rune platelegs (g)',
+    20143: 'Torva platelegs',
+    11726: 'Bandos tassets',
+  },
   9: { 13003: 'Rune gauntlets', 7462: 'Barrows gloves' },
   10: { 11732: 'Dragon boots', 3105: 'Rock climbing boots', 11728: 'Bandos boots' },
   12: { 6737: 'Berserker ring', 6733: 'Archers ring', 6731: 'Seers ring' },
@@ -40,7 +52,62 @@ function wearable(item, id, body) {
   return { id, slot, uses, name: item.name || 'Item ' + id, visible };
 }
 
-export async function gearSearch(source, body, slot, q, page) {
+function normal(text) {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{Mark}/gu, '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function matcher(q) {
+  const words = normal(q).split(' ');
+  const terms = words.filter((w) => !['of', 'the', 'armour', 'armor', 'set'].includes(w));
+  return (label) => {
+    const text = normal(label);
+    return (terms.length ? terms : words).every((w) => text.includes(w));
+  };
+}
+
+// A deeper lookup is opt-in. Keep only the worn item summaries, scoped to
+// this snapshot. Repeated searches reuse archives already checked.
+async function displayNames(source, body, slot, matches, page) {
+  const cache = (source.gearPages ??= new Map());
+  const read = (i) => {
+    if (!cache.has(i))
+      cache.set(
+        i,
+        source
+          .gearPage(i)
+          .then(({ entries, total }) => ({
+            total,
+            items: entries.map(([id, item]) => ['male', 'female'].map((sex) => wearable(item, id, sex))),
+          }))
+          .catch((e) => {
+            cache.delete(i);
+            throw e;
+          }),
+      );
+    return cache.get(i);
+  };
+  const total = (await read(0)).total;
+  const entries = [];
+  const end = Math.min(page + 4, total);
+  for (const group of await Promise.all(
+    Array.from({ length: Math.max(0, end - page) }, (_, i) => read(page + i)),
+  )) {
+    for (const pair of group.items) {
+      const it = pair[body === 'female' ? 1 : 0];
+      if (it && it.slot === slot && matches(it.name)) entries.push(it);
+    }
+  }
+  if (end === total && cache.size === total) source.fullGearIndex = true;
+  return { entries, next: end, total };
+}
+
+export async function gearSearch(source, body, slot, q, page, deep = false) {
   if (
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
@@ -50,24 +117,65 @@ export async function gearSearch(source, body, slot, q, page) {
     page > 10000
   )
     throw Error('Choose a body and equipment slot.');
-  const numeric = /^\d{1,7}$/.test(q);
-  const words = q
-    .toLowerCase()
-    .split(/[\s_-]+/)
-    .filter(Boolean);
-  const matches = (text) => words.every((w) => text.toLowerCase().includes(w));
+  slot = Number(slot);
+  const old = source.oldschool,
+    matches = matcher(q),
+    numeric = /^#?\d{1,7}$/.test(q);
+  if (deep && !old) return displayNames(source, body, slot, matches, page);
   const picks = Object.entries(examples[slot])
     .filter(([, label]) => matches(label))
     .map(([id]) => Number(id));
-  let ids = numeric ? [Number(q)] : picks;
+  if (old) {
+    const index = await old.once('equipment-' + body, async () => {
+      const files = await old.configs('item'),
+        version = await old.version(),
+        items = [];
+      for (const id of files.keys()) {
+        try {
+          const it = oldWearable(old.definition('item', id, files, version), body);
+          if (it) items.push(it);
+        } catch {
+          /* Ignore unavailable definitions. */
+        }
+      }
+      return items;
+    });
+    const hits = index.filter(
+      (it) => it.slot === slot && (numeric ? it.id === Number(q.replace('#', '')) : matches(it.name)),
+    );
+    hits.sort(
+      (a, b) =>
+        Number(picks.includes(b.id)) - Number(picks.includes(a.id)) ||
+        a.name.length - b.name.length ||
+        a.id - b.id,
+    );
+    return { entries: hits.slice(page * 12, page * 12 + 12), more: hits.length > page * 12 + 12 };
+  }
+  if (q && !numeric && source.fullGearIndex) {
+    const hits = [];
+    for (const { items } of await Promise.all(source.gearPages.values())) {
+      for (const pair of items) {
+        const it = pair[body === 'female' ? 1 : 0];
+        if (it?.slot === slot && matches(it.name)) hits.push(it);
+      }
+    }
+    if (hits.length) {
+      hits.sort((a, b) => a.name.length - b.name.length || a.id - b.id);
+      return {
+        entries: hits.slice(page * 12, page * 12 + 12),
+        more: hits.length > (page + 1) * 12,
+        indexed: true,
+      };
+    }
+  }
+  let ids = numeric ? [Number(q.replace('#', ''))] : picks;
   if (q && !numeric) {
     const hits = [];
-    for (const [id, label] of await source.catalog('item')) {
+    for (const [id, label] of await source.catalog('item').catch(() => [])) {
       if (!/^(CERT|LENT|BOUGHT|SHARD)_/i.test(label) && matches(label)) hits.push([id, label.length]);
     }
     ids = [...new Set([...picks, ...hits.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id)])];
   }
-  // Limit archive requests even for a very broad query.
   const entries = [],
     start = page * 12;
   let error;
@@ -76,7 +184,7 @@ export async function gearSearch(source, body, slot, q, page) {
       ids.slice(i, i + 4).map(async (id) => {
         try {
           const it = wearable(await source.getObject('items', id), id, body);
-          return it?.slot === Number(slot) ? it : null;
+          return it?.slot === slot ? it : null;
         } catch (e) {
           error = e;
           return null;
@@ -85,13 +193,13 @@ export async function gearSearch(source, body, slot, q, page) {
     );
     entries.push(...results.filter(Boolean));
   }
-  if (error && !entries.length) throw error;
+  if (error && !entries.length && numeric) throw error;
   return { entries, more: start + 12 < ids.length };
 }
 
 export async function buildOutfit(source, code) {
   if (code.length > 2048) throw Error('Outfit is too large.');
-  const { body, items } = JSON.parse(code.slice(4));
+  const { body, items, hairstyle } = JSON.parse(code.slice(4));
   if (
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
@@ -116,5 +224,7 @@ export async function buildOutfit(source, code) {
     if (it.visible) ids[it.slot] = 16384 + id;
   }
   for (const [slot, kit] of Object.entries(bodies[body])) if (!used.has(Number(slot))) ids[slot] = 256 + kit;
-  return { female: body === 'female', ids, gear, body };
+  if (hairstyle !== undefined && (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 16128))
+    throw Error('Invalid hairstyle.');
+  return { hairstyle, female: body === 'female', ids, gear, body };
 }

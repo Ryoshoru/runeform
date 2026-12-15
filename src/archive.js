@@ -132,6 +132,23 @@ export class ArchiveSource extends DirectCacheFileSource {
     }
     return this.names.get(kind);
   }
+  // The filename table contains developer aliases, often unrelated to
+  // the displayed item name. Decode one archive at a time on request.
+  async gearPage(index) {
+    const groups = (await this.getCacheIndex(cacheMajors.items)).filter(Boolean);
+    const group = groups[index];
+    const entries = [];
+    if (group)
+      for (const file of await this.getFileArchive(group)) {
+        try {
+          const d = parse.item.read(file.buffer, this);
+          if (d.name && d.equipSlotId != null) entries.push([group.minor * 256 + file.fileid, d]);
+        } catch {
+          /* Skip unknown opcodes without losing the rest of the archive. */
+        }
+      }
+    return { entries, total: groups.length };
+  }
   async definition(kind, id) {
     const [major, , parser] = kinds[kind];
     return parser.read(await this.getFileById(major, id), this);

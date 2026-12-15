@@ -732,7 +732,7 @@ function block(text, interruptible = false) {
       if (!model) {
         $('view').hidden = true;
         drawParts();
-        $('variant').hidden = $('equipment').hidden = $('posing').hidden = true;
+        $('variant').hidden = $('posing').hidden = true;
         $('check').hidden = $('outputSummary').hidden = $('paint').hidden = true;
         show('name', 'Select a model');
         show('mobileName', 'Runeform');
@@ -896,7 +896,7 @@ $('gallery').onclick = () => {
     select('kinds', $('kinds').querySelector('[value="' + kind + '"]'));
     $('query').value = q;
     search();
-    load(id, false, variant, category);
+    pickModel(id, variant, category);
   });
 };
 async function search() {
@@ -921,7 +921,7 @@ async function search() {
       label.append(el('b', '', name), el('small', '', names[kind] + ' · ' + id));
       pick.append(badge, label);
       pick.title = name;
-      pick.onclick = () => load(id);
+      pick.onclick = () => pickModel(id, 0, kind, name);
       row.dataset.id = id;
       row.append(
         pick,
@@ -983,60 +983,27 @@ if (__PAGES__) {
   );
 }
 $('playerName').oninput = updateProfile;
-const dyes = [...document.querySelectorAll('.outfitDyes input')];
-function openOutfit() {
-  $('outfitItems').setCustomValidity('');
-  if (model?.oldschool && model.kind === 'player') {
-    const { body, items, colors } = JSON.parse(model.appearance.slice(5));
-    $('outfitBody').value = body;
-    $('outfitItems').value = items.join(', ');
-    dyes.forEach((e, i) => (e.value = colors[i]));
-  }
-  $('addOutfit').disabled = !parts.length;
-  $('outfitDialog').showModal();
-}
-$('runeOutfit').onclick = () => {
-  $('outfitItems').setCustomValidity('');
-  $('outfitItems').value = '1163, 1127, 1079, 8850, 3105';
-};
-$('outfitForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const ids = $('outfitItems')
-    .value.split(/[\s,;]+/)
-    .filter(Boolean);
-  if (ids.length > 12 || ids.some((id) => !/^\d{1,6}$/.test(id))) {
-    $('outfitItems').setCustomValidity('Use up to 12 numeric item IDs.');
-    $('outfitItems').reportValidity();
-    return;
-  }
-  const appearance =
-    'osrs:' +
-    JSON.stringify({ body: $('outfitBody').value, items: ids.map(Number), colors: dyes.map((e) => e.value) });
-  $('outfitDialog').close();
-  const error = await load('avatar', e.submitter === $('addOutfit'), 0, 'player', { appearance });
-  if (error) {
-    $('outfitDialog').showModal();
-    $('outfitItems').setCustomValidity(error.message);
-    $('outfitItems').reportValidity();
-  }
-};
-$('outfitForm').oninput = () => $('outfitItems').setCustomValidity('');
 $('player').onclick = () => {
-  if (document.body.classList.contains('oldschool')) return openOutfit();
+  if (document.body.classList.contains('oldschool')) return buildPlayer();
   updateProfile();
   $('avatarDialog').showModal();
   $('buildRS3').focus();
 };
-function buildRS3(current) {
+function buildPlayer(group) {
   $('avatarDialog').close();
+  const editing = group != null;
   equipmentBuilder(
-    current,
+    editing ? players[group].outfit : null,
     api,
-    (appearance, append) => load('avatar', append, 0, 'player', { appearance }),
-    !!parts.length,
+    (appearance, append) =>
+      editing && !append
+        ? replacePlayer(group, { appearance })
+        : load('avatar', append, 0, 'player', { appearance }),
+    !!parts.length && sources.length < 32,
+    document.body.classList.contains('oldschool'),
   );
 }
-$('buildRS3').onclick = () => buildRS3(model?.outfit);
+$('buildRS3').onclick = () => buildPlayer();
 $('avatarFile').onchange = async () => {
   const file = $('avatarFile').files[0];
   if (!file) return;
@@ -1108,7 +1075,8 @@ new ResizeObserver(([entry]) => {
   $('scroll').style.setProperty('--identity-height', entry.target.offsetHeight + 'px');
 }).observe($('modelHeader'));
 function showAssembly() {
-  $('partPanel').open = parts.some((p) => (!p.visible && !p.defaultHidden) || p.group !== 0 || p.edit);
+  $('partPanel').open =
+    model.kind === 'player' || parts.some((p) => (!p.visible && !p.defaultHidden) || p.group !== 0 || p.edit);
   $('scroll').scrollTop = 0;
   show(
     'identity',
@@ -1135,6 +1103,8 @@ let contactPaint = null;
 let hills = [],
   baseMap;
 let sources = [],
+  players = [],
+  baseline,
   restoring;
 const projects = projectHistory();
 function capture() {
@@ -1168,6 +1138,30 @@ function capture() {
     paint: brush.save(),
   };
 }
+function sceneState() {
+  const { format, key, ...state } = capture();
+  if (!state.selection?.excluded?.length && !state.selection?.attached?.length) state.selection = null;
+  return JSON.stringify(state);
+}
+function pickModel(id, variant = 0, category = kind, label) {
+  const open = (append) => load(id, append, variant, category);
+  if (!model || (sources.length === 1 && model.kind !== 'player' && sceneState() === baseline))
+    return open(false);
+  const box = $('replaceScene');
+  box.returnValue = 'cancel';
+  box.querySelector('[value=add]').disabled = sources.length >= 32;
+  show(
+    'replaceText',
+    'Loading ' +
+      (label || names[category] + ' #' + id) +
+      ' will replace the current models and edits. Add it instead to keep this scene.',
+  );
+  box.onclose = () => {
+    if (box.returnValue === 'replace') open(false);
+    if (box.returnValue === 'add') open(true);
+  };
+  box.showModal();
+}
 function checkpoint() {
   if (ready && !busy && !restoring && model && currentMesh) projects.record(capture());
 }
@@ -1185,11 +1179,16 @@ $('projects').onclick = () => {
       if (source.value !== saved.source) {
         source.value = saved.source;
         switchSource(saved);
-      } else load(saved.id, false, saved.variant, saved.kind);
+      } else pickModel(saved.id, saved.variant, saved.kind, saved.name);
     },
   );
 };
-$('sceneLayout').onclick = () =>
+$('sceneLayout').onclick = () => {
+  closePlan();
+  previewFile(false);
+  closeCompare();
+  brush.stop();
+  $('stage').viewport = view;
   arrangeScene(parts, (draft, connect) => {
     if (connect && $('base').value === 'off') $('base').value = 'oval';
     if (!connect) $('base').value = 'off';
@@ -1197,6 +1196,7 @@ $('sceneLayout').onclick = () =>
     drawParts();
     processMesh(true);
   });
+};
 async function restoreProject(data) {
   if (busy && ready) return;
   closeCompare();
@@ -1264,6 +1264,9 @@ async function restoreProject(data) {
     model = primary;
     parts = next;
     sources = data.models;
+    players = models.map(playerInfo);
+    baseline = null;
+    folded.clear();
     hills = data.hills ?? [];
     contactPaint = data.contactPaint ?? null;
     slicer = null;
@@ -1280,10 +1283,11 @@ async function restoreProject(data) {
     mode = data.mode;
     format = data.format;
     preset = data.preset;
+    $('repairOriginal').checked = preset === 'clean';
     for (const [id, value] of [
       ['modes', mode],
       ['formats', format],
-      ['presets', preset],
+      ['presets', preset === 'clean' ? 'raw' : preset],
     ])
       select(id, $(id).querySelector('[value="' + value + '"]'));
     $('section').value = 100;
@@ -1376,7 +1380,13 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       setupPose();
       edits.clear();
     }
-    if (!append) sources = [];
+    if (!append) {
+      sources = [];
+      players = [];
+      baseline = undefined;
+      folded.clear();
+    } else if (sources.length === 1) folded.add(0);
+    players.push(playerInfo(data));
     parts.push(...modelParts(data, sources.length));
     sources.push({ kind: data.kind, id: data.id, variant: data.variant, ...profile(data) });
     showAssembly();
@@ -1423,7 +1433,6 @@ function motionMode(on) {
     'save',
     'parts',
     'variant',
-    'equipment',
     'sceneLayout',
     'markers',
     'poseChoice',
@@ -1503,18 +1512,81 @@ $('poseStudio').onclick = () => {
     model.parts.map((p, i) => ({ ...p, visible: parts.some((part) => part.primary === i && part.visible) })),
   );
 };
-$('equipment').onclick = () => {
-  if (model.oldschool) return openOutfit();
-  if (model.outfit) return buildRS3(model.outfit);
-  wardrobe(
-    model,
-    (ids) => load('avatar', false, 0, 'player', { ...profile(model), equipment: JSON.stringify(ids) }),
-    api,
-  );
-};
+function playerInfo(m) {
+  if (m.kind !== 'player' || m.variant !== 0) return null;
+  return { outfit: m.outfit, wornItems: m.wornItems };
+}
+function editPlayer(group) {
+  const player = players[group];
+  if (player.outfit) return buildPlayer(group);
+  wardrobe(player, (ids) => replacePlayer(group, { ...sources[group], equipment: JSON.stringify(ids) }), api);
+}
+async function replacePlayer(group, extra) {
+  if (busy) return;
+  closeCompare();
+  block('Updating outfit…');
+  try {
+    const data = await api('model', {
+      kind: 'player',
+      id: 'avatar',
+      variant: 0,
+      ...extra,
+      extra: group ? 1 : 0,
+    });
+    data.profileName = extra.name;
+    const old = parts.filter((p) => p.group === group);
+    const next = modelParts(data, group);
+    const anchor = old.find((p) => p.slot === 'Body' || p.slot === 'Torso') ?? old[0];
+    for (const p of next) {
+      const same = old.find((q) => q.slot === p.slot && q.id === p.id);
+      const from = same ?? old.find((q) => q.slot === p.slot) ?? anchor;
+      p.offset = from.offset.slice();
+      p.factor = from.factor;
+      p.angle = from.angle;
+      if (same) {
+        p.visible = same.visible;
+        p.override = same.override;
+      }
+    }
+    let posed;
+    if (!group && poseState.sequence) {
+      try {
+        const clip = await getClip(data, poseState.sequence);
+        const frame = clip.sample(poseState.percent, poseState.edit);
+        if (
+          next.every(
+            (p) => frame.parts[p.index]?.id === p.id && frame.parts[p.index].xyz.length === p.xyz.length,
+          )
+        ) {
+          for (const p of next) {
+            p.xyz = new Float32Array(frame.parts[p.index].xyz);
+            p.markers = frame.parts[p.index].markers ?? p.markers;
+          }
+          posed = clip;
+        }
+      } catch {
+        /* The new rig may not support this pose. */
+      }
+    }
+    parts = parts
+      .filter((p) => p.group !== group)
+      .concat(next)
+      .sort((a, b) => a.group - b.group);
+    players[group] = playerInfo(data);
+    sources[group] = { kind: 'player', id: 'avatar', variant: 0, ...profile(data) };
+    if (!group) {
+      model = data;
+      if (posed) track = posed;
+      else setupPose();
+    }
+    showAssembly();
+    processMesh(true);
+  } catch (e) {
+    fail(e);
+    return e;
+  }
+}
 function setupPose(options) {
-  show('equipment', model.oldschool || model.outfit ? 'Edit outfit' : 'Try on equipment');
-  $('equipment').hidden = model.kind !== 'player' || model.variant !== 0;
   track = null;
   playback.set(null, 35);
   availablePoses = [];
@@ -1605,6 +1677,19 @@ async function applyPose(edit, fromStudio = false) {
   }
 }
 $('sequence').onchange = () => applyPose();
+const folded = new Set();
+function visibilityChanged() {
+  drawParts();
+  // Give immediate feedback while the exact print surface is recomputed.
+  if (
+    printing() &&
+    parts.some((p) => p.visible && (!$('hideMarkers').checked || p.markers.length < p.colors.length))
+  ) {
+    const frame = { parts: model.parts.map((p, i) => parts.find((q) => q.primary === i) ?? p) };
+    view.animate(frame, parts, reading('length'), $('hideMarkers').checked, mode === 'mono', false);
+  }
+  processMesh(false, false, false, true);
+}
 function drawParts() {
   $('sceneLayout').hidden = new Set(parts.filter((p) => p.visible).map((p) => p.group)).size < 2;
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
@@ -1616,95 +1701,133 @@ function drawParts() {
   const included = parts.filter((p) => p.visible).length;
   show('partCount', included + ' of ' + parts.length + (parts.length === 1 ? ' part' : ' parts'));
   if (parts.some((p) => !p.visible && !p.defaultHidden)) $('partPanel').open = true;
+  const grouped = new Map();
   for (const p of parts) {
-    const row = el('div', 'part'),
-      check = el('input'),
-      edit = el('div', 'edit');
-    check.type = 'checkbox';
-    check.checked = p.visible;
-    check.title = 'Include model ' + p.id;
-    check.onchange = () => {
-      p.visible = check.checked;
-      drawParts();
-      processMesh(true);
+    if (!grouped.has(p.group)) grouped.set(p.group, []);
+    grouped.get(p.group).push(p);
+  }
+  for (const [group, members] of grouped) {
+    const count = members.filter((p) => p.visible).length;
+    const header = el('div', 'assemblyGroup'),
+      toggle = el('input'),
+      expand = el('button', 'assemblyTitle');
+    toggle.type = 'checkbox';
+    toggle.checked = !!count;
+    toggle.indeterminate = count > 0 && count < members.length;
+    toggle.setAttribute('aria-label', 'Include ' + members[0].owner);
+    toggle.onchange = () => {
+      for (const p of members) p.visible = toggle.checked;
+      visibilityChanged();
     };
-    edit.hidden = !p.edit;
-    for (const [label, key, idx, min, max] of [
-      ['X', 'offset', 0, -1e6, 1e6],
-      ['Y', 'offset', 1, -1e6, 1e6],
-      ['Z', 'offset', 2, -1e6, 1e6],
-      ['Yaw °', 'angle', null, -360, 360],
-      ['Scale', 'factor', null, 0.001, 100],
-    ]) {
-      const l = el('label', '', label),
-        input = el('input');
-      input.type = 'number';
-      input.step = key === 'factor' ? 0.05 : 1;
-      input.min = min;
-      input.max = max;
-      input.value = idx === null ? p[key] : p[key][idx];
-      input.onchange = () => {
-        const value = Math.min(max, Math.max(min, Number(input.value)));
-        input.value = value;
-        if (idx === null) p[key] = value;
-        else p[key][idx] = value;
-        processMesh(true);
-      };
-      l.append(input);
-      edit.append(l);
-    }
-    const override = el('label', 'partColor', 'Part colour');
-    override.append(
-      colorInput(p.override ?? p.colors[0], 'Override model ' + p.id, (value) => {
-        p.override = value;
-        drawParts();
-        processMesh();
-      }),
-    );
-    edit.append(override);
-    if (p.slot && parts.some((o) => o !== p && o.group === p.group && o.slot === p.slot)) {
-      const match = el('button', 'tool', 'Match ' + p.slot);
-      match.title = 'Apply this part colour to the whole equipment slot';
-      match.onclick = () => {
-        for (const other of parts)
-          if (other.group === p.group && other.slot === p.slot) other.override = p.override ?? p.colors[0];
-        drawParts();
-        processMesh();
-      };
-      edit.append(match);
-    }
-    if (p.override != null) {
-      const restore = el('button', 'restore', 'Restore');
-      restore.onclick = () => {
-        delete p.override;
-        drawParts();
-        processMesh();
-      };
-      edit.append(restore);
-    }
-    const label = el('span', '', (p.slot || 'Model') + ' ' + p.id);
-    label.title = p.itemName || p.owner;
-    row.append(
-      check,
+    const label = el('span', '', members[0].owner);
+    expand.title = members[0].owner;
+    expand.append(
+      icon(folded.has(group) ? ChevronDown : ChevronUp),
       label,
-      el('div', 'spacer'),
-      el('small', '', fmt(p.xyz.length / 9) + ' tri'),
-      button(p.edit ? ChevronUp : ChevronDown, 'Transform part', () => {
-        p.edit = !p.edit;
-        drawParts();
-      }),
+      el('small', '', count + '/' + members.length),
     );
-    if (parts.length > 1)
-      edit.append(
-        button(Trash2, 'Remove part', () => {
-          parts = parts.filter((other) => other !== p);
-          if (!parts.some((part) => part.owner === model.name)) show('name', 'Custom assembly');
-          $('variant').hidden = true;
-          drawParts();
+    expand.setAttribute('aria-expanded', String(!folded.has(group)));
+    expand.onclick = () => {
+      if (!folded.delete(group)) folded.add(group);
+      drawParts();
+    };
+    header.append(toggle, expand);
+    if (players[group]) {
+      const edit = el('button', 'tool editOutfit', 'Edit outfit');
+      edit.onclick = () => editPlayer(group);
+      header.append(edit);
+    }
+    host.append(header);
+    if (folded.has(group)) continue;
+    for (const p of members) {
+      const row = el('div', 'part'),
+        check = el('input'),
+        edit = el('div', 'edit');
+      check.type = 'checkbox';
+      check.checked = p.visible;
+      check.title = 'Include model ' + p.id;
+      check.onchange = () => {
+        p.visible = check.checked;
+        visibilityChanged();
+      };
+      edit.hidden = !p.edit;
+      for (const [label, key, idx, min, max] of [
+        ['X', 'offset', 0, -1e6, 1e6],
+        ['Y', 'offset', 1, -1e6, 1e6],
+        ['Z', 'offset', 2, -1e6, 1e6],
+        ['Yaw °', 'angle', null, -360, 360],
+        ['Scale', 'factor', null, 0.001, 100],
+      ]) {
+        const l = el('label', '', label),
+          input = el('input');
+        input.type = 'number';
+        input.step = key === 'factor' ? 0.05 : 1;
+        input.min = min;
+        input.max = max;
+        input.value = idx === null ? p[key] : p[key][idx];
+        input.onchange = () => {
+          const value = Math.min(max, Math.max(min, Number(input.value)));
+          input.value = value;
+          if (idx === null) p[key] = value;
+          else p[key][idx] = value;
           processMesh(true);
+        };
+        l.append(input);
+        edit.append(l);
+      }
+      const override = el('label', 'partColor', 'Part colour');
+      override.append(
+        colorInput(p.override ?? p.colors[0], 'Override model ' + p.id, (value) => {
+          p.override = value;
+          drawParts();
+          processMesh();
         }),
       );
-    host.append(row, edit);
+      edit.append(override);
+      if (p.slot && parts.some((o) => o !== p && o.group === p.group && o.slot === p.slot)) {
+        const match = el('button', 'tool', 'Match ' + p.slot);
+        match.title = 'Apply this part colour to the whole equipment slot';
+        match.onclick = () => {
+          for (const other of parts)
+            if (other.group === p.group && other.slot === p.slot) other.override = p.override ?? p.colors[0];
+          drawParts();
+          processMesh();
+        };
+        edit.append(match);
+      }
+      if (p.override != null) {
+        const restore = el('button', 'restore', 'Restore');
+        restore.onclick = () => {
+          delete p.override;
+          drawParts();
+          processMesh();
+        };
+        edit.append(restore);
+      }
+      const label = el('span', '', (p.slot || 'Model') + ' ' + p.id);
+      label.title = p.itemName || p.owner;
+      row.append(
+        check,
+        label,
+        el('div', 'spacer'),
+        el('small', '', fmt(p.xyz.length / 9) + ' tri'),
+        button(p.edit ? ChevronUp : ChevronDown, 'Transform part', () => {
+          p.edit = !p.edit;
+          drawParts();
+        }),
+      );
+      if (parts.length > 1)
+        edit.append(
+          button(Trash2, 'Remove part', () => {
+            parts = parts.filter((other) => other !== p);
+            if (!parts.some((part) => part.owner === model.name)) show('name', 'Custom assembly');
+            $('variant').hidden = true;
+            drawParts();
+            processMesh(true);
+          }),
+        );
+      host.append(row, edit);
+    }
   }
 }
 
@@ -1936,9 +2059,11 @@ $('sculpt').onclick = () => {
 function updateBase() {
   processMesh(false, false, true);
 }
-function processMesh(reset = false, quiet = false, baseOnly = false) {
+function processMesh(reset = false, quiet = false, baseOnly = false, visibilityOnly = false) {
+  const sameSource = !!(visibilityOnly && ready && !busy && worker);
+  $('repairRow').hidden = printing();
   const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
-  if (!reuseBase) worker?.terminate();
+  if (!reuseBase && !sameSource) worker?.terminate();
   planIndex = currentMesh = null;
   pieces.reset();
   sourceFaces = null;
@@ -1994,6 +2119,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   );
   if (!eligible) $('cutouts').checked = false;
   $('cleanupSummary').hidden = true;
+  $('playerDetail').hidden = true;
   if (printing()) updatePrintProfile();
   else if (preset === 'raw')
     show(
@@ -2005,9 +2131,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   else
     show(
       'description',
-      levels
-        ? 'Clean and smooth the mesh without sealing holes.'
-        : 'Remove duplicate and collapsed faces. Holes and edge conflicts can remain.',
+      'Remove duplicate and collapsed faces, align faces, patch small holes and reduce crossings. Check remaining issues below.',
     );
   if (!printing() && mode !== 'full' && parts.some((p) => p.visible && p.layers?.some((l) => isEmblem(p, l))))
     $('description').textContent += ' Skillcape symbols use raised geometry.';
@@ -2052,7 +2176,8 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
   block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…', quiet);
   if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
-  if (!reuseBase) worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
+  if (!reuseBase && !sameSource)
+    worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
     if (r.editor) {
@@ -2190,20 +2315,27 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
             ? 'Openings carved. Check thin edges in Inspect.'
             : 'No printable openings found at this size.',
         );
+      $('playerDetail').hidden = !r.limitedSheets;
       if (r.cleanup) {
-        const { removed, before, after } = r.cleanup;
+        const { removed, flipped, filled, before, after, open } = r.cleanup;
         $('cleanupSummary').hidden = false;
         show(
           'cleanupSummary',
-          removed
-            ? 'Removed ' +
-                fmt(removed) +
-                (removed === 1 ? ' face' : ' faces') +
-                ' · Edge conflicts ' +
-                fmt(before) +
-                ' → ' +
-                fmt(after)
-            : 'No duplicate or collapsed faces found.',
+          fmt(removed) +
+            ' removed · ' +
+            fmt(flipped) +
+            ' reoriented · ' +
+            fmt(filled) +
+            ' holes patched · ' +
+            fmt(r.cleanup.resolved) +
+            ' crossings fixed · Conflicts ' +
+            fmt(before) +
+            ' → ' +
+            fmt(after) +
+            ' · Open edges ' +
+            fmt(open) +
+            ' → ' +
+            fmt(r.open),
         );
       }
       $('changes').hidden = !r.changes.length;
@@ -2237,6 +2369,7 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
     }
     drawPaint(r.compareSource);
     ready = true;
+    if (baseline === undefined) baseline = sceneState();
     show('bounds', r.size.map((x) => x.toFixed(1)).join(' × '));
     show('triangles', fmt(r.faces.length / 3));
     const warn = r.open || r.bad || r.shells > 1 || r.crossing || r.crossing === null;
@@ -2287,17 +2420,18 @@ function processMesh(reset = false, quiet = false, baseOnly = false) {
     withReference: !!stopCompare,
     bakeEmblems: printing() || mode !== 'full',
     reuseBase,
-    parts: reuseBase
-      ? undefined
-      : parts.map(({ maps, layers, ...p }) => {
-          if (printing() && poseState.sequence && p.primary != null && p.visible)
-            p.rest = new Float32Array(model.parts[p.primary].xyz);
-          return p.visible &&
-            ((printing() && ($('cutouts').checked || +$('texturePitch').value)) ||
-              (p.slot === 'Cape' && (printing() || mode !== 'full')))
-            ? { ...p, maps, layers }
-            : p;
-        }),
+    visibility: sameSource ? parts.map((p) => p.visible) : null,
+    parts:
+      reuseBase || sameSource
+        ? undefined
+        : parts.map(({ maps, layers, ...p }) => {
+            if (printing() && poseState.sequence && p.primary != null)
+              p.rest = new Float32Array(model.parts[p.primary].xyz);
+            return (printing() && ($('cutouts').checked || +$('texturePitch').value)) ||
+              (p.slot === 'Cape' && (printing() || mode !== 'full'))
+              ? { ...p, maps, layers }
+              : p;
+          }),
     nozzle: preset === 'solid' ? nozzle : null,
     detail: printing() && !$('detailRow').hidden ? +$('texturePitch').value : 0,
     cutouts: printing() && $('cutouts').checked,
@@ -2386,9 +2520,13 @@ function restoreColours(changePattern) {
 }
 $('terrain').onchange = () => restoreColours(true);
 $('resetColors').onclick = () => restoreColours(false);
+$('repairOriginal').onchange = () => {
+  preset = $('repairOriginal').checked ? 'clean' : 'raw';
+  processMesh();
+};
 $('presets').onclick = (e) => {
   if (!e.target.value) return;
-  preset = e.target.value;
+  preset = e.target.value === 'raw' && $('repairOriginal').checked ? 'clean' : e.target.value;
   $('section').value = 100;
   $('overlay').value = 'off';
   $('advanced').open = false;

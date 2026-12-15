@@ -169,7 +169,6 @@
               <h1 id="name">Select a model</h1>
             </div>
             <section id="assembly">
-              <button id="equipment" class="tool" hidden>Try on equipment</button>
               <div id="posing" hidden>
                 <span id="poseLoading" class="helper" role="status">Loading poses…</span>
                 <button id="findPoses" class="tool" hidden>Retry loading poses</button>
@@ -196,14 +195,15 @@
               <div class="printStep">
                 <h3 class="stepTitle"><span>1</span>Print preset</h3>
                 <div class="segment" id="presets">
-                  <button value="raw" class="on">Original</button><button value="clean" title="Remove duplicate and collapsed faces. Open edges may remain.">Clean</button
-                  ><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
+                  <button value="raw" class="on">Original</button><button value="solid">FDM solid</button><button value="sla">SLA resin</button>
                 </div>
                 <label class="row" id="figureSize" title="Scale the combined model before adding the display base">
                   <span>Figure size <small>Longest side</small></span>
                   <span class="field"><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span>
                 </label>
+                <label class="toggle" id="repairRow"><input type="checkbox" id="repairOriginal" /> Repair mesh issues</label>
                 <p id="description">Keep the original triangles at the selected scale.</p>
+                <p class="helper" id="playerDetail" hidden>Some player details are thinner than the sheet setting. Check thin walls and loose pieces before slicing.</p>
                 <p id="cleanupSummary" class="helper" role="status" hidden></p>
 
                 <div id="profilePanel" hidden>
@@ -628,25 +628,14 @@
       <div class="spacer"></div>
       <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to focus</span>
     </footer>
-    <dialog id="outfitDialog" aria-labelledby="outfitTitle">
-      <form method="dialog"><button class="icon" title="Close outfit"><i data-lucide="x"></i></button></form>
-      <h2 id="outfitTitle">Old School outfit</h2>
-      <form id="outfitForm">
-        <label class="row">Body<select id="outfitBody"><option value="male">Male</option><option value="female">Female</option></select></label>
-        <label for="outfitItems">Wearable item IDs</label>
-        <textarea id="outfitItems" rows="2" maxlength="160" placeholder="Separate IDs with commas or spaces"></textarea>
-        <p>Leave empty for plain clothes. <button type="button" class="tool" id="runeOutfit">Try rune armour</button></p>
-        <div class="outfitDyes">
-          <label>Skin<input type="color" value="#ca9068" /></label>
-          <label>Hair<input type="color" value="#654338" /></label>
-          <label>Shirt<input type="color" value="#537d5a" /></label>
-          <label>Legs<input type="color" value="#524637" /></label>
-          <label>Boots<input type="color" value="#714531" /></label>
-        </div>
-        <p class="helper">Colours apply to visible body kits. Equipment keeps its own colours.</p>
+    <dialog id="replaceScene" aria-labelledby="replaceTitle">
+      <form method="dialog">
+        <h2 id="replaceTitle">Replace your scene?</h2>
+        <p id="replaceText"></p>
         <div class="toolRow">
-          <button type="submit" class="tool primary">Load outfit</button>
-          <button type="submit" class="tool" id="addOutfit">Add to scene</button>
+          <button class="tool" value="cancel" autofocus>Cancel</button>
+          <button class="tool" value="add">Add to scene</button>
+          <button class="tool primary" value="replace">Replace scene</button>
         </div>
       </form>
     </dialog>
@@ -762,7 +751,7 @@
       <button class="tool" id="reportHelp">Report a problem · F8</button>
 
       <p>
-        Browse RuneScape 3 or Old School by name or ID. OSRS supports NPCs, items, scenery and raw models. Try Callisto for skeletal poses. Some textures and animation formats are unavailable. Choose Player to build an OSRS outfit from item IDs or build or import an RS3 player. Use the cache menu to change builds. The first
+        Browse RuneScape 3 or Old School by name or ID. OSRS supports NPCs, items, scenery and raw models. Try Callisto for skeletal poses. Some textures and animation formats are unavailable. Choose Player to build either outfit by name or ID, or import an RS3 player. Use the cache menu to change builds. The first
         lookup downloads only the required indexes and groups. Older builds may lack name tables.
       </p>
       <p id="touchHelp">
@@ -774,12 +763,11 @@
         its position in cache units, yaw or scale. Visible parts share a single final scale.
       </p>
       <p>
-        Exports contain static geometry. Original preserves the source surface in Full colour. Clean removes duplicate and
-        degenerate faces. FDM solid can join overlapping parts and close holes. Inspect detached shells,
+        Exports contain static geometry. Original preserves the source surface in Full colour. Enable Repair mesh issues to remove duplicate or degenerate faces, correct winding, fill small holes and reduce intersections. FDM solid can join overlapping parts and close holes. Inspect detached shells,
         thin areas and supports in your slicer.
       </p>
       <p>
-        Full colour shows textures and transparency in Original and Clean. GLB embeds maps. Extract OBJ, MTL and PNG together. FDM and SLA can refine face colours with Texture detail. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
+        Full colour shows textures and transparency in Original, with or without repairs. GLB embeds maps. Extract OBJ, MTL and PNG together. FDM and SLA can refine face colours with Texture detail. Small skillcape emblems are traced in Filaments and Mono. Try physical texture cutouts in Print setup with FDM or SLA. Switch
         off Original textures for the printable view. Filaments groups similar colours by area. Click a
         swatch to change a group, or expand a part to override its colour. Changing the model or palette
         limit resets swatch edits. Use 3MF for Bambu Studio and match the colours to your spools there. STL
@@ -823,7 +811,7 @@
         in your slicer's layer preview.
       </p>
       <p>
-        Build RS3 outfits from individual gear slots or import a public RuneScape appearance. Equipment appears in the assembly by slot. A saved
+        Build RS3 or OSRS outfits from individual gear slots or import a public RuneScape appearance. Equipment appears in the assembly by slot. A saved
         appearance may differ from the current outfit.
       </p>
       <p>Powered by Skillbert’s RSMV and OpenRS2. Use game assets for personal projects.</p>

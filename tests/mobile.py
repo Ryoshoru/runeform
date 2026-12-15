@@ -96,8 +96,8 @@ def exercise(page, url):
             assert find("#player").is_enabled()
             if game == "osrs":
                 find("#player").tap()
-                assert find("#outfitDialog").is_visible()
-                find("#outfitDialog .icon").tap()
+                assert find(".gearSlot").count() == 11
+                find(".studioBar .tool").tap()
         panel("browse")
         layout(1270, 900)
         page.wait_for_selector("body:not(.compact)")
@@ -134,10 +134,10 @@ def exercise(page, url):
     find(".wipeHandle").press("ArrowRight")
     assert find(".wipeHandle").input_value() == "51"
     panel("print")
-    find('#presets button[value="clean"]').tap()
+    find("#repairOriginal").tap()
     ready()
     assert find(".wipeHandle").input_value() == "51"
-    find('#presets button[value="raw"]').tap()
+    find("#repairOriginal").tap()
     ready()
     panel("print")
     assert not find(".wipeControls").count()

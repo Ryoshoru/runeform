@@ -108,7 +108,7 @@ export function thumbnail(parts, source, width = 140, height = 120) {
   return canvas;
 }
 
-function poseWorkspace(model) {
+export function poseWorkspace(model, layout = false) {
   const box = document.querySelector('main');
   const content = create('div', null, 'ikStudio');
   const notice = create('p', null, 'helper studioNotice');
@@ -117,7 +117,10 @@ function poseWorkspace(model) {
   const back = action('Cancel', () => close());
   back.prepend(createElement(ArrowLeft));
   const heading = create('div', null, 'ikHeading');
-  heading.append(create('div', 'Pose studio', 'caption'), create('h2', model.name));
+  heading.append(
+    create('div', layout ? 'Arrange scene' : 'Pose studio', 'caption'),
+    create('h2', model.name),
+  );
   const tabs = create('div', null, 'ikTabs');
   const expand = action('', () => {
     document.body.classList.toggle('poseCollapsed');
@@ -134,7 +137,7 @@ function poseWorkspace(model) {
       b.setAttribute('aria-pressed', String(on));
     }
   }
-  for (const name of ['Motion', 'Joints']) {
+  for (const name of layout ? ['Layout'] : ['Motion', 'Joints']) {
     const b = action(name, () => {
       content.dataset.tab = name;
       document.body.classList.remove('poseCollapsed');
@@ -144,7 +147,7 @@ function poseWorkspace(model) {
     b.value = name;
     tabs.append(b);
   }
-  content.dataset.tab = 'Motion';
+  content.dataset.tab = layout ? 'Layout' : 'Motion';
   expand.classList.add('ikCollapse');
   sync();
   bar.append(heading, expand, tabs, back);
@@ -172,7 +175,7 @@ function poseWorkspace(model) {
     content.remove();
     document.body.classList.remove('poseEditing', 'poseCollapsed');
     resume();
-    field('poseStudio').focus({ preventScroll: true });
+    field(layout ? 'sceneLayout' : 'poseStudio').focus({ preventScroll: true });
   }
   return { box, content, notice, active, stage, close };
 }
@@ -436,7 +439,7 @@ export function wardrobe(model, wear, query) {
   content.append(
     create(
       'p',
-      'Preview a different item in its worn slot. Changing equipment reloads the body and resets the pose, assembly and paint.',
+      'Preview a different item in its worn slot. Other figures keep their positions. Check the pose and paint after changing the body.',
       'helper',
     ),
     controls,

@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BoxGeometry } from 'three';
+import { inspect } from '../ui/geometry.js';
+import { mendSurface } from '../ui/repair.js';
+import { gearSearch } from '../src/rs3Outfit.js';
+import { oldStyles, oldWearable } from '../src/osrsOutfit.js';
+
+test('Original repair orients neighbours and fills an open box without closing a single sheet', () => {
+  const xyz = new BoxGeometry(2, 2, 2).toNonIndexed().attributes.position.array.slice(18);
+  const a = xyz.slice(0, 3);
+  xyz.set(xyz.slice(3, 6));
+  xyz.set(a, 3);
+  const parents = [];
+  const raw = inspect(xyz, true, new Uint32Array(10).fill(0xff00), parents);
+  const { mesh, filled, flipped } = mendSurface(raw, parents);
+  assert.equal(flipped, 1);
+  assert.equal(filled, 1);
+  assert.deepEqual([mesh.open, mesh.bad, mesh.colors.length], [0, 0, 12]);
+  assert.equal(mesh.textureParents[0], ~0);
+  assert.equal(mesh.colors[11], 0xff00);
+  assert.equal(raw.open, 4);
+  assert.equal(mendSurface(inspect(xyz.slice(0, 9), true, [1])).mesh.open, 3);
+});
+
+test('players and scene groups retain detached meshes and reuse the exact visibility result for exports', async () => {
+  let reply;
+  globalThis.self = { postMessage: (r) => (reply = r) };
+  await import('../ui/work.js');
+  const box = new BoxGeometry(4, 4, 4).toNonIndexed().attributes.position.array;
+  const item = new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]);
+  const part = (xyz, group, x, slot) => ({
+    xyz,
+    colors: new Uint32Array(xyz.length / 9).fill(0xaabbcc),
+    group,
+    slot,
+    offset: [x, 0, 0],
+    factor: 1,
+    angle: 0,
+    visible: true,
+  });
+  async function run(data) {
+    await self.onmessage({ data: { length: 10, preset: 'solid', wall: 0.5, nozzle: 0.4, ...data } });
+    assert.ifError(reply.error);
+    return reply;
+  }
+  for (const [group, slot] of [
+    [1, undefined],
+    [0, 'Neck'],
+  ]) {
+    const parts = [part(box, 0, 0), part(item, group, 6, slot)];
+    const all = await run({ parts });
+    assert.deepEqual(all.excluded, []);
+    assert.equal(all.shells, 2);
+    if (slot) {
+      assert.ok(all.limitedSheets);
+      assert.ok(all.verts.filter((v, i) => i % 3 === 2 && all.verts[i - 2] > 4).every((z) => z < 2.6));
+    }
+    const before = (await run({ format: 'stl', mode: 'mono' })).bytes;
+    const one = await run({ visibility: [true, false] });
+    assert.equal(one.shells, 1);
+    const again = await run({ visibility: [true, true] });
+    assert.deepEqual(again.faces, all.faces);
+    assert.deepEqual((await run({ format: 'stl', mode: 'mono' })).bytes, before);
+  }
+});
+
+test('equipment search resolves display names independently of internal aliases, slot and sex', async () => {
+  let reads = 0;
+  const definition = {
+    name: 'Anima core body of Sliske',
+    equipSlotId: 4,
+    maleModels_0: { id: 123 },
+    femaleModels_0: { id: 456 },
+  };
+  const source = {
+    catalog: async () => new Map([[37064, 'GWD2_HYBRID_BODY']]),
+    getObject: async (_, id) => (id === 37064 ? definition : {}),
+    gearPage: async () => {
+      reads++;
+      return {
+        total: 1,
+        entries: [
+          [37064, definition],
+          [99, { ...definition, name: 'Ava’s accumulator', equipSlotId: 1, femaleModels_0: null }],
+        ],
+      };
+    },
+  };
+  const lookup = async (q, slot, deep = false, body = 'male') =>
+    (await gearSearch(source, body, String(slot), q, 0, deep)).entries.map((it) => it.id);
+  assert.deepEqual(await lookup('Anima core of Sliske armour', 4), [37064]);
+  assert.deepEqual(await lookup('#37064', 4), [37064]);
+  assert.deepEqual(await lookup("ava's", 1, true), [99]);
+  assert.deepEqual(await lookup('avas', 1, true, 'female'), []);
+  assert.deepEqual(await lookup('avas', 1), [99]);
+  assert.equal(reads, 1);
+});
+
+test('OSRS hairstyles respect body, kit data and wearable coverage', () => {
+  const kit = (body) => Buffer.from([1, body, 2, 1, 0, 5, 0]);
+  const kits = new Map([
+    [0, kit(0)],
+    [45, kit(7)],
+    [14, kit(1)],
+    [6, Buffer.from([1, 0, 2, 2])],
+  ]);
+  assert.deepEqual(oldStyles(kits, 'male'), [0]);
+  assert.deepEqual(oldStyles(kits, 'female'), [45]);
+  const helm = { id: 1163, wearpos1: 0, wearpos2: 8, wearpos3: 11, maleModel: 218 };
+  assert.deepEqual(oldWearable(helm, 'male').uses, [0, 8, 11]);
+  assert.equal(oldWearable(helm, 'female'), null);
+});

@@ -430,8 +430,12 @@ test(
       assert.ok(res.ok, data.error);
       return data;
     }
+    const gear = await get('search', { body: 'male', slot: 4, q: 'Anima core of Sliske armour' });
+    assert.ok(gear.entries.some((it) => it.id === 37064 && it.name.includes('Sliske')));
     const armour = [];
     for (const body of ['male', 'female']) {
+      const { styles } = await get('search', { body, slot: 'hair' });
+      assert.ok(styles.length >= 3);
       const appearance = 'rs3:' + JSON.stringify({ body, items: [2619, 2615, 2617, 2621, 6737, 882] });
       const model = await get('model', { appearance });
       assert.equal(model.outfit.gear.length, 6);

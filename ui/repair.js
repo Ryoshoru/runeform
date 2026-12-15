@@ -1,6 +1,6 @@
 import { carve } from './cutouts.js';
 import { getKernel } from './base.js';
-import { fit, inspect } from './geometry.js';
+import { fit, inspect, expandFaces } from './geometry.js';
 import { Vector3 } from 'three';
 
 const pos = (a, i) => new Vector3().fromArray(a, 3 * i);
@@ -74,7 +74,7 @@ function* components({ faces: f, verts: v, colors }) {
   }
 }
 
-function seal({ vertices: v, tri: f, paint }, thickness) {
+function seal({ vertices: v, tri: f, paint }, thickness, player) {
   const boundary = new Map(),
     normal = v.map(() => new Vector3());
   let area = 0;
@@ -119,7 +119,24 @@ function seal({ vertices: v, tri: f, paint }, thickness) {
     caps.push({ loop, center });
   }
   const sheet = rim.length && filledArea > area * 0.52;
+  let limited = false;
   if (sheet) {
+    // At diorama scale one nozzle width can be wider than a whole
+    // eyelid or a strip of trim. Bound the offset by the local feature
+    // width. Use a single distance per patch so the two skins stay even.
+    if (player) {
+      const widths = [];
+      for (let i = 0; i < f.length; i += 3) {
+        const a = v[f[i]],
+          b = v[f[i + 1]],
+          c = v[f[i + 2]];
+        widths.push(Math.min(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)));
+      }
+      widths.sort((a, b) => a - b);
+      const limit = Math.max(0.01, widths[Math.floor(widths.length / 2)] * 0.45);
+      limited = thickness > limit;
+      thickness = Math.min(thickness, limit);
+    }
     // A broad boundary (wing membrane, fabric etc.) needs a back and
     // side walls. Keep the centre line fixed and offset only this patch.
     const count = v.length,
@@ -158,11 +175,13 @@ function seal({ vertices: v, tri: f, paint }, thickness) {
     faces: new Uint32Array(f),
     colors: paint,
     sheet,
+    limited,
   };
 }
 
-export async function repair(mesh, length, thickness, masks = [], onFit, textureParents) {
+export async function repair(mesh, length, thickness, masks = [], onFit, textureParents, playerFace) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
+  let limitedSheets = 0;
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
   const objects = [],
@@ -176,10 +195,17 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
     const byFace = new Map(masks.map((p) => [p.face, p]));
     for (const component of components(mesh)) {
       if (solids.length >= 4096) throw Error('Too many parts for a direct union.');
-      const { verts, faces, colors: paint, sheet } = seal(component, thickness);
+      const {
+        verts,
+        faces,
+        colors: paint,
+        sheet,
+        limited,
+      } = seal(component, thickness, playerFace && component.source.some(playerFace));
+      if (limited) limitedSheets++;
       const start = colors.length;
       for (const c of paint) colors.push(c);
-      if (textureParents) {
+      if (textureParents || playerFace) {
         const front = component.source;
         for (let i = 0; i < paint.length; i++)
           sources.push(i < front.length * (sheet ? 2 : 1) ? front[i % front.length] : -1);
@@ -236,6 +262,24 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
     );
     if (textureParents)
       for (const f of keep) textureParents.push(cutColors.has(f) ? -1 : sources[out.faceID[f]]);
+    if (playerFace) {
+      result.limitedSheets = limitedSheets;
+      // Do not let the subsequent local repair undo that protection.
+      const limits = new Float32Array(result.verts.length / 3).fill(Infinity);
+      const { faces, verts } = result;
+      for (let i = 0; i < keep.length; i++) {
+        const source = sources[out.faceID[keep[i]]];
+        if (source == null || source < 0 || !playerFace(source)) continue;
+        for (let j = i * 3; j < i * 3 + 3; j++) {
+          const a = faces[j],
+            b = faces[next(j)];
+          const limit = pos(verts, a).distanceTo(pos(verts, b)) * 0.15;
+          limits[a] = Math.min(limits[a], limit);
+          limits[b] = Math.min(limits[b], limit);
+        }
+      }
+      result.motionLimits = limits;
+    }
     result.removed = mesh.removed;
     if (masks.length) {
       if (result.open || result.bad)
@@ -319,4 +363,131 @@ export function separateContacts({ vertProperties: v, triVerts: f }, length) {
       .add(fan.setLength(amount))
       .toArray(v, 3 * i);
   }
+}
+
+// Original mode preserves source face order and coordinates. Orient neighbours
+// across ordinary shared edges, then patch small, unambiguous convex holes.
+// Never bridge separate shells, cap sheets or guess across a non-manifold seam.
+export function mendSurface(mesh, kept) {
+  const { verts, faces, colors } = mesh;
+  const edges = new Map();
+  const key = (i) => edgeKey(faces[i], faces[next(i)]);
+  for (let i = 0; i < faces.length; i++) {
+    const edge = key(i);
+    if (!edges.has(edge)) edges.set(edge, []);
+    edges.get(edge).push(i);
+  }
+  const winding = new Int8Array(colors.length),
+    fixed = faces.slice();
+  let flipped = 0;
+  for (let start = 0; start < colors.length; start++) {
+    if (winding[start]) continue;
+    const queue = [start];
+    winding[start] = 1;
+    let conflict = false,
+      balance = 0;
+    for (let k = 0; k < queue.length; k++) {
+      const face = queue[k];
+      balance += winding[face];
+      for (let j = 3 * face; j < 3 * face + 3; j++) {
+        const pair = edges.get(key(j));
+        if (pair.length !== 2) continue;
+        const other = pair[0] === j ? pair[1] : pair[0],
+          adjacent = Math.floor(other / 3);
+        const dir = faces[j] === faces[other] ? -winding[face] : winding[face];
+        if (!winding[adjacent]) {
+          winding[adjacent] = dir;
+          queue.push(adjacent);
+        } else if (winding[adjacent] !== dir) conflict = true;
+      }
+    }
+    if (!conflict)
+      for (const face of queue)
+        if (winding[face] * (balance < 0 ? -1 : 1) < 0) {
+          flip(fixed, face * 3);
+          flipped++;
+        }
+  }
+  const rim = new Map(),
+    unsafe = new Set();
+  for (let j = 0; j < fixed.length; j++) {
+    const a = fixed[j],
+      b = fixed[next(j)],
+      count = edges.get(edgeKey(a, b)).length;
+    if (count === 1) {
+      if (rim.has(a)) unsafe.add(a);
+      rim.set(a, { b, face: Math.floor(j / 3) });
+    } else if (count > 2) {
+      unsafe.add(a);
+      unsafe.add(b);
+    }
+  }
+  const patches = [],
+    tints = [],
+    visited = new Set();
+  let filled = 0;
+  for (const start of rim.keys()) {
+    const loop = [];
+    let i = start;
+    while (rim.has(i) && !visited.has(i) && !unsafe.has(i) && loop.length < 8) {
+      visited.add(i);
+      loop.push(i);
+      i = rim.get(i).b;
+    }
+    if (i !== start || loop.length < 3) continue;
+    const adjacent = loop.map((k) => rim.get(k).face);
+    if (new Set(adjacent).size < 3) continue;
+    // Keep a fan only if the entire rim is nearly planar and convex,
+    // with no existing interior diagonals or coincident back faces.
+    const corners = loop.map((k) => pos(verts, k));
+    const normal = new Vector3();
+    let safe = true;
+    for (let j = 0; j < loop.length; j++) {
+      const a = corners[j],
+        b = corners[(j + 1) % loop.length],
+        c = corners[(j + 2) % loop.length];
+      const n = b.clone().sub(a).cross(c.clone().sub(a));
+      if (n.length() < 1e-10) {
+        safe = false;
+        break;
+      }
+      n.normalize();
+      if (j === 0) normal.copy(n);
+      else if (n.dot(normal) < 0.98) {
+        safe = false;
+        break;
+      }
+      if (j >= 2 && j < loop.length - 1 && edges.has(edgeKey(start, loop[j]))) {
+        safe = false;
+        break;
+      }
+    }
+    if (!safe) continue;
+    for (let j = 1; j < loop.length - 1; j++) {
+      patches.push(start, loop[j + 1], loop[j]);
+      tints.push(colors[adjacent[j]]);
+    }
+    filled++;
+  }
+  if (flipped || patches.length) {
+    const joined = new Uint32Array(fixed.length + patches.length);
+    joined.set(fixed);
+    joined.set(patches, fixed.length);
+    const paint = new Uint32Array(colors.length + tints.length);
+    paint.set(colors);
+    paint.set(tints, colors.length);
+    const checked = inspect(expandFaces(verts, joined), false, paint);
+    if (checked.bad <= mesh.bad && checked.open <= mesh.open) {
+      mesh = { ...mesh, faces: joined, colors: paint, open: checked.open, bad: checked.bad };
+      if (kept) {
+        for (let i = 0; i < kept.length; i++) if (fixed[i * 3] !== faces[i * 3]) kept[i] = ~kept[i];
+        for (const _ of tints) kept.push(-2147483648);
+      }
+    } else {
+      flipped = filled = 0;
+      tints.length = 0;
+    }
+  }
+  if (kept && (mesh.removed || flipped || tints.length)) mesh.textureParents = Int32Array.from(kept);
+  return { mesh, flipped, filled };
 }

@@ -13,7 +13,7 @@ Turn **RuneScape 3** and **Old School RuneScape** models into 3D-printable minia
 
 ## Make a miniature
 
-Start with a boss, [build or import your RS3 character](docs/guide.md#import-a-player) or [build an Old School outfit](docs/guide.md#old-school-runescape) from item IDs. Combine models in one scene and save a project to keep working on it later.
+Start with a boss, [build or import your RS3 character](docs/guide.md#import-a-player) or [build an Old School outfit](docs/guide.md#old-school-runescape) by name or item ID. Preview equipment and hairstyles before applying them. Drag whole figures in **Arrange scene** and save a project to keep working on it later.
 
 | Pose your model | Build a custom base |
 | --- | --- |
@@ -33,7 +33,7 @@ Try **Gielinor** or **Old School** in Settings. The sun menu switches between **
 1. Choose **FDM solid** or **SLA resin**. Compare the result with the original and inspect thin walls and loose pieces.
 2. Turn transparent details into physical cutouts. Match colours to filaments or paint details by hand.
 3. For small markings, try [Texture detail](docs/guide.md#fine-texture-detail). For a [split print](docs/guide.md#split-a-connected-print), choose a connector and print its tolerance test.
-4. Export **colour 3MF** or **STL** and check the layers in your slicer. For a textured digital model, use **GLB** or the **OBJ** bundle with Original or Clean.
+4. Export **colour 3MF** or **STL** and check the layers in your slicer. For a textured digital model, use **GLB** or the **OBJ** bundle with **Original**. Enable **Repair mesh issues** for an optional cleanup pass.
 
 ---
 

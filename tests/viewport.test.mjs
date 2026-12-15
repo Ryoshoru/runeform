@@ -94,3 +94,16 @@ test('cape tracing clips transparent pixels and preserves marker offsets and nei
   assert.equal(badge.bad, 0);
   assert.deepEqual(result.xyz.slice(0, 9), xyz.slice(-9));
 });
+
+test('Original repair flips texture corners with winding and colours appended patches after subdivision', () => {
+  const part = { visible: true, colors: [1], layers: [{ ...layer, first: 0 }], maps: { 1: image } };
+  const display = new BufferGeometry();
+  display.setAttribute('position', new Float32BufferAttribute(new Float32Array(72), 3));
+  display.setAttribute('color', new Float32BufferAttribute(new Float32Array(72).fill(0.75), 3));
+  const result = textureGeometry(display, [part], false, 1, null, Int32Array.of(~0, -2147483648));
+  assert.equal(result.geometry.attributes.uv.getX(0), 1);
+  assert.equal(result.geometry.attributes.uv.getX(1), 0.5);
+  assert.equal(result.geometry.attributes.color.getX(12), 0.75);
+  assert.equal(result.materials.length, 2);
+  result.dispose();
+});

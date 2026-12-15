@@ -49,11 +49,14 @@ export function textureGeometry(original, parts, hideMarkers, levels, sourceFace
     parent = 0;
   // All four children touch, so a connected piece always contains
   // either the entire original triangle or none of its subdivisions.
+  let flipped;
   function included() {
     const index = parent++;
     const child = sourceFaces ? sourceFaces[cursor / 3] : cursor / 3;
     const kept = child / 4 ** levels;
-    return index === (textureParents ? textureParents[kept] : kept);
+    const mapped = textureParents ? textureParents[kept] : kept;
+    flipped = mapped < 0;
+    return index === (flipped ? ~mapped : mapped);
   }
   function corner(v) {
     tint.set(v.subarray(0, 4), cursor * 4);
@@ -115,12 +118,31 @@ export function textureGeometry(original, parts, hideMarkers, levels, sourceFace
       for (let j = 0; j < data.length; j += 18, index++)
         if (!skip.has(index) && included()) {
           translucent ||= Math.min(data[j + 3], data[j + 9], data[j + 15]) < 1;
-          textureTriangles(data, j, levels, emit);
+          if (flipped)
+            emitTriangle(
+              data.subarray(j + 6, j + 12),
+              data.subarray(j, j + 6),
+              data.subarray(j + 12, j + 18),
+              levels,
+              emit,
+            );
+          else textureTriangles(data, j, levels, emit);
         }
       group(start, layer, part.maps[layer.id], translucent);
     }
     plain(part.colors.length);
   }
+  const patchStart = cursor;
+  while (
+    cursor < count &&
+    textureParents?.[(sourceFaces?.[cursor / 3] ?? cursor / 3) / 4 ** levels] === -2147483648
+  ) {
+    for (let j = 0; j < 3 * 4 ** levels; j++, cursor++) {
+      tint.set(original.attributes.color.array.subarray(3 * cursor, 3 * cursor + 3), 4 * cursor);
+      tint[4 * cursor + 3] = 1;
+    }
+  }
+  group(patchStart);
   if (cursor !== count) throw Error('Texture coordinates do not match this surface.');
   geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
   geometry.setAttribute('color', new T.BufferAttribute(tint, 4));

@@ -1,19 +1,43 @@
-import { create, action, dialog } from './studio.js';
+import { Plane, Raycaster, Vector3 } from 'three';
+import { figureView } from './figureView.js';
+import { create, action, poseWorkspace } from './studio.js';
 import { bounds } from './geometry.js';
 
 export function arrangeScene(parts, commit) {
-  const { box, content, notice } = dialog('Arrange scene');
   const draft = parts.map((p) => ({ ...p, offset: p.offset.slice() }));
   const groups = [...new Set(draft.filter((p) => p.visible).map((p) => p.group))].map((id) =>
     draft.filter((p) => p.group === id),
   );
+  const { content, notice, stage, close } = poseWorkspace({ name: groups.length + ' models' }, true);
+  const panel = create('div', null, 'ikPanel');
   const selector = create('select');
   selector.setAttribute('aria-label', 'Scene object');
   selector.append(...groups.map((g, i) => new Option(i + 1 + ' · ' + g[0].owner, i)));
-  const canvas = create('canvas');
-  canvas.width = 660;
-  canvas.height = 420;
-  const ctx = canvas.getContext('2d');
+  const view = figureView(stage, true);
+  view.set(groups);
+  stage.classList.add('loaded');
+  const { canvas, camera, orbit, grid } = view;
+  const viewport = stage.parentElement.viewport;
+  const initialGrid = grid.visible,
+    initialWire = document.getElementById('wire').classList.contains('on');
+  let wire = initialWire;
+  view.wire(wire);
+  stage.cameraTools = {
+    frame: (label) => view.frame(viewport.directions[label]),
+    lighting(name) {
+      view.lights.set(name);
+      view.render();
+    },
+    wire(flag) {
+      wire = flag;
+      view.wire(flag);
+    },
+    grid() {
+      grid.visible = !grid.visible;
+      view.render();
+      return grid.visible;
+    },
+  };
   const tools = create('div', null, 'toolRow');
   function extent(group) {
     const poses = [];
@@ -37,63 +61,68 @@ export function arrangeScene(parts, commit) {
       p.offset[2] += z;
     }
   }
-  let scale, cx, cy, handles, drag;
-  function draw(fit = true) {
-    const boxes = groups.map(extent);
-    if (fit) {
-      const { min, size } = bounds(boxes.flatMap((b) => [...b.min, ...b.max]));
-      scale = Math.min(525 / Math.max(1, size[0]), 320 / Math.max(1, size[1]));
-      cx = 330 - (min[0] + size[0] / 2) * scale;
-      cy = 210 + (min[1] + size[1] / 2) * scale;
-    }
-    ctx.clearRect(0, 0, 660, 420);
-    handles = boxes.map(({ min, max, size }, i) => {
-      const x = cx + min[0] * scale,
-        y = cy - max[1] * scale,
-        w = size[0] * scale,
-        h = size[1] * scale;
-      const active = i === Number(selector.value);
-      ctx.strokeStyle = active ? '#69e0c3' : '#889eb8';
-      ctx.lineWidth = active ? 3 : 2;
-      ctx.fillStyle = active ? '#69e0c322' : '#889eb81a';
-      ctx.fillRect(x, y, w, h);
-      ctx.strokeRect(x, y, w, h);
-      const center = [x + w / 2, y + h / 2];
-      ctx.beginPath();
-      ctx.arc(...center, 21, 0, Math.PI * 2);
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.fill();
-      ctx.fillStyle = '#13262f';
-      ctx.font = 'bold 22px Inter';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(i + 1), ...center);
-      return center;
-    });
-  }
-  function at(e) {
+  const ray = new Raycaster(),
+    plane = new Plane(),
+    point = new Vector3();
+  const events = new AbortController();
+  let drag;
+  function aim(e) {
     const r = canvas.getBoundingClientRect();
-    return [((e.clientX - r.left) * 660) / r.width, ((e.clientY - r.top) * 420) / r.height];
+    ray.setFromCamera(
+      { x: (2 * (e.clientX - r.left)) / r.width - 1, y: 1 - (2 * (e.clientY - r.top)) / r.height },
+      camera,
+    );
   }
-  canvas.onpointerdown = (e) => {
-    const xy = at(e);
-    const distances = handles.map(([x, y]) => Math.hypot(x - xy[0], y - xy[1]));
-    if (Math.min(...distances) < 52) selector.value = distances.indexOf(Math.min(...distances));
-    drag = xy;
-    canvas.setPointerCapture(e.pointerId);
-    draw(false);
-  };
-  canvas.onpointermove = (e) => {
-    if (!drag) return;
-    const xy = at(e);
-    shift(groups[+selector.value], (xy[0] - drag[0]) / scale, (drag[1] - xy[1]) / scale);
-    drag = xy;
-    draw(false);
-  };
-  canvas.onpointerup = canvas.onpointercancel = () => {
-    drag = null;
+  function draw(fit = false) {
+    view.update(Number(selector.value));
+    if (fit) view.frame();
+  }
+  const listen = (name, handler) =>
+    canvas.addEventListener(name, handler, { capture: true, signal: events.signal });
+  listen('pointerdown', (e) => {
+    if (drag || e.button !== 0 || !e.isPrimary) return;
+    aim(e);
+    const hit = ray.intersectObjects(view.root.children, false)[0];
+    if (!hit) return;
+    selector.value = hit.object.userData.index;
     draw();
-  };
+    // Hit depth prevents the model jumping under the pointer. In front
+    // and side views drag vertically instead of projecting onto the horizon.
+    const normal = camera.getWorldDirection(new Vector3());
+    if (Math.abs(normal.z) > 0.15) normal.set(0, 0, 1);
+    plane.setFromNormalAndCoplanarPoint(normal, hit.point);
+    drag = { id: e.pointerId, at: hit.point.clone(), group: groups[+selector.value] };
+    orbit.enabled = false;
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+  });
+  listen('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    aim(e);
+    if (!ray.ray.intersectPlane(plane, point)) return;
+    const d = point.clone().sub(drag.at);
+    shift(drag.group, d.x, d.y, d.z);
+    drag.at.copy(point);
+    draw();
+  });
+  function release(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    orbit.enabled = true;
+    canvas.style.cursor = '';
+  }
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(name, release);
+  content.addEventListener(
+    'leave',
+    () => {
+      events.abort();
+      canvas.style.cursor = '';
+      if (grid.visible !== initialGrid) viewport.grid();
+      if (wire !== initialWire) viewport.wire(wire);
+      view.dispose();
+    },
+    { once: true },
+  );
   selector.onchange = () => draw();
   function transform(factor, degrees) {
     const group = groups[+selector.value];
@@ -123,38 +152,38 @@ export function arrangeScene(parts, commit) {
         shift(group, x - min[0], -min[1] - size[1] / 2, -min[2]);
         x += size[0] * 1.12;
       }
-      draw();
+      draw(true);
     }),
     action('Ground all', () => {
       for (const g of groups) shift(g, 0, 0, -extent(g).min[2]);
-      draw();
+      draw(true);
     }),
     action('↶ 15°', () => transform(1, -15)),
     action('↷ 15°', () => transform(1, 15)),
     action('Smaller', () => transform(0.9, 0)),
     action('Larger', () => transform(1 / 0.9, 0)),
   );
-  canvas.className = 'sceneMap';
+
   const option = create('label', null, 'toggle');
   const connect = create('input');
   connect.type = 'checkbox';
   connect.checked = true;
+  const actions = create('div', null, 'ikActions');
+  panel.append(selector, tools, option);
+  content.append(panel, notice, actions);
   option.append(connect, 'Connect on a display base for FDM and SLA');
-  content.append(
-    selector,
-    canvas,
-    tools,
-    option,
+  actions.append(
+    action('Fit view', () => view.frame()),
     action(
       'Apply layout',
       () => {
-        box.close();
+        close();
         commit(draft, connect.checked);
       },
       'tool primary',
     ),
   );
   notice.textContent =
-    'Drag a numbered group from above. Line up separates figures and puts their feet on the ground.';
+    'Drag a figure to move it. Drag empty space to orbit. Use Front or Side to adjust height. Line up separates overlapping figures.';
   draw();
 }
