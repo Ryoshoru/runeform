@@ -27,8 +27,10 @@ const icon = (symbol) =>
     'aria-hidden': 'true',
   });
 
-export function equipmentBuilder(current, query, apply, canAdd, old = false) {
-  const { content, box, notice, active } = dialog((old ? 'Old School' : 'RS3') + ' equipment');
+export function equipmentBuilder(current, query, apply, canAdd, old = false, displayName) {
+  const { content, box, notice, active } = dialog(
+    displayName ? 'Edit outfit · ' + displayName : (old ? 'Old School' : 'RS3') + ' equipment',
+  );
   let body = current?.body ?? 'male',
     gear = current?.gear.slice() ?? [],
     selected = 0,

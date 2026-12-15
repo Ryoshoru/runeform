@@ -1,6 +1,7 @@
 import { Plane, Quaternion, Raycaster, Vector3, Object3D } from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { createElement, Hand, Move3d, Rotate3d, Scaling, Magnet, Focus, Undo2, Redo2 } from 'lucide';
+import { studioHistory } from './studioHistory.js';
 import { studioMapping } from './framing.js';
 import { withoutMarkers } from './geometry.js';
 import { figureView } from './figureView.js';
@@ -51,9 +52,8 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     const p = pivots[index];
     return (center ? p.center : p.base).clone().applyMatrix4(partMatrix(group()[0])).toArray();
   }
-  const history = [transforms(draft)];
-  let cursor = 0,
-    index = 0,
+  let placement = transforms(draft);
+  let index = 0,
     current,
     focus,
     version = 0,
@@ -61,6 +61,44 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     snap = false;
   const group = () => groups[index];
   const id = () => group()[0].group;
+  const history = studioHistory((entry, state) => {
+    if (
+      stage.classList.contains('ikPlaying') ||
+      current?.dragging?.() ||
+      stage.inert ||
+      (content.dataset.tab !== 'Objects' && !current?.snapshot)
+    )
+      return false;
+    if (entry.type === 'placement') {
+      if (content.dataset.tab !== 'Objects' && !mount('Objects', entry.index)) return false;
+      placement = state;
+      restore(draft, state);
+      current.pick(entry.index);
+      return true;
+    }
+    if (index === entry.index && current.recall) {
+      content.dataset.tab = entry.tab;
+      workspace.sync();
+      current.recall(state, entry.joint);
+      return true;
+    }
+    return mount(entry.tab, entry.index, { state, joint: entry.joint });
+  });
+  function shortcuts(e) {
+    if (
+      !(e.ctrlKey || e.metaKey) ||
+      e.altKey ||
+      e.defaultPrevented ||
+      !['z', 'y'].includes(e.key.toLowerCase()) ||
+      document.querySelector('dialog[open]') ||
+      e.target.matches('textarea,input:not([type=range]):not([type=checkbox]),[contenteditable=true]')
+    )
+      return;
+    e.preventDefault();
+    history.travel(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1);
+  }
+  document.addEventListener('keydown', shortcuts);
+  workspace.cleanup = () => document.removeEventListener('keydown', shortcuts);
   const choices = new Map();
   if (options.length) choices.set(0, options);
   const bounds = extent(draft),
@@ -107,7 +145,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     try {
       storePose();
     } catch (e) {
-      notice.textContent = e.message;
+      notice.textContent = group()[0].owner + ' · ' + e.message;
       return;
     }
     close();
@@ -123,7 +161,8 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     index = i;
     selector.value = i;
     const m = actors[id()];
-    panelTitle.textContent = multi ? 'Scene · ' + groups.length : m.name;
+    panelTitle.textContent = multi ? 'Scene · ' + groups.length : group()[0].owner;
+    selector.title = group()[0].owner;
     const canPose = ['npc', 'player'].includes(m.kind) && m.choices[m.variant] === 'Body';
     for (const b of tabs.children)
       if (b.value !== 'Objects') {
@@ -132,7 +171,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       }
     return canPose;
   }
-  function mount(tab, i = index) {
+  function mount(tab, i = index, recall) {
     if (current) {
       if (
         stage.classList.contains('ikPlaying') ||
@@ -143,7 +182,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       try {
         storePose();
       } catch (e) {
-        notice.textContent = e.message;
+        notice.textContent = group()[0].owner + ' · ' + e.message;
         return false;
       }
       content.dispatchEvent(new Event('leave'));
@@ -165,6 +204,27 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     const context = {
       group: group(),
       groups,
+      history,
+      joint: recall?.joint,
+      recordPose: (before, after, label, joint) => {
+        const frame = after.sequence.startsWith('rest-')
+          ? ''
+          : ' · ' +
+            (before.sequence === after.sequence && before.percent !== after.percent
+              ? before.percent + '% → '
+              : '') +
+            after.percent +
+            '%';
+        history.add({
+          type: 'pose',
+          index: i,
+          tab: content.dataset.tab,
+          joint,
+          before,
+          after,
+          label: label + ' · ' + groups[i][0].owner + frame,
+        });
+      },
       focus,
       gridSize,
       gridPosition,
@@ -196,11 +256,11 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
             ...p,
             visible: group().some((q) => q.index === j && q.visible),
           }));
-          posing(body, poses[key], apply, list, getClip, source, current);
+          posing(body, recall?.state ?? poses[key], apply, list, getClip, source, current);
         } catch (e) {
           if (!active()) return;
           mount('Objects');
-          notice.textContent = e.message;
+          notice.textContent = group()[0].owner + ' · ' + e.message;
         }
       }
       start();
@@ -276,23 +336,21 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
           syncFields();
         });
     };
-    function record() {
+    function record(action, all = false) {
       const next = transforms(draft);
       if (next.some((row) => row.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6))) {
-        restore(draft, history[cursor]);
-        notice.textContent = 'Position is outside the scene limits.';
-      } else if (!equal(next, history[cursor])) {
-        history.splice(cursor + 1);
-        history.push(next);
-        if (history.length > 60) history.shift();
-        cursor = history.length - 1;
+        restore(draft, placement);
+        notice.textContent = group()[0].owner + ' · Position is outside the scene limits.';
+      } else {
+        history.add({
+          type: 'placement',
+          index,
+          label: all ? action : action + ' · ' + group()[0].owner,
+          before: placement,
+          after: next,
+        });
+        placement = next;
       }
-      refresh();
-    }
-    function travel(step) {
-      if (!history[cursor + step] || drag || start) return;
-      cursor += step;
-      restore(draft, history[cursor]);
       refresh();
     }
     function icon(parent, glyph, label, fn) {
@@ -303,8 +361,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       parent.append(b);
       return b;
     }
-    const undo = icon(top, Undo2, 'Undo placement (Ctrl+Z)', () => travel(-1));
-    const redo = icon(top, Redo2, 'Redo placement (Ctrl+Y)', () => travel(1));
+    history.bind(icon(top, Undo2, 'Undo'), icon(top, Redo2, 'Redo'));
     const controls = [
       ['drag', Hand, 'Drag on ground (G)'],
       ['translate', Move3d, 'Move on axes (T)'],
@@ -356,7 +413,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
           shift(g, ...delta);
         } else if (k < 6) setRotation(g, actorPivot(true), ['pitch', 'roll', 'angle'][k - 3], n);
         else transform(g, actorPivot(), 0, n / 100 / g[0].factor);
-        record();
+        record(k < 3 ? 'move' : k < 6 ? 'rotation' : 'scale');
       };
       label.append(input);
       fields.append(label);
@@ -378,8 +435,6 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       target.position.fromArray(pivot);
       target.quaternion.identity();
       target.scale.setScalar(1);
-      undo.disabled = cursor === 0;
-      redo.disabled = cursor === history.length - 1;
       syncFields();
       view.update(index);
     }
@@ -392,7 +447,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     tools.append(
       action('Ground', () => {
         shift(group(), 0, 0, floor - extent(group()).min[2]);
-        record();
+        record('ground');
       }),
       action('Frame selected', () => view.frame(null, index)),
     );
@@ -405,12 +460,12 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
           shift(g, x - min[0], bounds.pivot[1] - min[1] - size[1] / 2, floor - min[2]);
           x += size[0] * 1.12;
         }
-        record();
+        record('line up all models', true);
         view.frame();
       }),
       action('Ground all', () => {
         for (const g of groups) shift(g, 0, 0, floor - extent(g).min[2]);
-        record();
+        record('ground all models', true);
       }),
     );
     panel.append(
@@ -467,7 +522,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
     gizmo.addEventListener('mouseUp', () => {
       start = null;
       orbit.enabled = true;
-      record();
+      record(mode === 'rotate' ? 'rotation' : mode === 'scale' ? 'scale' : 'move');
     });
     // Hover highlights only need a render. Avoid recalculating the
     // selected bounds and overwriting a field while it is being typed.
@@ -530,7 +585,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       drag = null;
       orbit.enabled = true;
       canvas.style.cursor = '';
-      record();
+      record('move');
     }
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(name, release);
     workspace.box.addEventListener(
@@ -538,13 +593,7 @@ export function editScene({ parts, actors, states, options, getClip, query, comm
       (e) => {
         if (e.target.matches('input,select') || drag || start || e.altKey) return;
         const k = e.key.toLowerCase();
-        if (e.metaKey || e.ctrlKey) {
-          if (['z', 'y'].includes(k)) {
-            e.preventDefault();
-            travel(e.shiftKey || k === 'y' ? 1 : -1);
-          }
-          return;
-        }
+        if (e.metaKey || e.ctrlKey) return;
         if (k === 'f') view.frame(null, index);
         const next = { g: 'drag', t: 'translate', r: 'rotate', s: 'scale' }[k];
         if (next) change(next);

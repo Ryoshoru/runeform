@@ -1,3 +1,4 @@
+import { validDisplayName } from './groupNames.js';
 import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
 
@@ -62,6 +63,7 @@ export function checkProject(p) {
   )
     throw Error('Invalid character pose.');
   for (const m of p.models) {
+    if (!m || !validDisplayName(m.displayName)) throw Error('Invalid assembly group name.');
     if (
       !['player', 'npc', 'loc', 'model', 'item'].includes(m.kind) ||
       !Number.isInteger(m.variant) ||
@@ -152,7 +154,7 @@ export function projectHistory() {
     const initial = !last;
     last = json;
     history.splice(++index);
-    history.push(json);
+    history.push({ json, name: data.name });
     if (history.length > 18) {
       history.shift();
       index--;
@@ -182,7 +184,7 @@ export function projectHistory() {
         checkProject(data);
         if (i != null) {
           index = i;
-          last = history[index];
+          last = history[index].json;
           persist('last', data);
         }
         box.close();
@@ -202,10 +204,16 @@ export function projectHistory() {
       }
       picker.value = '';
     };
-    const undo = action('Undo', () => read(JSON.parse(history[index - 1]), index - 1));
-    const redo = action('Redo', () => read(JSON.parse(history[index + 1]), index + 1));
+    const undo = action('Undo', () => read(JSON.parse(history[index - 1].json), index - 1));
+    const redo = action('Redo', () => read(JSON.parse(history[index + 1].json), index + 1));
     undo.disabled = index <= 0;
     redo.disabled = index >= history.length - 1;
+    undo.title = undo.disabled
+      ? 'Nothing to undo'
+      : 'Undo project change · Restore ' + history[index - 1].name;
+    redo.title = redo.disabled
+      ? 'Nothing to redo'
+      : 'Redo project change · Restore ' + history[index + 1].name;
     file.hidden = !snapshot;
     tools.append(
       file,

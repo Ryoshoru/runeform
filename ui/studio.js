@@ -175,6 +175,7 @@ export function poseWorkspace(model) {
     if (!active()) return;
     document.removeEventListener('keydown', escape);
     content.dispatchEvent(new Event('leave'));
+    workspace.cleanup?.();
     workspace.restoreCamera?.();
     for (const node of inactive) node.inert = false;
     stage.remove();
@@ -229,7 +230,7 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     },
     finish(percent) {
       frame = percent;
-      draw();
+      draw('change frame');
     },
     error(e) {
       previewing(false);
@@ -254,7 +255,16 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     version = 0,
     sequence;
   let frames;
-  let series = 0;
+  let series = 0,
+    previous;
+  const owner = workspace.context.group[0].owner;
+  // Store only the recipe and joint adjustments. Sampled meshes and clips
+  // stay in the renderer and its existing bounded cache.
+  function remember(label, joint) {
+    const next = { sequence, percent: frame, edit: structuredClone(edits) };
+    if (previous && label) workspace.context.recordPose(previous, next, label, joint);
+    previous = next;
+  }
   try {
     view = poseView(
       stage,
@@ -262,8 +272,9 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
       box,
       create,
       action,
-      (studio) => {
+      (studio, label, joint) => {
         edits.studio = studio;
+        if (label) remember(label, joint);
       },
       workspace.context,
     );
@@ -295,7 +306,7 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     const data = clip.sample(percent, edit, live);
     return { ...data, parts: data.parts.map((p) => ({ ...p, xyz: p.xyz.slice() })) };
   }
-  async function draw() {
+  async function draw(label, joint) {
     const seq = ++version;
     player.cancel();
     previewing(false);
@@ -312,7 +323,8 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
       if (!active() || seq !== version) return;
       const track = await getClip(model, sequence);
       if (!active() || seq !== version) return;
-      view.load({ ...data, frame }, sourceParts, edits.studio);
+      view.load({ ...data, frame }, sourceParts, edits.studio, joint);
+      remember(label, joint);
       player.set(sequence === original ? null : track, frame);
       panel.querySelector('.poseTimeline').inert = false;
       again.hidden = !edits.rotations && !edits.goal;
@@ -337,19 +349,19 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
       if (active() && version === seq) {
         workspace.tabs.inert = false;
         content.classList.add('ikError');
-        notice.textContent = e.message;
+        notice.textContent = owner + ' · ' + e.message;
         if (edits.studio)
           notice.append(
             ' ',
             action('Load unedited frame', () => {
               edits = {};
-              draw();
+              draw('clear pose edits');
             }),
           );
       }
     }
   }
-  async function load(next, percent = 35, edit = {}) {
+  async function load(next, percent = 35, edit = {}, label, joint) {
     sequence = selector.value = String(next);
     row.hidden = strip.hidden = sequence === original;
     frame = percent;
@@ -360,7 +372,7 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     frames = cached?.sequence === sequence && visible === cached.visible ? cached.frames : new Map();
     poseStrips.set(model, { sequence, visible, frames });
     strip.replaceChildren();
-    await draw();
+    await draw(label, joint);
     if (token !== series || sequence === original) return;
     for (const f of [0, 20, 40, 60, 80, 100]) {
       if (!active() || token !== series) return;
@@ -378,7 +390,7 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
         }
         const b = action(f + '%', () => {
           frame = f;
-          draw();
+          draw('change frame');
         });
         b.value = f;
         b.prepend(frames.get(f));
@@ -395,7 +407,7 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
       if (![...selector.options].some((o) => o.value === p.sequence)) continue;
       const group = create('div', null, 'toolRow');
       group.append(
-        action(p.label, () => load(p.sequence, p.percent, p.edit)),
+        action(p.label, () => load(p.sequence, p.percent, p.edit, 'apply favourite')),
         action('×', () => {
           fav.splice(i, 1);
           persist(key, fav);
@@ -421,11 +433,12 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
   tools.firstElementChild.prepend(createElement(Check));
   again = action('Clear legacy rotations', () => {
     edits = { studio: edits.studio };
-    draw();
+    draw('clear legacy rotations');
   });
   again.hidden = !state.edit?.rotations && !state.edit?.goal;
   panel.querySelector('.ikControls').append(again);
-  selector.onchange = () => load(selector.value);
+  selector.onchange = () =>
+    load(selector.value, 35, {}, 'change animation to ' + selector.selectedOptions[0].text.split(' · ')[0]);
   tools.inert = true;
   notice.textContent = 'Reading pose list…';
   selector.append(
@@ -433,7 +446,20 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
     ...options.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
   );
   favorites();
-  load(state.sequence || original, state.percent, state.edit);
+  workspace.dragging = () => view.dragging();
+  workspace.recall = (saved, joint) => {
+    const { studio, ...legacy } = edits;
+    const { studio: pose, ...other } = saved.edit;
+    if (
+      sequence === saved.sequence &&
+      frame === saved.percent &&
+      JSON.stringify(legacy) === JSON.stringify(other)
+    ) {
+      view.restore(pose, joint);
+      remember();
+    } else load(saved.sequence, saved.percent, saved.edit, undefined, joint);
+  };
+  load(state.sequence || original, state.percent, state.edit, undefined, workspace.context.joint);
 }
 
 export function wardrobe(model, wear, query) {

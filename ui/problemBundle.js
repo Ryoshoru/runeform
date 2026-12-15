@@ -21,7 +21,7 @@ export function projectForReport(project, includePrivate) {
   if (player && !includePrivate) return null;
   return {
     ...project,
-    name: player ? 'Player' : project.name,
+    name: player ? 'Player' : project.models.some((m) => m.displayName) ? 'Scene' : project.name,
     models: project.models.map(({ kind, id, variant, appearance, equipment }) =>
       kind === 'player' ? { kind, id: 'avatar', variant, appearance, equipment } : { kind, id, variant },
     ),

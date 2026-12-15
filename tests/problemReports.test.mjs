@@ -17,6 +17,17 @@ function snapshot(id) {
   };
 }
 
+test('report recipes omit scene aliases without changing the saved project', () => {
+  const s = snapshot(50);
+  s.project.name = 'Juno + Kira';
+  s.project.models[0].displayName = 'Juno';
+  const issue = makeIssue(s, 'A warning', false, false);
+  const recipe = JSON.parse(strFromU8(issue.files['project.runeform']));
+  assert.equal(recipe.name, 'Scene');
+  assert.equal(recipe.models[0].displayName, undefined);
+  assert.equal(s.project.models[0].displayName, 'Juno');
+});
+
 test('batch ZIP gives each issue its own project, description and optional images', () => {
   const first = snapshot(50);
   const a = makeIssue(first, '  Wing detail  ', false, true);

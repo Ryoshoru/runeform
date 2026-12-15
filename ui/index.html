@@ -172,7 +172,7 @@
               <div id="posing" hidden>
                 <span id="poseLoading" class="helper" role="status">Loading poses…</span>
                 <button id="findPoses" class="tool" hidden>Retry loading poses</button>
-                <label id="poseChoice" class="row" hidden>Pose<select id="sequence"></select></label>
+                <label id="poseChoice" class="row" hidden><span id="poseOwner">Pose</span><select id="sequence"></select></label>
                 <div id="poseTime" class="poseTimeline" hidden>
                   <button class="icon" id="playPose" aria-label="Play animation"></button>
                   <input type="range" min="0" max="100" step="0.1" value="35" id="percent" aria-label="Pose position" />
@@ -453,7 +453,7 @@
               <div id="check" hidden>
                 <i data-lucide="activity"></i>
                 <div>
-                  <b id="verdict"></b><span id="detail"></span>
+                  <b id="verdict"></b><span id="meshScope" hidden></span><span id="detail"></span>
                   <button id="reviewPieces" hidden>Review loose pieces</button>
                 </div>
               </div>
@@ -788,7 +788,7 @@
         or rotate it (R). Orbit on empty space. Press F to reframe. Pin feet holds the current stance. Plant feet
         tries to lower a raised foot. Use pose applies your changes before print processing.
         In Objects, drag a whole figure (G), move along axes (T), rotate (R) or scale uniformly (S).
-        Select a figure and switch to Pose to edit its joints. Apply scene commits all changes together.
+        Select a figure and switch to Pose to edit its joints. Undo and Redo follow the last edit across figures and modes. Hover over the buttons to see the action and figure. Apply scene commits all changes together.
         On phones, switch between Objects, Motion and Joints. Collapse the panel for a larger 3D view.
       </p>
       <p>

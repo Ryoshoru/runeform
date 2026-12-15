@@ -5043,7 +5043,7 @@ body.sculpting #stage > .paneToggle {
 .assemblyTitle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 .assemblyGroup {
@@ -5051,7 +5051,7 @@ body.sculpting #stage > .paneToggle {
   top: 0;
   z-index: 1;
   background: var(--well);
-  padding: 5px;
+  padding: 5px 3px;
   border-radius: 6px;
   margin-top: 5px;
 }
@@ -5073,6 +5073,50 @@ body.sculpting #stage > .paneToggle {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.assemblyGroup .icon {
+  flex: none;
+  width: 28px;
+  height: 30px;
+  padding: 5px;
+}
+.assemblyGroup .icon svg {
+  width: 15px;
+  height: 15px;
+}
+.assemblyGroup .groupName {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 6px;
+  font-size: 13px;
+}
+#modelHeader h1.sceneName, .assemblyTitle span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#poseChoice.namedPose {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 5px;
+}
+#poseChoice.namedPose select {
+  width: 100%;
+}
+#poseChoice.namedPose #poseOwner, #meshScope {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#poseChoice.namedPose #poseOwner {
+  color: var(--muted);
+}
+#meshScope {
+  margin-top: 5px;
+}
 .assemblyTitle small {
   flex: none;
   color: var(--muted);
@@ -5085,7 +5129,7 @@ body.sculpting #stage > .paneToggle {
   flex: none;
   font-size: 11px;
   min-height: 30px;
-  padding: 4px 7px;
+  padding: 4px 5px;
   color: var(--accent);
 }
 body:not(.compact) #parts:has(.assemblyGroup ~ .assemblyGroup),

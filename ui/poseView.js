@@ -149,13 +149,13 @@ export function poseView(host, panel, box, create, action, changed, context) {
       legs.map((n) => n.gap),
       limits.checked,
     );
-    commit();
+    commit('plant feet');
   });
-  const undo = button('Undo', () => travel(-1)),
-    redo = button('Redo', () => travel(1));
+  const undo = button('Undo'),
+    redo = button('Redo');
   const reset = button('Reset edits', () => {
     rig.load();
-    commit();
+    commit('reset pose edits');
   });
   const bend = create('input');
   bend.type = 'range';
@@ -184,6 +184,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
   icon(rotate, Rotate3d, 'Rotate (R)');
   icon(undo, Undo2, 'Undo (Ctrl+Z)');
   icon(redo, Redo2, 'Redo (Ctrl+Y)');
+  context.history.bind(undo, redo);
   modes.className = 'ikModes toolbar';
   modes.setAttribute('role', 'toolbar');
   modes.setAttribute('aria-label', 'Pose tools');
@@ -243,8 +244,6 @@ export function poseView(host, panel, box, create, action, changed, context) {
     drag,
     preferred = 'move',
     mode = 'move',
-    stack,
-    cursor,
     checking,
     automatic = false,
     timer,
@@ -364,8 +363,6 @@ export function poseView(host, panel, box, create, action, changed, context) {
     const legs = footNodes();
     feet.hidden = !legs.length;
     feet.textContent = legs.every((n) => n.pin) ? 'Unpin feet' : 'Pin feet';
-    undo.disabled = cursor <= 0;
-    redo.disabled = cursor >= stack.length - 1;
     symmetry.disabled = !chosen.twin;
     symmetry.parentElement.title = chosen.twin
       ? 'Mirror changes to ' + name(chosen.twin)
@@ -432,6 +429,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     refresh();
   }
   select.onchange = () => choose(rig.index.get(+select.value));
+  const warning = (text) => context.group[0].owner + ' · ' + text;
   let warningsText = '';
   function update() {
     for (const p of parts) deform(p.xyz, p.weights, rig.index, p.output);
@@ -455,7 +453,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       }
     }
     plant.hidden = !raised || !footNodes().every((n) => n.two && n.sole.length);
-    report.textContent = warningsText = warnings.join(' · ');
+    report.textContent = warningsText = warnings.length ? warning(warnings.join(' · ')) : '';
     render();
   }
   function scan() {
@@ -497,43 +495,33 @@ export function poseView(host, panel, box, create, action, changed, context) {
         report.textContent +=
           (report.textContent ? ' · ' : '') +
           (data.hits.length
-            ? data.hits.length + ' faces in new crossings (red)'
+            ? warning(data.hits.length + ' faces in new crossings (red)')
             : 'No new crossings detected');
         render();
       };
       checking.postMessage({ poseScan: true, original: parts.map((p) => p.xyz), positions });
     }, 250);
   }
-  function record() {
-    const s = { ...rig.save(), frame: sampleFrame };
-    if (JSON.stringify(s) !== JSON.stringify(stack[cursor])) {
-      stack.splice(cursor + 1);
-      stack.push(s);
-      if (stack.length > 60) stack.shift();
-      cursor = stack.length - 1;
-    }
-  }
-  function commit(push = true) {
-    if (push) record();
+  function commit(label) {
+    const state = { ...rig.save(), frame: sampleFrame };
     drag = null;
     bend.value = 0;
     goal.hidden = true;
     orbit.enabled = true;
-    rig.load(stack[cursor]);
-    const state = stack[cursor];
+    rig.load(state);
     changed(
       state.turns.length || state.pins.length || state.shift.some(Boolean)
         ? { ...state, limits: limits.checked }
         : undefined,
+      label,
+      chosen.id,
     );
     update();
     refresh();
     scan();
   }
-  function travel(d) {
-    if (!stack[cursor + d] || drag) return;
-    cursor += d;
-    commit(false);
+  function finishJoint() {
+    if (drag) commit((mode === 'rotate' ? 'rotate ' : 'move ') + name(chosen));
   }
   function togglePin(list) {
     const enable = !list.every((n) => n.pin);
@@ -542,7 +530,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       n.lock = n.world.clone();
     }
 
-    commit();
+    commit((enable ? 'pin ' : 'unpin ') + (list.length === 1 ? name(list[0]) : 'feet'));
   }
   function start() {
     clearTimeout(timer);
@@ -570,19 +558,19 @@ export function poseView(host, panel, box, create, action, changed, context) {
     rig.pins(limits.checked);
     update();
     if (point && point.distanceTo(chosen.pos) > size * 0.005)
-      report.textContent = 'Target beyond reach. Limb length preserved.';
+      report.textContent = warning('Target beyond reach. Limb length preserved.');
   }
   bend.oninput = () => {
     if (!drag) start();
     change(drag.from, null, +bend.value * radians);
   };
-  bend.onchange = () => commit();
+  bend.onchange = () => commit('bend ' + name(chosen));
   gizmo.addEventListener('mouseDown', start);
   gizmo.addEventListener('objectChange', () => {
     if (drag)
       change(mode === 'translate' ? target.position : null, mode === 'rotate' ? target.quaternion : null);
   });
-  gizmo.addEventListener('mouseUp', () => commit());
+  gizmo.addEventListener('mouseUp', finishJoint);
   function handle(n) {
     const dot = create('button', null, 'ikDot');
     dot.type = 'button';
@@ -640,10 +628,13 @@ export function poseView(host, panel, box, create, action, changed, context) {
       change(p);
     };
     dot.onpointerup = (e) => {
-      if (drag?.pointer === e.pointerId) commit();
+      if (drag?.pointer === e.pointerId) finishJoint();
     };
     dot.onpointercancel = (e) => {
-      if (drag?.pointer === e.pointerId) commit(false);
+      if (drag?.pointer === e.pointerId) {
+        rig.load(drag.saved);
+        commit();
+      }
     };
     dot.onclick = (e) => {
       if (!e.detail) choose(n);
@@ -660,10 +651,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       e.target.matches('input,select')
     )
       return;
-    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
-      e.preventDefault();
-      travel(e.shiftKey || e.key.toLowerCase() === 'y' ? 1 : -1);
-    } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
       const key = e.key.toLowerCase();
       if (key === 'r') setMode('rotate');
       if (key === 't') setMode('translate');
@@ -673,7 +661,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
   }
   box.addEventListener('keydown', key);
   let updateMask;
-  function load(data, source, saved) {
+  function load(data, source, saved, joint) {
     drag = null;
     goal.hidden = true;
     orbit.enabled = true;
@@ -789,14 +777,13 @@ export function poseView(host, panel, box, create, action, changed, context) {
     );
     sampleFrame = data.frame;
     chosen = null;
-    stack = [];
-    cursor = -1;
     resize();
     if (previous == null && !context.focus)
       frame(vector().fromArray(viewport.direction()).transformDirection(worldToLocal).toArray());
     host.classList.add('loaded');
     choose(
-      (keep && rig.index.get(previous)) ||
+      rig.index.get(joint) ||
+        (keep && rig.index.get(previous)) ||
         options.find((n) => n.label === 'Left hand' || n.label === 'Centre head') ||
         options.find((n) => n.two) ||
         options[0],
@@ -815,6 +802,13 @@ export function poseView(host, panel, box, create, action, changed, context) {
   }
   return {
     load,
+    dragging: () => !!drag,
+    restore(saved, joint) {
+      rig.load(saved);
+      limits.checked = saved?.limits !== false;
+      if (rig.index.has(joint)) chosen = rig.index.get(joint);
+      commit();
+    },
     reportFrame() {
       cancelAnimationFrame(pendingRender);
       drawScene();

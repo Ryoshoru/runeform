@@ -4,6 +4,7 @@ import { movable, resetTools } from './movable.js';
 import { isEmblem } from './emblems.js';
 import { clips, timeline } from './timeline.js';
 import { projectHistory, fields, settings, checkProject } from './projects.js';
+import { cleanName, groupNames, nameLimit, sceneTitle } from './groupNames.js';
 import { editScene } from './scene.js';
 import { placeBeside, poseParts } from './layout.js';
 import { spoolEditor, closestSpools } from './filaments.js';
@@ -24,6 +25,7 @@ import {
   Columns2,
   Settings,
   Pencil,
+  Check,
   FolderOpen,
   Maximize2,
   Minimize2,
@@ -1032,6 +1034,7 @@ function buildPlayer(group) {
         : load('avatar', append, 0, 'player', { appearance }),
     !!parts.length && sources.length < 32,
     document.body.classList.contains('oldschool'),
+    editing ? parts.find((p) => p.group === group).owner : undefined,
   );
 }
 $('buildRS3').onclick = () => buildPlayer();
@@ -1111,18 +1114,6 @@ function showAssembly() {
   $('partPanel').open =
     model.kind === 'player' || parts.some((p) => (!p.visible && !p.defaultHidden) || p.group !== 0 || p.edit);
   $('scroll').scrollTop = 0;
-  show(
-    'identity',
-    model.kind === 'player'
-      ? model.oldschool
-        ? 'Player · OSRS'
-        : 'Player · RS3'
-      : names[model.kind] + ' · ' + model.id,
-  );
-  show('name', model.name);
-  $('name').title = model.name;
-  show('mobileName', model.name);
-
   $('variant').replaceChildren(...model.choices.map((name, i) => new Option(name, i)));
   $('variant').value = model.variant;
   $('variant').hidden =
@@ -1145,7 +1136,7 @@ const projects = projectHistory();
 function capture() {
   return {
     version: 1,
-    name: model.name,
+    name: assemblyName,
     source: $('source').value,
     models: sources,
     preset,
@@ -1192,7 +1183,9 @@ function pickModel(id, variant = 0, category = kind, label) {
     'replaceText',
     'Loading ' +
       (label || names[category] + ' #' + id) +
-      ' will replace the current models and edits. Add it instead to keep this scene.',
+      ' will replace “' +
+      assemblyName +
+      '” and its edits. Add it instead to keep this scene.',
   );
   box.onclose = () => {
     if (box.returnValue === 'replace') open(false);
@@ -1241,15 +1234,22 @@ async function restoreProject(data) {
         variant,
         extra: models.length ? 1 : 0,
         ...(kind === 'player' ? { name: name || '', appearance, equipment: equipment || '[]' } : {}),
+      }).catch((e) => {
+        throw Error((entry.displayName || 'Model ' + (models.length + 1)) + ' · ' + e.message);
       });
       if (kind === 'player') m.profileName = name;
       models.push(m);
     }
     const primary = models[0];
+    const labels = groupNames(
+      models,
+      data.models,
+      models.map((_, i) => i),
+    );
     const assembled = models.map((m, i) => modelParts(m, i));
     const next = data.parts.map((p) => {
       const part = assembled[p.group]?.[p.index];
-      if (!part || part.id !== p.id) throw Error('This assembly no longer matches the original cache.');
+      if (!part || part.id !== p.id) throw Error(labels[p.group] + ' no longer matches the original cache.');
       return {
         ...part,
         visible: p.visible,
@@ -1263,17 +1263,21 @@ async function restoreProject(data) {
     });
     let options, restoredClip;
     if (data.pose?.sequence) {
-      const { kind, id } = primary;
-      const params = { kind, id, source: data.source, ...(primary.rigKey ? { rig: primary.rigKey } : {}) };
-      options = await api('poses', params);
-      const { sequence, percent, edit } = data.pose;
-      restoredClip = await getClip(primary, sequence, data.source);
-      const posed = restoredClip.sample(percent, edit);
-      poseParts(
-        next.filter((p) => p.group === 0),
-        posed,
-        primary,
-      );
+      try {
+        const { kind, id } = primary;
+        const params = { kind, id, source: data.source, ...(primary.rigKey ? { rig: primary.rigKey } : {}) };
+        options = await api('poses', params);
+        const { sequence, percent, edit } = data.pose;
+        restoredClip = await getClip(primary, sequence, data.source);
+        const posed = restoredClip.sample(percent, edit);
+        poseParts(
+          next.filter((p) => p.group === 0),
+          posed,
+          primary,
+        );
+      } catch (e) {
+        throw Error(labels[0] + ' · ' + e.message);
+      }
     }
     const saved = models.map((m, i) =>
       i ? (data.companionPoses?.[i - 1] ?? { sequence: '', percent: 35 }) : null,
@@ -1281,12 +1285,16 @@ async function restoreProject(data) {
     for (let i = 1; i < models.length; i++) {
       const state = saved[i];
       if (!state.sequence) continue;
-      const clip = await getClip(models[i], state.sequence, data.source);
-      poseParts(
-        next.filter((p) => p.group === i),
-        clip.sample(state.percent, state.edit),
-        models[i],
-      );
+      try {
+        const clip = await getClip(models[i], state.sequence, data.source);
+        poseParts(
+          next.filter((p) => p.group === i),
+          clip.sample(state.percent, state.edit),
+          models[i],
+        );
+      } catch (e) {
+        throw Error(labels[i] + ' · ' + e.message);
+      }
     }
     actors = models;
     companionPoses = saved;
@@ -1564,12 +1572,17 @@ function playerInfo(m) {
 function editPlayer(group) {
   const player = players[group];
   if (player.outfit) return buildPlayer(group);
-  wardrobe(player, (ids) => replacePlayer(group, { ...sources[group], equipment: JSON.stringify(ids) }), api);
+  wardrobe(
+    player,
+    (ids) => replacePlayer(group, { ...profile(actors[group]), equipment: JSON.stringify(ids) }),
+    api,
+  );
 }
 async function replacePlayer(group, extra) {
   if (busy) return;
   closeCompare();
-  block('Updating outfit…');
+  const label = parts.find((p) => p.group === group).owner;
+  block('Updating ' + label + '…');
   try {
     const data = await api('model', {
       kind: 'player',
@@ -1623,7 +1636,8 @@ async function replacePlayer(group, extra) {
     actors[group] = data;
     if (group && !posed) companionPoses[group] = { sequence: '', percent: 35 };
     players[group] = playerInfo(data);
-    sources[group] = { kind: 'player', id: 'avatar', variant: 0, ...profile(data) };
+    const { displayName } = sources[group];
+    sources[group] = { kind: 'player', id: 'avatar', variant: 0, ...profile(data), displayName };
     if (!group) {
       model = data;
       if (posed) track = posed;
@@ -1632,8 +1646,9 @@ async function replacePlayer(group, extra) {
     showAssembly();
     processMesh(true);
   } catch (e) {
-    fail(e);
-    return e;
+    const error = new Error(label + ' · ' + e.message);
+    fail(error);
+    return error;
   }
 }
 function setupPose(options) {
@@ -1747,6 +1762,87 @@ function syncStudio() {
   const visible = parts.filter((p) => p.visible);
   $('poseStudio').hidden = !visible.length || (!availablePoses.length && actors.length < 2);
 }
+let assemblyName = '';
+function updateIdentity(grouped) {
+  const ids = [...grouped.keys()];
+  const labels = groupNames(actors, sources, ids);
+  ids.forEach((id, i) => {
+    for (const p of grouped.get(id)) p.owner = labels[i];
+  });
+  const multi = ids.length > 1,
+    primary = actors[ids[0]];
+  assemblyName = sceneTitle(labels);
+  show(
+    'identity',
+    multi
+      ? 'Scene · ' + ids.length + ' models'
+      : primary.kind === 'player'
+        ? primary.oldschool
+          ? 'Player · OSRS'
+          : 'Player · RS3'
+        : names[primary.kind] + ' · ' + primary.id,
+  );
+  show('name', assemblyName);
+  $('name').title = labels.join(' + ');
+  $('name').classList.toggle('sceneName', multi);
+  show('mobileName', assemblyName);
+  show('poseOwner', multi ? 'Pose · ' + (labels[ids.indexOf(0)] ?? '') : 'Pose');
+  $('poseChoice').classList.toggle('namedPose', multi);
+  const included = ids
+    .filter((id) => grouped.get(id).some((p) => p.visible))
+    .map((id) => grouped.get(id)[0].owner);
+  $('meshScope').hidden = !(multi || sources[ids[0]].displayName) || !included.length;
+  show('meshScope', (included.length > 1 ? 'Combined mesh · ' : 'Model · ') + sceneTitle(included));
+  $('meshScope').title = included.join(' + ');
+}
+function renameGroup(header, group, label) {
+  const input = el('input', 'groupName');
+  input.type = 'text';
+  input.maxLength = nameLimit;
+  input.setAttribute('aria-label', 'Display name for ' + label);
+  input.value = sources[group].displayName ?? label;
+  input.placeholder = actors[group].name;
+  input.title = 'Clear to restore the default name';
+  const finish = (save) => {
+    if (save) {
+      const value = cleanName(input.value);
+      if (
+        value &&
+        value !== label &&
+        parts.some(
+          (p) => p.group !== group && p.owner.normalize().toLowerCase() === value.normalize().toLowerCase(),
+        )
+      ) {
+        input.setCustomValidity('Choose a different name for this group.');
+        input.reportValidity();
+        return;
+      }
+      if (!value) delete sources[group].displayName;
+      else if (value !== label) sources[group].displayName = value;
+    }
+    drawParts();
+    if (save) checkpoint();
+    $('parts')
+      .querySelector('[data-group="' + group + '"] .renameGroup')
+      ?.focus({ preventScroll: true });
+  };
+  input.oninput = () => input.setCustomValidity('');
+  input.onkeydown = (e) => {
+    if (e.isComposing) return;
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(e.key === 'Enter');
+    }
+  };
+  header.replaceChildren(
+    input,
+    button(Check, 'Save display name', () => finish(true)),
+    button(X, 'Cancel rename', () => finish(false)),
+  );
+  input.focus({ preventScroll: true });
+  input.select();
+}
 function drawParts() {
   syncStudio();
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
@@ -1763,6 +1859,7 @@ function drawParts() {
     if (!grouped.has(p.group)) grouped.set(p.group, []);
     grouped.get(p.group).push(p);
   }
+  if (grouped.size) updateIdentity(grouped);
   for (const [group, members] of grouped) {
     const count = members.filter((p) => p.visible).length;
     const header = el('div', 'assemblyGroup'),
@@ -1788,9 +1885,15 @@ function drawParts() {
       if (!folded.delete(group)) folded.add(group);
       drawParts();
     };
-    header.append(toggle, expand);
+    header.dataset.group = group;
+    const rename = button(Pencil, 'Rename ' + members[0].owner, () =>
+      renameGroup(header, group, members[0].owner),
+    );
+    rename.classList.add('renameGroup');
+    header.append(toggle, expand, rename);
     if (players[group]) {
       const edit = el('button', 'tool editOutfit', 'Edit outfit');
+      edit.title = 'Edit outfit · ' + members[0].owner;
       edit.onclick = () => editPlayer(group);
       header.append(edit);
     }
@@ -1882,7 +1985,6 @@ function drawParts() {
         edit.append(
           button(Trash2, 'Remove part', () => {
             parts = parts.filter((other) => other !== p);
-            if (!parts.some((part) => part.owner === model.name)) show('name', 'Custom assembly');
             $('variant').hidden = true;
             drawParts();
             processMesh(true);
@@ -2621,7 +2723,7 @@ function download(bytes, split = false, filename) {
     filename ??
     [
       ...(model.oldschool ? ['OSRS'] : []),
-      model.name.replace(/[^a-z0-9]+/gi, '-'),
+      assemblyName.replace(/[^a-z0-9]+/gi, '-'),
       model.id,
       ...(poseState?.sequence ? ['pose' + poseState.sequence + '-' + poseState.percent] : []),
       preset,
@@ -2864,7 +2966,7 @@ function captureProblem() {
               ? 'Split'
               : 'Model';
   const values = settings();
-  const privateScene = player || !!values.baseName;
+  const privateScene = player || !!values.baseName || sources.some((m) => m.displayName);
   const { baseName, ...safeFields } = values;
   const diagnostics = {
     game,

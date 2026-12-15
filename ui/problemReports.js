@@ -13,6 +13,7 @@ export function activity(action, details = {}) {
 }
 export function problem(message, location = {}) {
   const values = ['playerName', 'appearance', 'baseName', 'query'].map((id) => $(id)?.value);
+  for (const label of document.querySelectorAll('.assemblyTitle span')) values.push(label.textContent);
   recent(errors, 8, { ...location, message: scrubError(message, values) });
 }
 
