@@ -64,7 +64,14 @@ export function preview(host) {
   controls.addEventListener('change', render);
   const { key, set } = sceneLights(scene, document.getElementById('lightPreset').value);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  // Keep Three's five PCF samples, but compare one texel per sample.
+  // Linear filtering of depth comparisons is driver-dependent in WebGL.
+  const shadowSize = Math.min(2048, renderer.capabilities.maxTextureSize);
+  const depthTexture = new T.DepthTexture(shadowSize, shadowSize);
+  depthTexture.compareFunction = T.LessEqualCompare;
+  depthTexture.minFilter = depthTexture.magFilter = T.NearestFilter;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
+  key.shadow.map = new T.WebGLRenderTarget(shadowSize, shadowSize, { depthTexture });
   key.shadow.bias = -0.0002;
   key.shadow.radius = 4;
   const ground = new T.Mesh(

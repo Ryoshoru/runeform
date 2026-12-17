@@ -22,6 +22,8 @@ For a candidate build, run `npm ci`, `npm run build:pages` and `python -m http.s
 python tests/pages.py --url http://127.0.0.1:8080/ --only wings battle --out pages-results/candidate
 ```
 
+To check shadow rendering in Firefox, run `python -m playwright install firefox` once. Add `--firefox` to the command above and choose a separate output folder. This opens a browser window and requires a display with WebGL 2. The check fails if Firefox reports driver-dependent depth comparison filtering. Automated runs still use Chromium.
+
 For visual changes, capture the same scenarios before and after the edit, rebuilding the local site each time. Open the screenshots side by side and inspect the affected areas. A pass means the listed assertions succeeded. It cannot confirm visual quality across the whole scene. Before substantial releases, omit `--only` to run all five detailed workflows and review the captures. Omitting `--url` targets the live site.
 
 Pass `--expect-revision` with the published commit SHA to catch a stale deployment. Set `CHROMIUM_PATH` for an existing Chromium install. Each task uses a fresh browser context with real OpenRS2 data, no fixture routes or personal account. A failed task records an error and screenshot and the suite continues. Any failure makes the command exit nonzero. Detailed scenarios save screenshots. The output folder includes `results.json` with build, snapshot, checks and elapsed times. Use different folders to preserve comparisons. Downloads stay in temporary browser storage.

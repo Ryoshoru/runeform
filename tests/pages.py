@@ -43,7 +43,13 @@ class Session:
         self.find = page.locator
         self.errors = []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.on("console", self.check_shadow_warning)
         page.set_default_timeout(30000)
+
+    def check_shadow_warning(self, message):
+        # Firefox reports this once per context, often before the model loads.
+        if message.type == "warning" and "Depth texture comparison requests" in message.text:
+            self.errors.append(message.text)
 
     def ready(self):
         self.find("#export:enabled, #message.error:not([hidden])").first.wait_for(
@@ -75,6 +81,8 @@ class Session:
 
     def boss(self):
         """Check surface preservation using the actual 3MF coordinates."""
+        hint = self.find("#repairRow").get_attribute("title") or ""
+        require(all(mode in hint for mode in ("Original", "FDM", "SLA")), "Missing repair scope")
         source, n, _ = model(self.download())
         self.click("#repairOriginal")
         fixed, count, _ = model(self.download())
@@ -375,6 +383,9 @@ def main():
     parser.add_argument("--out", type=Path, default=Path("pages-results"))
     parser.add_argument("--expect-revision")
     parser.add_argument(
+        "--firefox", action="store_true", help="Run in a visible Firefox window for WebGL checks."
+    )
+    parser.add_argument(
         "--only",
         choices=("smoke", *SCENARIOS),
         nargs="+",
@@ -384,10 +395,13 @@ def main():
     args.out.mkdir(exist_ok=True, parents=True)
     results = {}
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(
-            executable_path=os.getenv("CHROMIUM_PATH"),
-            args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
-        )
+        if args.firefox:
+            browser = pw.firefox.launch(headless=False)
+        else:
+            browser = pw.chromium.launch(
+                executable_path=os.getenv("CHROMIUM_PATH"),
+                args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
+            )
         for case in args.only or SCENARIOS:
             start = time.monotonic()
             report = results[case] = {}

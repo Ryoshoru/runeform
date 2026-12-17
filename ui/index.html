@@ -203,7 +203,13 @@
                   <span>Figure size <small>Longest side</small></span>
                   <span class="field"><input type="number" id="length" min="5" max="2000" step="1" value="120" />mm</span>
                 </label>
-                <label class="toggle" id="repairRow"><input type="checkbox" id="repairOriginal" /> Repair mesh issues</label>
+                <label
+                  class="toggle"
+                  id="repairRow"
+                  title="Only affects the Original preview and its exports. FDM solid and SLA resin apply their own repairs regardless of this setting."
+                >
+                  <input type="checkbox" id="repairOriginal" aria-describedby="description" /> Repair mesh issues
+                </label>
                 <p id="description">Keep the original triangles at the selected scale.</p>
                 <p class="helper" id="playerDetail" hidden>Some player details are thinner than the sheet setting. Check thin walls and loose pieces before slicing.</p>
                 <p id="cleanupSummary" class="helper" role="status" hidden></p>
