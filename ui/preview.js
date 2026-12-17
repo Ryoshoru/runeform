@@ -20,7 +20,8 @@ export function preview(host) {
     camera = new T.PerspectiveCamera(36, 1, 0.1, 10000);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, renderer.domElement);
-  let comparison,
+  let toolView,
+    comparison,
     split = 0.5;
   // Geometry, colours, overlays and camera are often updated together.
   // Submit the final state once, before the next browser paint.
@@ -40,6 +41,7 @@ export function preview(host) {
   function draw() {
     if (paused || !dirty) return;
     dirty = false;
+    if (toolView) return renderer.render(toolView.scene, toolView.camera);
     if (!comparison) return drawSurface();
     const { width: w, height: h } = renderer.getSize(new T.Vector2());
     const cut = Math.round(w * split);
@@ -199,6 +201,7 @@ export function preview(host) {
     g.computeVertexNormals();
     const textured = parts && textureGeometry(g, parts, hide, 0);
     const material = textured?.materials ?? overlay.clone();
+    if (!textured) material.roughness = mat.roughness;
     for (const m of [material].flat()) m.wireframe = mat.wireframe;
     return {
       geometry: textured?.geometry ?? g,
@@ -335,6 +338,21 @@ export function preview(host) {
     },
     frame,
     directions,
+    // Draw the isolated edit pair on the existing canvas. The model
+    // camera and its orbit target stay intact until the tool exits.
+    showTool(scene, camera) {
+      toolView = { scene, camera };
+      controls.enabled = false;
+      render();
+      return {
+        render,
+        restore() {
+          toolView = null;
+          controls.enabled = true;
+          render();
+        },
+      };
+    },
     sculpt(data, hills, apply) {
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);

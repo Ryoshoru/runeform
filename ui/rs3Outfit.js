@@ -96,7 +96,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
         const tile = action(
           '',
           () => {
-            hairstyle = id === defaultStyle ? undefined : id;
+            hairstyle = id === defaultStyle && !current?.imported ? undefined : id;
             markHair();
             render();
           },
@@ -198,14 +198,16 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     previewToken = 0,
     previous;
   function recipe(ids = gear.map((g) => g.id)) {
-    return (
-      (old ? 'osrs:' : 'rs3:') + JSON.stringify({ body, items: ids, hairstyle, ...(old ? { colors } : {}) })
-    );
+    const config = JSON.stringify({ body, items: ids, hairstyle, ...(old ? { colors } : {}) });
+    return current?.imported
+      ? { appearance: current.appearance, equipment: config }
+      : { appearance: (old ? 'osrs:' : 'rs3:') + config };
   }
   function showPreview(ids) {
-    const appearance = recipe(ids);
-    if (appearance === previous && !ids) return;
-    previous = appearance;
+    const params = recipe(ids);
+    const key = params.equipment ?? params.appearance;
+    if (key === previous && !ids) return;
+    previous = key;
     const stamp = ++previewToken;
     clearTimeout(previewTimer);
     load.disabled = add.disabled = true;
@@ -215,7 +217,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
         const data = await query('model', {
           kind: 'player',
           id: 'avatar',
-          appearance,
+          ...params,
           extra: 1,
           preview: 1,
           known: [...known.keys()].join(','),
@@ -506,9 +508,8 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     { once: true },
   );
   async function submit(append) {
-    const appearance = recipe();
     load.disabled = add.disabled = true;
-    const error = await apply(appearance, append);
+    const error = await apply(recipe(), append);
     if (!active()) return;
     if (error) {
       notice.textContent = error.message;

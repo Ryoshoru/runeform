@@ -53,6 +53,31 @@ function wearable(item, id, body) {
   return { id, slot, uses, name: item.name || 'Item ' + id, visible };
 }
 
+// The appearance stream can contain cosmetics with no searchable item or
+// worn model. The encoded slot remains authoritative for those items.
+export function importedGear(item, id, slot, body) {
+  if (!Object.hasOwn(examples, slot) || slot === 12 || slot === 13) return null;
+  const gear = wearable({ ...item, equipSlotId: slot }, id, body);
+  return gear ?? { id, slot, uses: [slot], name: item.name || 'Item ' + id, visible: true };
+}
+
+// Decode the original override stream first. Reuse entire customised slots
+// unless the edit explicitly replaces, covers or uncovers them.
+export function changedSlots(original, imported, outfit) {
+  const changed = new Set();
+  if (outfit.female !== original.female) {
+    for (const slot of [4, 6, 7, 8, 9, 10, 11]) changed.add(slot);
+  }
+  for (const it of [...imported, ...outfit.gear]) {
+    const other = imported.includes(it) ? outfit.gear : imported;
+    if (!other.some((g) => g.slot === it.slot && g.id === it.id))
+      for (const slot of it.uses) changed.add(slot);
+  }
+  if (outfit.hairstyle !== undefined && original.ids[8] !== outfit.hairstyle + 256)
+    changed.add(8);
+  return changed;
+}
+
 function normal(text) {
   return text
     .normalize('NFKD')
@@ -210,7 +235,7 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
   return { entries, more: start + 12 < ids.length };
 }
 
-export async function buildOutfit(source, code) {
+export async function buildOutfit(source, code, imported = []) {
   if (code.length > 2048) throw Error('Outfit is too large.');
   const { body, items, hairstyle } = JSON.parse(code.slice(4));
   if (
@@ -227,11 +252,14 @@ export async function buildOutfit(source, code) {
   const data = await Promise.all(items.map((id) => source.getObject('items', id)));
   for (const [index, item] of data.entries()) {
     const id = items[index],
-      it = wearable(item, id, body);
+      retained = imported.find((g) => g.id === id),
+      it = retained ?? wearable(item, id, body);
     if (!it) throw Error((item.name || 'Item ' + id) + ' has no supported worn model for this body.');
     for (const s of it.uses) {
-      if (used.has(s)) throw Error(it.name + ' conflicts with ' + used.get(s) + '. Remove one of them.');
-      used.set(s, it.name);
+      const conflict = used.get(s);
+      if (conflict && !(retained && imported.includes(conflict)))
+        throw Error(it.name + ' conflicts with ' + conflict.name + '. Remove one of them.');
+      used.set(s, it);
     }
     gear.push(it);
     if (it.visible) ids[it.slot] = 16384 + id;

@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { getKernel } from './base.js';
 import { inspect } from './geometry.js';
-import { spatial } from './intersections.js';
+import { bridgeSurface, nearestBridge, anchoredPillar, validBridges } from './bridge.js';
 import { findPieces, selectPieces } from './pieces.js';
 
 // Keep a reference to the original painted face, even through multiple booleans.
@@ -65,7 +65,7 @@ export async function withSolid(mesh, operation) {
   }
 }
 
-export async function attachPieces(mesh, review, excluded, attached, profile) {
+export async function attachPieces(mesh, review, excluded, attached, profile, manual = []) {
   if (
     !profile ||
     !review.measured ||
@@ -76,77 +76,44 @@ export async function attachPieces(mesh, review, excluded, attached, profile) {
   )
     throw Error('Include the matching body to attach a piece.');
   const ids = review.items.map((p) => p.id);
-  const trees = new Map();
-  const bridges = attached.map((id) => {
+  if (!validBridges(manual, attached)) throw Error('Invalid bridge settings.');
+  // Check each body independently. Two separate actors with valid
+  // bridges should never be required to form one connected shell.
+  const groups = new Map();
+  for (const id of attached) {
     const body = review.items[id].body;
-    if (!trees.has(body))
-      trees.set(
-        body,
-        spatial(
-          selectPieces(
-            mesh,
-            review,
-            ids.filter((i) => i !== body),
-          ),
-        ),
-      );
-    const tree = trees.get(body);
-    const detail = selectPieces(
-      mesh,
-      review,
-      ids.filter((i) => i !== id),
-    );
-    const a = {},
-      b = {};
-    const other = spatial(detail);
-    other.geometry.boundsTree = other;
-    const hit = tree.closestPointToGeometry(other.geometry, new Matrix4(), a, b);
-    if (!hit || !(hit.distance > 0 && hit.distance < Infinity))
-      throw Error('No clear gap for piece ' + id + '.');
-    const piece = review.items[id];
-    const direction = b.point.clone().sub(a.point).normalize();
-    const radius = Math.min(
-      2,
-      Math.max(0.22, 0.45 * Math.max(...piece.max.map((x, i) => x - piece.min[i]))),
-      Math.max(profile.sla ? 0.35 : 0.5, profile.wall, hit.distance / 12),
-    );
-    const overlap = radius * 0.7;
-    const start = a.point.clone().addScaledVector(direction, -overlap);
-    return {
-      start,
-      direction,
-      length: hit.distance + 2 * overlap,
-      radius,
-      face: detail.sourceFaces[other.resolveTriangleIndex(b.faceIndex)],
-    };
-  });
-  const selected = selectPieces(
-    mesh,
-    review,
-    ids.filter((i) => !trees.has(i) && !attached.includes(i)),
-  );
-  const joined = await withSolid(selected, ({ body, keep, rod, output, Manifold }) => {
-    const tint = new Map();
-    const rods = bridges.map((b) => {
-      const support = keep(rod(b.start, b.direction, b.length, b.radius, 20).asOriginal());
-      tint.set(support.getMesh().runOriginalID[0], b.face);
-      return support;
+    if (!groups.has(body)) groups.set(body, []);
+    groups.get(body).push(id);
+  }
+  const bridges = [], outputs = [];
+  for (const [bodyId, details] of groups) {
+    const surface = bridgeSurface(mesh, review, bodyId);
+    const pillars = details.map((id) => {
+      const detail = bridgeSurface(mesh, review, id);
+      const override = manual.find((b) => b.id === id);
+      const bridge = override ?? nearestBridge(surface, detail, review.items[id], profile);
+      const rod = anchoredPillar(surface, detail, bridge);
+      bridges.push({ ...bridge, manual: !!override });
+      return rod;
     });
-    return output(keep(Manifold.union([...body.decompose().map(keep), ...rods])), tint);
-  });
-  const free = ids.filter((i) => !trees.has(i) && !attached.includes(i) && !excluded.includes(i));
-  const output = !free.length
-    ? joined
-    : combine([
-        joined,
-        selectPieces(
-          mesh,
-          review,
-          ids.filter((i) => !free.includes(i)),
-        ),
-      ]);
+    const skip = ids.filter((i) => i !== bodyId && !details.includes(i));
+    const selected = selectPieces(mesh, review, skip);
+    const joined = await withSolid(selected, ({ body, keep, rod, output, Manifold }) => {
+      const tint = new Map();
+      const rods = pillars.map((b) => {
+        const support = keep(rod(b.start, b.direction, b.length, b.radius, 20).asOriginal());
+        tint.set(support.getMesh().runOriginalID[0], b.face);
+        return support;
+      });
+      return output(keep(Manifold.union([...body.decompose().map(keep), ...rods])), tint);
+    });
+    outputs.push(joined);
+  }
+  const used = ids.filter((i) => groups.has(i) || attached.includes(i) || excluded.includes(i));
+  if (used.length < ids.length) outputs.push(selectPieces(mesh, review, used));
+  const output = outputs.length === 1 ? outputs[0] : combine(outputs);
   if (mesh.owners) output.owners = Int32Array.from(output.sourceFaces, (f) => mesh.owners[f]);
-  return output;
+  return { ...output, bridges };
 }
 
 export function combine(meshes) {

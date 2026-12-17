@@ -1,10 +1,12 @@
+import { editBridge } from './bridgeEditor.js';
+
 // Exclusions refer only to this worker's final mesh. Never replay a
 // numeric piece ID against an edited assembly or another pose.
 export function pieceControls($, { view, request, clearInspection, refresh, mobile, groupName }) {
   const panel = $('pieces'),
     list = $('pieceList');
   let review, sourceFaces, full, printing;
-  let attached = [];
+  let attached = [], bridges = [], profile, editor;
   const external = () =>
     review.items.filter((p) => p.id !== p.body && !p.internal && !excluded.includes(p.body)).map((p) => p.id);
   let excluded = [];
@@ -21,6 +23,8 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     $('pieceTitle').textContent = 'Review loose pieces';
     review = sourceFaces = full = null;
     attached = [];
+    bridges = [];
+    editor = null;
     printing = false;
     excluded = [];
   }
@@ -47,6 +51,8 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     const valid = printing && full && review.measured;
     $('supportActions').hidden = !valid || !external().length;
     $('attachPiece').hidden = !external().includes(piece.id);
+    $('placeBridge').hidden = $('attachPiece').hidden;
+    $('placeBridge').textContent = joined ? 'Edit bridge' : 'Place bridge';
     $('attachPiece').textContent = joined ? 'Remove bridge' : 'Attach to body';
     $('attachAll').hidden = external().length <= 1 || attached.length === external().length;
     $('supportActions').hidden ||= $('attachAll').hidden && $('attachPiece').hidden;
@@ -133,7 +139,7 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     }
   }
   function stop() {
-    if (!panel.open) return;
+    if (editor || !panel.open) return;
     panel.open = false;
     view().mark(null);
     view().diagnostic(null);
@@ -157,6 +163,33 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     panel.scrollIntoView({ block: 'nearest' });
   };
   list.onchange = highlight;
+  $('placeBridge').onclick = () => {
+    const id = selected();
+    try {
+      editor = editBridge({
+        mesh: full,
+        review,
+        id,
+        profile,
+        bridges,
+        view: view(),
+        onClose() {
+          editor = null;
+          mobile.open('print');
+          requestAnimationFrame(() => $('placeBridge').focus({ preventScroll: true }));
+        },
+        apply(overrides) {
+          request({
+            excluded: excluded.filter((i) => i !== id),
+            attached: attached.includes(id) ? attached : [...attached, id],
+            bridges: overrides,
+          });
+        },
+      });
+    } catch (error) {
+      $('pieceInfo').textContent = error.message;
+    }
+  };
   $('attachPiece').onclick = () => {
     const id = selected();
     request({
@@ -200,7 +233,11 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
     highlight,
     exports,
     get selection() {
-      return review ? { excluded, attached } : null;
+      const manual = bridges.filter((b) => b.manual);
+      return review ? { excluded, attached, ...(manual.length ? { bridges: manual } : {}) } : null;
+    },
+    bridgeError(error) {
+      return editor?.finish(error);
     },
     get multiple() {
       return !!review && included() - attached.length > 1;
@@ -212,7 +249,13 @@ export function pieceControls($, { view, request, clearInspection, refresh, mobi
       return excluded.length;
     },
     receive(r) {
+      if (r.filtered || r.pieceReview) {
+        bridges = r.bridges ?? [];
+        editor?.finish();
+        editor = null;
+      }
       if (r.pieceReview) {
+        profile = r.bridgeProfile;
         printing = r.printPreset;
         full = r.sourceMesh;
         attached = r.attached ?? [];

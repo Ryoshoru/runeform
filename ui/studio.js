@@ -467,58 +467,6 @@ export function posing(model, state, apply, options, getClip, sourceParts, works
   load(state.sequence || original, state.percent, state.edit, undefined, workspace.context.joint);
 }
 
-export function wardrobe(model, wear, query) {
-  const { content, box, notice } = dialog('Try on equipment');
-  const input = create('input');
-  input.type = 'search';
-  input.placeholder = 'Item name or ID';
-  input.maxLength = 100;
-  const list = create('div', null, 'toolRow');
-  const items = model.wornItems ?? [];
-  const use = (ids) => {
-    box.close();
-    wear(ids);
-  };
-  const controls = create('div', null, 'toolRow');
-  for (const item of items)
-    controls.append(action(item.name + ' ×', () => use(items.filter((i) => i !== item).map((i) => i.id))));
-  content.append(
-    create(
-      'p',
-      'Preview a different item in its worn slot. Other figures keep their positions. Check the pose and paint after changing the body.',
-      'helper',
-    ),
-    controls,
-    input,
-    list,
-  );
-  let seq = 0,
-    timer;
-  input.oninput = () => {
-    clearTimeout(timer);
-    const token = ++seq,
-      q = input.value.trim();
-    list.replaceChildren();
-    if (!q) return;
-    timer = setTimeout(async () => {
-      notice.textContent = 'Looking for items…';
-      try {
-        const results = await query('search', { kind: 'item', q });
-        if (token !== seq) return;
-        for (const item of results.slice(0, 40))
-          list.append(
-            action(item.name + ' · ' + item.id, () =>
-              use([...items.filter((i) => i.id !== item.id).map((i) => i.id), item.id]),
-            ),
-          );
-        notice.textContent = results.length ? 'Choose a wearable item to preview.' : 'No items found.';
-      } catch (e) {
-        notice.textContent = e.message;
-      }
-    }, 250);
-  };
-}
-
 export function browseGallery(kind, initial, query, open) {
   const { content, notice, active } = dialog('Model gallery');
   const grid = create('div', null, 'gallery');

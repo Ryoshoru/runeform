@@ -97,7 +97,7 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       return actor(
         source,
         p,
-        { ...result, appearance: code },
+        { ...result, appearance: code, equipment: p.get('equipment') ?? '[]' },
         { models: result.parts.map((p) => p.id), animation_group: 2699 },
       );
     }

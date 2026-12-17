@@ -94,3 +94,55 @@ test('split has matched pin, clearance and sealed halves, preview gap never ente
   }
   await assert.rejects(planSplit(inspect(box(0, 2)), colors, { wall: 0.5 }), /No sturdy/);
 });
+
+test('custom pillars follow surface anchors through edits, export, exclusion and project restore', async (t) => {
+  let reply;
+  globalThis.self = { postMessage: (r) => (reply = r) };
+  t.after(() => delete globalThis.self);
+  await import('../ui/work.js?bridge-test');
+  const { meshKey } = await import('../ui/strokes.js');
+  const run = async (data) => {
+    await self.onmessage({ data });
+    assert.ok(!reply.error, reply.error);
+    return reply;
+  };
+  const xyz = new Float32Array([...box(0), ...box(14, 4)]);
+  const colors = new Uint32Array(24).fill(0xff0000).fill(0x0000ff, 12);
+  for (const preset of ['solid', 'sla']) {
+    const job = {
+      preset, length: 24, wall: 0.5,
+      parts: [{ xyz, colors, visible: true, offset: [0, 0, 0], factor: 1, angle: 0 }],
+    };
+    const source = (await run(job)).sourceMesh;
+    const key = meshKey(source);
+    const bridge = {
+      id: 1, manual: true, diameter: 0.8, depth: 0.2,
+      body: [4, -1, 8], detail: [8, 1, 9],
+    };
+    const selection = { excluded: [], attached: [1], bridges: [bridge] };
+    const placed = await run(selection);
+    assert.deepEqual(placed.bridges, [bridge]);
+    assert.equal(placed.shells, 1);
+    assert.equal(placed.open + placed.bad, 0);
+    assert.ok(placed.sourceFaces.every((i) => i < 24));
+    const { bytes } = await run({ format: 'stl', mode: 'full' });
+    // Neither a malformed project nor a click on the wrong body can
+    // replace the last successful join.
+    for (const bad of [{ diameter: 0 }, { depth: -1 }, { body: [7, 0, 8] }, { detail: [4, 1, 9] }]) {
+      await self.onmessage({ data: { ...selection, bridges: [{ ...bridge, ...bad }] } });
+      assert.match(reply.error, /bridge/i);
+    }
+    assert.deepEqual((await run({ format: 'stl', mode: 'full' })).bytes, bytes);
+    const edited = await run({ ...selection, bridges: [{ ...bridge, diameter: 1.5 }] });
+    assert.notDeepEqual(edited.verts, placed.verts);
+    const restored = await run({ ...job, restore: { key, ...selection } });
+    assert.deepEqual(restored.verts, placed.verts);
+    assert.deepEqual(restored.faces, placed.faces);
+    assert.deepEqual(restored.bridges, [bridge]);
+    const removed = await run({ excluded: [1] });
+    assert.deepEqual(removed.attached, []);
+    assert.deepEqual((await run({ excluded: [] })).attached, []);
+    const changed = await run({ ...job, length: 26, restore: { key, ...selection } });
+    assert.deepEqual(changed.attached, []);
+  }
+});

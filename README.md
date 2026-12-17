@@ -28,9 +28,13 @@ Each deployment gets a quick load and 3MF export check. [Run detailed browser ch
   <a href="docs/themes.jpg"><img src="docs/themes.jpg" width="65%" alt="King Black Dragon in Gielinor on the left and Old School on the right"></a>
 </p>
 
-Try **Gielinor** or **Old School** in Settings. The sun menu switches between **Neutral Studio**, theme lighting, soft daylight and sunset.
+Runeform starts in **Gielinor**. In Settings, choose **Runeform** for the look shown in the Callisto preview, or try **Old School** or **Moonstone**. The sun menu switches between **Neutral Studio**, theme lighting, soft daylight and sunset.
 
 ## Prepare your print
+
+[![King Black Dragon in Compare models, with the original colours on the left and the monochrome SLA result on the right](docs/comparison.png)](docs/comparison.png)
+
+Drag the **Compare models** divider to inspect the print geometry. Click **Original** to use the same colours on both sides, or click it again to restore the original textures.
 
 1. Choose **FDM solid** or **SLA resin**. Compare the result with the original and inspect thin walls and loose pieces.
 2. Turn transparent details into physical cutouts. Match colours to filaments or paint details by hand.

@@ -1,3 +1,4 @@
+import { validBridges } from './bridge.js';
 import { validDisplayName } from './groupNames.js';
 import { validHills } from './sculpt.js';
 import { action, create, dialog, field, persist, stored } from './studio.js';
@@ -93,6 +94,8 @@ export function checkProject(p) {
     )
       throw Error('Invalid assembly transform.');
   }
+  if (p.selection?.bridges != null && !validBridges(p.selection.bridges, p.selection.attached ?? []))
+    throw Error('Invalid bridge settings.');
   if (p.selection)
     for (const ids of [p.selection.excluded, p.selection.attached]) {
       if (

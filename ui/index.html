@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="gielinor">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -401,6 +401,7 @@
                     <p id="pieceInfo" class="helper" role="status"></p>
                     <div id="supportActions" class="pieceActions" hidden>
                       <button id="attachPiece">Attach to body</button>
+                      <button id="placeBridge" hidden>Place bridge</button>
                       <button id="attachAll">Attach all</button>
                     </div>
                     <div class="pieceActions">
@@ -688,8 +689,8 @@
       <h2 id="settingsHeading">Settings</h2>
       <fieldset id="themeOptions">
         <legend>Appearance</legend>
-        <label><input type="radio" name="theme" value="runeform" checked /><span class="sample"></span>Runeform</label>
-        <label><input type="radio" name="theme" value="gielinor" /><span class="sample"></span>Gielinor</label>
+        <label><input type="radio" name="theme" value="runeform" /><span class="sample"></span>Runeform</label>
+        <label><input type="radio" name="theme" value="gielinor" checked /><span class="sample"></span>Gielinor</label>
         <label><input type="radio" name="theme" value="oldschool" /><span class="sample"></span>Old School</label>
         <label><input type="radio" name="theme" value="moonstone" /><span class="sample"></span>Moonstone</label>
       </fieldset>

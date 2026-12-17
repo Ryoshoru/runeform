@@ -1,7 +1,7 @@
 import { cacheConfigPages, cacheMajors } from 'alt1cache/src/constants';
 import { parse } from 'alt1cache/src/parser/jsondecoders';
 import { HSL2packHSL, RGB2HSL } from 'alt1cache/src/utils';
-import { buildOutfit } from './rs3Outfit.js';
+import { buildOutfit, importedGear, changedSlots } from './rs3Outfit.js';
 import { decodeParts } from './models.js';
 
 // Slot definitions and colour mappings follow Skillbert's RSMV, src/3d/scene/avatar.ts.
@@ -96,25 +96,20 @@ export async function hairstyles(source, body) {
 }
 export async function player(source, text, variant, name, equipment = [], portrait = false) {
   const manual = text.startsWith('rs3:') ? await buildOutfit(source, text) : null;
-  const { female, ids, overrides } = manual ?? decodeAppearance(text);
+  const original = manual ?? decodeAppearance(text);
+  const { ids, overrides } = original;
   if (manual && (!Array.isArray(equipment) || equipment.length))
     throw Error('Edit the equipment in the outfit builder.');
   const { kits, hair, skin, body, feet } = await avatarKits(source);
-  if (manual?.hairstyle !== undefined) {
-    if (!styles(kits, manual.body).includes(manual.hairstyle)) throw Error('Invalid hairstyle.');
-    if (ids[8]) ids[8] = manual.hairstyle + 256;
-  }
-  const equipped = [];
-  for (const [index, id] of ids.entries()) {
-    if (!id) {
-      equipped.push(null);
-      continue;
-    }
+  const definitions = manual?.definitions ?? new Map();
+  async function slotFor(index, id, female) {
+    if (!id) return null;
     const kit = id < 16384 ? kits.get(id) : null;
     if (id < 16384 && !kit) throw Error('Missing player kit. Try a newer cache snapshot.');
     const item = kit
       ? null
-      : (manual?.definitions.get(id - 16384) ?? (await source.getObject('items', id - 16384)));
+      : (definitions.get(id - 16384) ?? (await source.getObject('items', id - 16384)));
+    if (item) definitions.set(id - 16384, item);
     const models = kit
       ? (kit.models?.flatMap((m) => [m, m]) ?? [])
       : [
@@ -131,15 +126,23 @@ export async function player(source, text, variant, name, equipment = [], portra
       : female
         ? [item.femaleHeads_0, item.femaleHeads_1]
         : [item.maleHeads_0, item.maleHeads_1];
-    equipped.push({
+    return {
       models,
       heads,
       replaceColors: kit?.recolor ?? item?.color_replacements ?? [],
       replaceMaterials: item?.material_replacements ?? [],
       label: slots[item?.equipSlotId] ?? slots[index],
       title: item?.name,
-    });
+    };
   }
+  function setHair(outfit) {
+    if (outfit.hairstyle === undefined) return;
+    if (!styles(kits, outfit.body).includes(outfit.hairstyle)) throw Error('Invalid hairstyle.');
+    if (outfit.ids[8]) outfit.ids[8] = outfit.hairstyle + 256;
+  }
+  if (manual) setHair(manual);
+  const equipped = [];
+  for (const [index, id] of ids.entries()) equipped.push(await slotFor(index, id, original.female));
   let custom;
   try {
     custom = manual
@@ -154,6 +157,36 @@ export async function player(source, text, variant, name, equipment = [], portra
       : parse.avatarOverrides.read(overrides, source, { slots: equipped });
   } catch {
     throw Error('Cannot read appearance overrides. Check the code and cache snapshot.');
+  }
+  const sex = original.female ? 'female' : 'male';
+  let female = original.female;
+  let outfit;
+  if (manual) {
+    outfit = { body: manual.body, gear: manual.gear, hairstyle: manual.hairstyle };
+  } else {
+    const gear = [];
+    ids.forEach((value, slot) => {
+      if (value < 16384) return;
+      const id = value - 16384;
+      const entry = importedGear(definitions.get(id), id, slot, sex);
+      if (entry) gear.push(entry);
+    });
+    const hairstyle = ids[8] >= 256 && ids[8] < 16384 ? ids[8] - 256 : undefined;
+    outfit = { body: sex, gear, hairstyle, imported: true };
+    if (equipment && !Array.isArray(equipment) && typeof equipment === 'object') {
+      const edit = await buildOutfit(source, 'rs3:' + JSON.stringify(equipment), gear);
+      if (edit.hairstyle !== hairstyle || edit.body !== sex) setHair(edit);
+      else if (hairstyle !== undefined && edit.ids[8]) edit.ids[8] = ids[8];
+      female = edit.female;
+      for (const [id, item] of edit.definitions) definitions.set(id, item);
+      for (const index of changedSlots(original, gear, edit)) {
+        const id = edit.ids[index];
+        if (id !== ids[index] || female !== original.female)
+          custom.slots[index] = { slot: await slotFor(index, id, female) };
+      }
+      outfit = { body: edit.body, gear: edit.gear, hairstyle: edit.hairstyle, imported: true };
+      equipment = [];
+    }
   }
   const common = [];
   function map(to, ...from) {
@@ -207,6 +240,11 @@ export async function player(source, text, variant, name, equipment = [], portra
         title: item.name,
       });
     wornItems.push({ id: itemId, slot, name: item.name });
+    const entry = importedGear(item, itemId, item.equipSlotId, sex);
+    if (entry) {
+      outfit.gear = outfit.gear.filter((g) => !g.uses.some((s) => entry.uses.includes(s)));
+      outfit.gear.push(entry);
+    }
   }
   const parts = [];
   const visible = portrait ? pieces.filter((p) => p.slot === 'Face' || p.slot === 'Beard') : pieces;
@@ -223,7 +261,7 @@ export async function player(source, text, variant, name, equipment = [], portra
   return {
     kind: 'player',
     name: manual ? 'RS3 adventurer' : name || 'Player',
-    ...(manual ? { outfit: { body: manual.body, gear: manual.gear, hairstyle: manual.hairstyle } } : {}),
+    outfit,
     id: 'avatar',
     variant,
     choices: ['Body', 'Head'],

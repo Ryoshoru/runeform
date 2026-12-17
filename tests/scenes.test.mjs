@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BoxGeometry } from 'three';
 import { inspect } from '../ui/geometry.js';
 import { mendSurface } from '../ui/repair.js';
-import { gearSearch } from '../src/rs3Outfit.js';
+import { buildOutfit, changedSlots, gearSearch, importedGear } from '../src/rs3Outfit.js';
 import { oldStyles, oldWearable } from '../src/osrsOutfit.js';
 
 test('Original repair orients neighbours and fills an open box without closing a single sheet', () => {
@@ -104,6 +104,24 @@ test('equipment search resolves display names independently of internal aliases,
   assert.deepEqual(await lookup('avas', 1, true, 'female'), []);
   assert.deepEqual(await lookup('avas', 1), [99]);
   assert.equal(reads, 1);
+});
+
+test('imported slots keep cosmetic overrides until the wearer changes or uncovers them', async () => {
+  const original = { female: false, ids: Array(16).fill(0) };
+  original.ids[8] = 256 + 12;
+  const items = new Map([
+    [10, { name: 'Cosmetic cape' }],
+    [11, { name: 'Plate', equipSlotId: 4, equipId: 6, maleModels_0: { id: 100 } }],
+    [12, { name: 'Helmet', equipSlotId: 0, equipId: 8, maleModels_0: { id: 101 } }],
+  ]);
+  const source = { getObject: async (_, id) => items.get(id) };
+  const gear = [importedGear(items.get(10), 10, 1, 'male'), importedGear(items.get(11), 11, 4, 'male')];
+  const edit = (ids, hairstyle = 12) =>
+    buildOutfit(source, 'rs3:' + JSON.stringify({ body: 'male', items: ids, hairstyle }), gear);
+  assert.deepEqual(changedSlots(original, gear, await edit([10, 11])), new Set());
+  assert.deepEqual(changedSlots(original, gear, await edit([10])), new Set([4, 6]));
+  assert.deepEqual(changedSlots(original, gear, await edit([11, 12])), new Set([1, 0, 8]));
+  assert.deepEqual(changedSlots(original, gear, await edit([10, 11], 1)), new Set([8]));
 });
 
 test('OSRS hairstyles respect body, kit data and wearable coverage', () => {

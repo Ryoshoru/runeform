@@ -472,6 +472,34 @@ body.hideLeft:not(.compact, .poseEditing) #topview {
   height: 14px;
   accent-color: var(--accent);
 }
+.partItem {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  padding: 5px 0;
+  cursor: pointer;
+  & input {
+    flex: none;
+  }
+  & > span {
+    flex: 1;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  & .partDetail {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px 6px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+    color: var(--muted);
+  }
+  & .partDetail span {
+    white-space: nowrap;
+  }
+}
 .edit {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1803,11 +1831,11 @@ body.compact {
     right: 8px;
     left: auto;
   }
-  body.compact #stage .toolbar {
+  body.compact #stage .toolbar:where(:not(.bridgeTools)) {
     --control-height: 36px;
     flex-direction: column;
   }
-  body.compact #stage .toolbar :is(button, .icon) {
+  body.compact #stage .toolbar:where(:not(.bridgeTools)) :is(button, .icon) {
     width: 40px;
     min-width: 40px;
     min-height: 36px;
@@ -3106,6 +3134,21 @@ dialog#studio:has(.gallery) {
 }
 .wipeLeft {
   right: calc(100% - var(--divide) + 10px);
+  color: var(--fg);
+  pointer-events: auto;
+}
+.wipeLeft:disabled {
+  pointer-events: none;
+}
+.wipeLeft:enabled::after {
+  content: ' ⇄';
+  color: var(--accent);
+}
+.wipeLeft[aria-pressed='true'],
+.wipeLeft:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg);
 }
 .wipeRight {
   left: calc(var(--divide) + 10px);
@@ -5418,4 +5461,199 @@ body.compact .ikTabs .desktopTab {
   pointer-events: none;
   color: var(--muted);
   min-height: 15px;
+}
+
+/* Keep the existing stage and canvas in place throughout a bridge edit. */
+body.bridgeEditing :is(#topview, #bottomview, #paintTools, .paneToggle, #dock) {
+  display: none !important;
+}
+body.bridgeEditing :is(header, #left, #right, footer) {
+  opacity: 0.6;
+}
+body.compact.bridgeEditing {
+  & #panels {
+    display: none;
+  }
+  & main {
+    display: block;
+    position: relative;
+  }
+  & #stage {
+    position: absolute;
+    inset: 0;
+  }
+}
+.bridgeEditor,
+.bridgeStage {
+  position: absolute;
+  inset: 0;
+}
+.bridgeEditor {
+  z-index: 3;
+  font-size: 12px;
+}
+.bridgeStage {
+  overflow: hidden;
+  cursor: crosshair;
+}
+.bridgeStage:active {
+  cursor: grabbing;
+}
+.bridgeTools,
+.bridgePanel {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--pane, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: 0 5px 16px #0005;
+  color: var(--fg);
+}
+.bridgeTools {
+  top: 12px;
+  max-width: calc(100% - 12px);
+  flex-wrap: wrap;
+  justify-content: center;
+  white-space: nowrap;
+  width: max-content;
+}
+.bridgeTools .tool {
+  min-height: 0;
+  padding: 0 9px;
+}
+.bridgeTools .icon {
+  width: var(--control-height);
+}
+.bridgePanel {
+  bottom: 12px;
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  max-height: calc(100% - 76px);
+  overflow: auto;
+  width: min(460px, calc(100% - 16px));
+  padding: 10px 12px 10px 4px;
+}
+.bridgeSettings {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+}
+.bridgeFooter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bridgeHeading {
+  display: grid;
+  gap: 3px;
+  margin-right: auto;
+}
+.bridgeDimensions {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.bridgeNotice {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.bridgePanel .primary {
+  background: var(--accent);
+  color: #172028;
+}
+.bridgeEditor [data-end='detail'] {
+  --pin: #46dfbd;
+}
+.bridgeEditor [data-end='body'] {
+  --pin: #aabacf;
+}
+.bridgeEditor [data-end]::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 0 0 1px #101619b0;
+}
+.bridgeEditor button[data-end]::before {
+  margin-right: 6px;
+}
+.bridgeDot {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #000b;
+}
+.bridgeDot.selected {
+  z-index: 1;
+  box-shadow: 0 0 0 2px #101619, 0 0 0 4px var(--pin);
+}
+.bridgeFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  font-size: 13px;
+}
+.bridgeFields input {
+  margin-top: 5px;
+  padding: 7px;
+  min-width: 0;
+  border-radius: 5px;
+  background: var(--well);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+.bridgeMatch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bridgeMatch input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+@container (max-width: 430px) {
+  .bridgePanel {
+    padding-right: 8px;
+  }
+  .bridgeEditor .tool {
+    padding-inline: 6px;
+  }
+  .bridgeMatch, .bridgeFields {
+    font-size: 12px;
+  }
+  .bridgeTools .icon {
+    width: 32px;
+  }
+}
+@container (max-height: 490px) and (min-width: 530px) {
+  .bridgePanel {
+    right: 8px;
+    left: auto;
+    top: 8px;
+    bottom: auto;
+    transform: none;
+    width: 294px;
+    max-height: calc(100% - 16px);
+  }
+  .bridgeTools {
+    left: 8px;
+    transform: none;
+    max-width: calc(100% - 322px);
+  }
 }

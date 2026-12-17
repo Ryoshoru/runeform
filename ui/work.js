@@ -74,8 +74,9 @@ self.onmessage = async ({ data }) => {
       const supports = (data.attached ?? attached).filter(
         (i) => !data.excluded.includes(i) && !data.excluded.includes(review.items[i]?.body ?? 0),
       );
+      const manual = (data.bridges ?? active.bridges ?? []).filter((b) => b.manual && supports.includes(b.id));
       const next = supports.length
-        ? await attachPieces(result, review, data.excluded, supports, profile)
+        ? await attachPieces(result, review, data.excluded, supports, profile, manual)
         : selectPieces(result, review, data.excluded);
       attached = supports;
       if (next !== result && 'crossing' in result) next.crossing = crosses(next);
@@ -451,7 +452,7 @@ self.onmessage = async ({ data }) => {
           return item && i !== item.body && !excluded.includes(item.body) && !item.shared;
         });
         active = attached.length
-          ? await attachPieces(result, review, excluded, attached, profile)
+          ? await attachPieces(result, review, excluded, attached, profile, data.restore.bridges)
           : selectPieces(result, review, excluded);
         if (solid && active !== result) active.crossing = crosses(active);
       } else changes.push('Geometry changed · review paint and loose pieces');
@@ -465,6 +466,7 @@ self.onmessage = async ({ data }) => {
       excluded,
       attached,
       printPreset: solid,
+      bridgeProfile: profile,
       limitedSheets: solid ? prepared.result.limitedSheets : 0,
       contactCount,
       cleanup,

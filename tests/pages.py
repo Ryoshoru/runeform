@@ -87,6 +87,13 @@ class Session:
 
     def wings(self):
         """Compare full-colour wing membranes at the same size and camera angle."""
+        # The background shows through the translucent marks and tears. Keep
+        # the same backdrop used to calibrate the luminance checks below.
+        self.find("#settingsButton").click()
+        self.find('#themeOptions label:has([value="runeform"])').click()
+        self.p.keyboard.press("Escape")
+        self.find("#settingsDialog").wait_for(state="hidden")
+        require(self.find("html").get_attribute("data-theme") == "runeform", "Wrong backdrop")
         self.find('#angles button:text-is("Top")').click()
         self.p.wait_for_timeout(600)
         self.shot("wing-source")
@@ -213,6 +220,23 @@ class Session:
             require(len(body) == 1, f"Missing independent body for {group}")
             self.find("#pieceList").select_option(index=body[0])
             require(not self.find("#attachPiece").is_visible(), "Body offered as a detail")
+        # Cache snapshots can differ in which accessories are separate shells.
+        for index, label in enumerate(labels):
+            if " · Detail " not in label or " · inside" in label:
+                continue
+            self.find("#pieceList").select_option(index=index)
+            self.find("#placeBridge").click()
+            self.find("#stage .bridgeEditor").wait_for()
+            require(self.find("#stage canvas").count() == 1, "Extra bridge canvas")
+            require(not self.find("dialog[open]").count(), "Bridge opened in a dialog")
+            self.find(".bridgeTools [data-end=detail]").click()
+            self.find(".bridgeFields [name=diameter]").fill("0.42")
+            self.shot("bridge")
+            self.p.keyboard.press("Escape")
+            self.find(".bridgeEditor").wait_for(state="detached")
+            require(self.find("#placeBridge").is_visible(), "Lost piece selection on cancel")
+            self.report["bridge"] = label
+            break
         self.find("#pieceTitle").click()
         self.find("#separateFiles").check()
         with ZipFile(io.BytesIO(self.download())) as bundle:
@@ -242,6 +266,18 @@ class Session:
         require(self.find("#monoColor").is_visible(), "No Mono export colour picker")
         self.find("#monoColor").fill("#3279ac")
         self.find("#monoColor").blur()
+        self.click("#compare")
+        badge = self.find(".wipeLeft")
+        badge.wait_for()
+        require(badge.get_attribute("aria-pressed") == "false", "Lost original colours by default")
+        self.find(".wipeHandle").press("ArrowRight")
+        badge.click()
+        require("Mono" in badge.inner_text(), "Original did not follow the colour mode")
+        require(self.find(".wipeHandle").input_value() == "51", "Changing colours reset the divider")
+        self.shot("matched-mono")
+        badge.press("Enter")
+        require(badge.get_attribute("aria-pressed") == "false", "Could not restore original colours")
+        self.click("#compare")
         self.find("#projects").click()
         with self.p.expect_download() as saved:
             self.p.get_by_role("button", name="Save file").click()
@@ -251,6 +287,13 @@ class Session:
         self.find("#studio").wait_for(state="hidden", timeout=90000)
         self.ready()
         self.find("#modes [value=mono].on").wait_for()
+        cape = self.find("#parts .partItem").filter(has_text="Fire cape")
+        cape.wait_for()
+        require("Cape · " in cape.inner_text(), "Missing slot and model ID for the Fire cape")
+        require(
+            "Fire cape" in cape.locator("input").get_attribute("aria-label"),
+            "Missing equipment name on the visibility control",
+        )
         self.shot("restored")
         points, n, palette = model(self.download())
         size = max(max(a) - min(a) for a in zip(*points))

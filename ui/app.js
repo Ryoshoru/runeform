@@ -9,7 +9,7 @@ import { editScene } from './scene.js';
 import { placeBeside, poseParts } from './layout.js';
 import { spoolEditor, closestSpools } from './filaments.js';
 import { comparePalette, compareModel } from './compare.js';
-import { stored, persist, wardrobe, browseGallery } from './studio.js';
+import { stored, persist, browseGallery } from './studio.js';
 import { lettering } from './terrain.js';
 import { pieceControls } from './pieceControls.js';
 import { profiles, recommended, defaults, changeNozzle, summary } from './profiles.js';
@@ -198,6 +198,8 @@ function comparisonState(original) {
     original,
     parts,
     current: { ...currentMesh, colors },
+    match: () => displayAppearance(usingTextures),
+    colourLabel: { mono: 'Mono', full: 'Full colour', filament: 'Filaments' }[mode],
     length: reading('length'),
     hide: $('hideMarkers').checked,
     textures: $('textures').checked,
@@ -839,8 +841,9 @@ function sidebarToggle(side, label, closeIcon, openIcon) {
 const revealBrowser = sidebarToggle('Left', 'model browser', PanelLeftClose, PanelLeftOpen);
 const revealSettings = sidebarToggle('Right', 'print settings', PanelRightClose, PanelRightOpen);
 const themes = [...document.querySelectorAll('input[name=theme]')];
-const initialTheme = stored('theme', 'runeform');
-const theme = themes.find((input) => input.value === initialTheme) ?? themes[0];
+const initialTheme = stored('theme', null);
+const theme =
+  themes.find((input) => input.value === initialTheme) ?? themes.find((input) => input.defaultChecked);
 theme.checked = true;
 document.documentElement.dataset.theme = theme.value;
 for (const input of themes)
@@ -1034,12 +1037,14 @@ function buildPlayer(group) {
   $('avatarDialog').close();
   const editing = group != null;
   equipmentBuilder(
-    editing ? players[group].outfit : null,
+    editing ? players[group] : null,
     api,
-    (appearance, append) =>
-      editing && !append
-        ? replacePlayer(group, { appearance })
-        : load('avatar', append, 0, 'player', { appearance }),
+    (params, append) => {
+      const extra = editing ? { name: actors[group].profileName ?? '', ...params } : params;
+      return editing && !append
+        ? replacePlayer(group, extra)
+        : load('avatar', append, 0, 'player', extra);
+    },
     !!parts.length && sources.length < 32,
     document.body.classList.contains('oldschool'),
     editing ? parts.find((p) => p.group === group).owner : undefined,
@@ -1086,7 +1091,7 @@ function profile(m) {
     ? {
         name: m.profileName ?? '',
         appearance: m.appearance,
-        equipment: JSON.stringify(m.wornItems?.map((i) => i.id) ?? []),
+        equipment: m.equipment ?? JSON.stringify(m.wornItems?.map((i) => i.id) ?? []),
       }
     : {};
 }
@@ -1545,12 +1550,7 @@ $('poseStudio').onpointerenter = (e) => {
   if (e.pointerType === 'mouse' && ready && !busy && availablePoses.length)
     getClip(model, poseState.sequence || 'rest-' + availablePoses[0].id).catch(() => {});
 };
-$('poseStudio').onclick = () => {
-  closePlan();
-  previewFile(false);
-  closeCompare();
-  brush.stop();
-  $('stage').viewport = view;
+function displayAppearance(textures) {
   const direct =
     preset === 'raw' &&
     !+$('levels').value &&
@@ -1560,22 +1560,32 @@ $('poseStudio').onclick = () => {
           n + (p.visible ? p.colors.length - ($('hideMarkers').checked ? (p.markers?.length ?? 0) : 0) : 0),
         0,
       );
-  const appearance = studioAppearance(parts, {
+  return studioAppearance(parts, {
     mode,
     mono: monoColor(),
-    textures:
-      usingTextures ||
-      (printing() &&
-        mode === 'full' &&
-        !$('detailRow').hidden &&
-        +$('texturePitch').value > 0 &&
-        !brush.painted),
+    textures,
     hideMarkers: $('hideMarkers').checked,
     swatches,
     palette: palette(),
     direct,
     paint: brush.painted ?? (direct && mode === 'filament' ? paintSlots(slots, palette()) : null),
   });
+}
+
+$('poseStudio').onclick = () => {
+  closePlan();
+  previewFile(false);
+  closeCompare();
+  brush.stop();
+  $('stage').viewport = view;
+  const appearance = displayAppearance(
+    usingTextures ||
+      (printing() &&
+        mode === 'full' &&
+        !$('detailRow').hidden &&
+        +$('texturePitch').value > 0 &&
+        !brush.painted),
+  );
   editScene({
     appearance,
     parts,
@@ -1601,16 +1611,7 @@ $('poseStudio').onclick = () => {
 };
 function playerInfo(m) {
   if (m.kind !== 'player' || m.variant !== 0) return null;
-  return { outfit: m.outfit, wornItems: m.wornItems };
-}
-function editPlayer(group) {
-  const player = players[group];
-  if (player.outfit) return buildPlayer(group);
-  wardrobe(
-    player,
-    (ids) => replacePlayer(group, { ...profile(actors[group]), equipment: JSON.stringify(ids) }),
-    api,
-  );
+  return { ...m.outfit, appearance: m.appearance };
 }
 async function replacePlayer(group, extra) {
   if (busy) return;
@@ -1945,7 +1946,7 @@ function drawParts() {
     if (players[group]) {
       const edit = el('button', 'tool editOutfit', 'Edit outfit');
       edit.title = 'Edit outfit · ' + members[0].owner;
-      edit.onclick = () => editPlayer(group);
+      edit.onclick = () => buildPlayer(group);
       header.append(edit);
     }
     host.append(header);
@@ -1957,7 +1958,11 @@ function drawParts() {
       check.type = 'checkbox';
       check.checked = p.visible;
       check.title = 'Include model ' + p.id;
-      check.setAttribute('aria-label', 'Include ' + p.owner + ' · ' + (p.slot ?? 'Model') + ' ' + p.id);
+      const item = p.itemName?.trim();
+      const named = p.slot && item && item !== 'null' && item !== p.slot;
+      const modelLabel = (p.slot || 'Model') + ' ' + p.id;
+      const description = named ? item + ' · ' + modelLabel : modelLabel;
+      check.setAttribute('aria-label', 'Include ' + p.owner + ' · ' + description);
       check.onchange = () => {
         p.visible = check.checked;
         visibilityChanged();
@@ -2020,13 +2025,21 @@ function drawParts() {
           edit.append(restore);
         }
       }
-      const label = el('span', '', (p.slot || 'Model') + ' ' + p.id);
-      label.title = p.itemName || p.owner;
+      const triangles = fmt(p.xyz.length / 9) + ' tri';
+      if (p.slot) {
+        const label = el('label', 'partItem'),
+          text = el('span', '', named ? item : p.slot),
+          detail = el('small', 'partDetail', (named ? p.slot : 'Model') + ' · ' + p.id);
+        detail.append(el('span', '', triangles));
+        text.append(detail);
+        label.append(check, text);
+        row.append(label);
+      } else {
+        const label = el('span', '', modelLabel);
+        label.title = p.owner;
+        row.append(check, label, el('div', 'spacer'), el('small', '', triangles));
+      }
       row.append(
-        check,
-        label,
-        el('div', 'spacer'),
-        el('small', '', fmt(p.xyz.length / 9) + ' tri'),
         button(p.edit ? ChevronUp : ChevronDown, 'Transform part', () => {
           p.edit = !p.edit;
           drawParts();
@@ -2433,6 +2446,7 @@ function processMesh(
     if (r.error) {
       restoring = null;
       if (ready) {
+        if (pieces.bridgeError(r.error)) return block('');
         pieces.stop();
         fail(Error(r.error));
         return;
@@ -2849,7 +2863,7 @@ for (const id of ['wire', 'shaded'])
     $('shaded').classList.toggle('on', id === 'shaded');
   };
 document.addEventListener('keydown', (e) => {
-  if (document.body.classList.contains('sculpting')) return;
+  if (document.body.matches('.sculpting, .bridgeEditing')) return;
   if (
     e.ctrlKey ||
     e.altKey ||

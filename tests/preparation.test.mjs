@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BoxGeometry, DoubleSide, Ray, Vector3 } from 'three';
 import { deflateSync } from 'fflate';
 import { bounds, inspect, stl } from '../ui/geometry.js';
-import { fixCrossings, reinforce, walls } from '../ui/analysis.js';
+import { fixCrossings, reinforce, triangles, walls } from '../ui/analysis.js';
 import { crossings, spatial } from '../ui/intersections.js';
 import { hollow, resinChecks, cupCheck } from '../ui/resin.js';
 import { diagnose } from '../ui/diagnostics.js';
@@ -39,6 +39,30 @@ test('local reinforcement thickens only deficient walls and can be reverted from
   assert.deepEqual(src.colors, r.mesh.colors);
   assert.deepEqual(src.faces, r.mesh.faces);
   assert.equal(reinforce(solid(box()), 0.45).moved, 0);
+});
+
+test('a thin tip sharing vertices with a thick wall cannot push the wall out', () => {
+  const xyz = new BoxGeometry(12, 6, 1, 6).translate(0, 0, 0.5).toNonIndexed().attributes.position.array;
+  for (let i = 0; i < xyz.length; i += 3)
+    if (xyz[i + 2]) xyz[i + 2] = xyz[i] < 0 ? 1.6 : 0.32;
+  const mesh = solid(xyz);
+  const { values } = walls(mesh, 0.7);
+  const { normals } = triangles(mesh);
+  const { mesh: result, moved } = reinforce(mesh, 0.7);
+  assert.ok(moved > 0);
+  // Subtract the uniform translation that puts the lowest point on the bed.
+  const anchor = mesh.verts.indexOf(-6) + 2;
+  const shift = result.verts[anchor] - mesh.verts[anchor];
+  const delta = new Vector3();
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] < 0.7) continue;
+    for (let k = 3 * i; k < 3 * i + 3; k++) {
+      const offset = mesh.faces[k] * 3;
+      delta.fromArray(result.verts, offset).sub(new Vector3().fromArray(mesh.verts, offset));
+      delta.z -= shift;
+      assert.ok(Math.abs(delta.dot(normals[i])) < 0.0001);
+    }
+  }
 });
 
 test('shallow crossings can be repaired while preserving a remote part and all colour IDs', () => {

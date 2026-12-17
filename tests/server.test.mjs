@@ -250,6 +250,25 @@ test(
     const body = await get('model', { appearance });
     assert.ok(body.parts.length > 1);
     assert.ok(body.parts.every((p) => p.slot && p.colors.length === p.xyz.length / 9));
+    const { gear, body: sex, hairstyle, imported } = body.outfit;
+    assert.ok(imported);
+    const preview = (items) =>
+      get('model', {
+        appearance,
+        equipment: JSON.stringify({ body: sex, items, hairstyle }),
+        extra: 1,
+        preview: 1,
+      });
+    const unchanged = await preview(gear.map((it) => it.id));
+    const geometry = (m) => m.parts.map(({ id, slot, colors, xyz }) => ({ id, slot, colors, xyz }));
+    assert.deepEqual(geometry(unchanged), geometry(body));
+    const withoutCape = gear.filter((it) => !it.uses.includes(1)).map((it) => it.id);
+    const swapped = await preview([...withoutCape, 6570]);
+    assert.ok(swapped.outfit.gear.some((it) => it.slot === 1 && it.id === 6570));
+    const removed = await preview(withoutCape);
+    assert.ok(!removed.outfit.gear.some((it) => it.slot === 1));
+    const rest = (m) => geometry(m).filter((part) => part.slot !== 'Cape');
+    assert.deepEqual(rest(swapped), rest(removed));
     const poses = await get('poses');
     if (process.env.RS3_LIVE === '2798')
       await verifyPose((extra) => get('pose', { sequence: poses[0].id, percent: 35, ...extra }), 'Left hand');

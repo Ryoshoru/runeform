@@ -29,7 +29,7 @@ const points = [
 ];
 // Sample from the exterior into the part. Ignore grazing hits, nearby
 // folds facing the wrong way and adjacent triangles at a sharp corner.
-export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)) {
+export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh), protectedFaces) {
   const { verts, faces } = mesh;
   if (!(target >= 0.1 && target <= 5)) throw Error('Wall target must be 0.1–5 mm.');
   const { normals, areas } = info;
@@ -56,6 +56,10 @@ export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)
       for (let j = 0; j < 3; j++)
         for (let k = 0; k < 3; k++) if (faces[3 * i + j] === faces[3 * hit.faceIndex + k]) adjacent = true;
       if (adjacent) continue;
+      if (protectedFaces && hit.distance + 0.0001 >= target) {
+        protectedFaces[i] = 1;
+        protectedFaces[hit.faceIndex] = 1;
+      }
       if (values[i] < 0 || hit.distance < values[i]) {
         values[i] = hit.distance;
         opposite[i] = hit.faceIndex;
@@ -223,7 +227,8 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
   const { faces } = mesh,
     info = triangles(mesh),
     { normals, areas } = info;
-  const report = walls(mesh, target, undefined, info);
+  const protectedFaces = new Uint8Array(normals.length);
+  const report = walls(mesh, target, undefined, info, protectedFaces);
   const deltas = new Map(),
     weight = new Map(),
     deficit = new Float32Array(normals.length);
@@ -245,10 +250,38 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
     }
   for (const [id, d] of deltas) d.divideScalar(weight.get(id));
   if (!deltas.size) return { mesh, check, moved: 0, report };
-  const result = guarded(mesh, move(mesh, deltas, Math.min(0.5, target / 2), true), check);
+  const candidate = move(mesh, deltas, Math.min(0.5, target / 2), true);
+  // A vertex on a thin face can also belong to a sound wall. Keep the
+  // latter in its original plane, allowing only tangential motion there
+  // (e.g. the side edges of a thin slab). Check the actual clamped move.
+  const shift = new Vector3();
+  for (let i = 0; i < normals.length; i++) {
+    if (!protectedFaces[i]) continue;
+    for (let k = 3 * i; k < 3 * i + 3; k++) {
+      const j = 3 * faces[k];
+      shift.set(
+        candidate[j] - mesh.verts[j],
+        candidate[j + 1] - mesh.verts[j + 1],
+        candidate[j + 2] - mesh.verts[j + 2],
+      );
+      if (Math.abs(shift.dot(normals[i])) > 0.00001)
+        candidate.set(mesh.verts.subarray(j, j + 3), j);
+    }
+  }
+  const result = guarded(mesh, candidate, check);
   if (result.mesh === mesh) return { mesh, check, moved: 0, report };
   const after = walls(result.mesh, target);
-  if (after.thinArea >= report.thinArea || after.unknown > report.unknown + Math.ceil(report.thin * 0.1))
+  // Compare the same material patches at their original area. Increasing
+  // a thin wall's thickness can increase its area while it is still thin.
+  // Ignore missing samples and cap improvements at the target.
+  let gain = 0;
+  for (let i = 0; i < normals.length; i++) {
+    const from = report.values[i],
+      to = after.values[i];
+    if (from < 0 || to < 0) continue;
+    gain += areas[i] * (Math.min(target, to) - Math.min(target, from));
+  }
+  if (gain <= 0 || after.thin > report.thin || after.unknown > report.unknown + Math.ceil(report.thin * 0.1))
     return { mesh, check, moved: 0, report };
   let moved = 0;
   for (const id of deltas.keys())

@@ -75,6 +75,8 @@ def exercise(page, url):
         find("#settingsDialog form button").tap()
 
     ready()
+    assert find("html").get_attribute("data-theme") == "gielinor"
+    assert find('input[name=theme][value="gielinor"]').is_checked()
     check_viewport_bars()
     assert find("#mobileTitle .gameMark").is_visible()
     assert not find(".paneToggle:visible").count()

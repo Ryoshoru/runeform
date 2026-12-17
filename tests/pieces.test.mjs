@@ -183,3 +183,20 @@ test('a narrow tear stays open to the rim while an isolated pinhole is filtered'
   assert.ok(hits(1, -9.6) > 0);
   assert.ok(hits(5.15, -7.34) > 0);
 });
+
+test('adjusting a pillar keeps another figure and its automatic attachment separate', async () => {
+  const { attachPieces } = await import('../ui/joints.js');
+  const scene = inspect([...box(0, 4), ...box(5, 1), ...box(16, 4), ...box(21, 1)]);
+  scene.owners = Int32Array.from({ length: 48 }, (_, i) => (i < 24 ? 0 : 1));
+  const review = findPieces(scene, true);
+  const edit = { id: 2, body: [2, 0, 1], detail: [4.5, 0, 0.5], diameter: 0.4, depth: 0.1 };
+  const joined = await attachPieces(scene, review, [], [2, 3], { wall: 0.4 }, [edit]);
+  assert.equal(joined.shells, 2);
+  assert.equal(joined.bad + joined.open, 0);
+  assert.deepEqual(joined.bridges.map((b) => b.manual), [true, false]);
+  assert.deepEqual(findPieces(joined).items.map((p) => p.groups[0]).sort(), [0, 1]);
+  await assert.rejects(
+    attachPieces(scene, review, [], [2, 3], { wall: 0.4 }, [{ ...edit, body: [14, 0, 1] }]),
+    /off the selected surface/,
+  );
+});

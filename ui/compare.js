@@ -231,6 +231,8 @@ export function compareModel({
   hide,
   parts,
   textures,
+  match,
+  colourLabel,
   close,
 }) {
   const stage = document.getElementById('stage');
@@ -243,8 +245,24 @@ export function compareModel({
   handle.value = 50;
   handle.setAttribute('aria-label', 'Original and result divider');
   const line = create('div', '↔', 'wipeLine');
-  const left = create('span', null, 'wipeLeft'),
+  let matched = false;
+  const left = create('button', null, 'wipeLeft'),
     right = create('span', null, 'wipeRight');
+  left.type = 'button';
+  left.onclick = () => {
+    matched = !matched;
+    reset();
+  };
+  function toggleAvailable(on) {
+    left.disabled = !on;
+    if (on) {
+      left.setAttribute('aria-pressed', String(matched));
+      left.title = matched ? 'Show original colours' : 'Use result colours on the original';
+    } else {
+      left.removeAttribute('aria-pressed');
+      left.removeAttribute('title');
+    }
+  }
   const info = create('details', null, 'wipeInfo');
   const stats = create('div');
   const notice = create('p');
@@ -253,6 +271,8 @@ export function compareModel({
   info.append(create('summary', 'Comparison'), body);
   const difference = action('Changes', () => {
     if (scan) return reset();
+    toggleAvailable(false);
+    left.textContent = 'Original';
     notice.textContent = 'Measuring surfaces…';
     difference.classList.add('chosen');
     scan = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
@@ -309,6 +329,21 @@ export function compareModel({
     labels(original, current, 'Original', 'Result');
     notice.textContent =
       'Original shares the result’s scale and position. Volume estimates require closed geometry.';
+    toggleAvailable(!cache.value);
+    if (matched && !cache.value) {
+      left.textContent = 'Original · ' + colourLabel;
+      const style = match();
+      const styled = parts.filter((p) => p.visible).map(style.part);
+      const colors = new Uint32Array(original.colors.length);
+      let cursor = 0;
+      for (const part of styled) {
+        const skipped = hide && part.markers?.length ? new Set(part.markers) : null;
+        for (let i = 0; i < part.colors.length; i++)
+          if (!skipped?.has(i)) colors[cursor++] = part.colors[i];
+      }
+      view.compare({ ...original, colors }, null, style.textures ? styled : null, hide);
+      return;
+    }
     const sourceParts =
       textures && parts.some((p) => p.visible && p.layers?.length)
         ? parts.map((p) => (p.override == null ? p : { ...p, override: null }))
@@ -383,7 +418,7 @@ export function compareModel({
   dispose.update = (next) => {
     token++;
     original = next.original ?? original;
-    ({ current, parts, length, hide, textures } = next);
+    ({ current, parts, length, hide, textures, match, colourLabel } = next);
     const measuring = !!scan;
     if (cache.value) cache.onchange();
     else {
