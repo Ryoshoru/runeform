@@ -22,6 +22,8 @@ For a candidate build, run `npm ci`, `npm run build:pages` and `python -m http.s
 python tests/pages.py --url http://127.0.0.1:8080/ --only wings battle --out pages-results/candidate
 ```
 
+For mobile parity, run `python tests/mobile.py http://127.0.0.1:8080/` to exercise touch controls, including equipment colours and weapon stance across rotation. Run `python tests/updates.py` to simulate an incomplete deployment followed by a working update in two tabs. The update check serves its own local fixture and verifies that the first tab keeps its draft until the user accepts a reload.
+
 To check shadow rendering in Firefox, run `python -m playwright install firefox` once. Add `--firefox` to the command above and choose a separate output folder. This opens a browser window and requires a display with WebGL 2. The check fails if Firefox reports driver-dependent depth comparison filtering. Automated runs still use Chromium.
 
 For visual changes, capture the same scenarios before and after the edit, rebuilding the local site each time. Open the screenshots side by side and inspect the affected areas. A pass means the listed assertions succeeded. It cannot confirm visual quality across the whole scene. Before substantial releases, omit `--only` to run all five detailed workflows and review the captures. Omitting `--url` targets the live site.

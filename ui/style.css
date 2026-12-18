@@ -5719,3 +5719,45 @@ body.compact.bridgeEditing {
   .slotPalette { background: var(--well); border-radius: 6px; }
   .slotPalette:not([hidden]) { width: 23px; height: 23px; }
 }
+
+#settingsButton.updateReady {
+  position: relative;
+}
+#settingsButton.updateReady::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+}
+#appBuild {
+  font-variant-numeric: tabular-nums;
+}
+#updateStatus {
+  color: var(--accent);
+}
+.gearGrid {
+  isolation: isolate;
+}
+/* Keep the preview and weapon selector above the scrolling colour choices. */
+@container (max-width: 630px) {
+  .gearMain:has(.itemColours:not([hidden])) {
+    & .gearGrid {
+      height: clamp(142px, calc(32dvh / var(--ui)), 300px);
+      grid-template: 1fr / 1fr;
+    }
+    & :is(.gearSlot, .slotPalette) {
+      display: none;
+    }
+    & .outfitPreview {
+      grid-area: 1 / 1;
+    }
+    & .itemColours {
+      max-height: clamp(165px, calc(60dvh / var(--ui) - 285px), 320px);
+    }
+  }
+}

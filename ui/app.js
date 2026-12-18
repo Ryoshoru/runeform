@@ -1,3 +1,4 @@
+import { appUpdates } from './appUpdates.js';
 import { outfitRecipe, weaponChoices } from './gearStyle.js';
 import { equipmentBuilder } from './rs3Outfit.js';
 import { problemReports, problem, activity } from './problemReports.js';
@@ -3150,15 +3151,4 @@ function captureProblem() {
 }
 problemReports(captureProblem);
 boot();
-if (__PAGES__ && 'serviceWorker' in navigator) {
-  navigator.serviceWorker
-    .register('./offline.js')
-    .then(() => navigator.serviceWorker.ready)
-    .then(() => {
-      show(
-        'offlineStatus',
-        'App ready offline. Open a model and its poses online first to cache their data.',
-      );
-    })
-    .catch(() => show('offlineStatus', 'Offline access unavailable in this browser.'));
-}
+if (__PAGES__) appUpdates($);

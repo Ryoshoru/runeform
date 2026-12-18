@@ -197,6 +197,22 @@ def exercise(page, url):
     assert find(".gearSlot").count() == 14
     for slot in (14, 17, 18):
         assert find(f'.gearSlot[data-slot="{slot}"]').is_enabled()
+    layout(360, 800)
+    find('.gearSlot[data-slot="3"]').tap()
+    find('.gearItem[data-id="37640"]').tap(timeout=90000)
+    find('.slotPalette[aria-label="Recolour Zaros godsword"]').tap(timeout=90000)
+    weapon = find(".weaponMode select")
+    assert weapon.evaluate("""e => {
+        const r = e.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e;
+    }""")
+    assert find(".itemColours").is_visible() and find(".outfitPreview").is_visible()
+    find('.itemColours [data-id="40698"]').tap(timeout=90000)
+    weapon.select_option("drawn")
+    layout(818, 344)
+    assert weapon.input_value() == "drawn"
+    find(".itemColours button").filter(has_text="Back to items").tap()
+    find(".gearTop button").filter(has_text="Clear all").tap()
     find(".gearTop button").nth(1).tap()
     assert find(".gearTop .chosen").inner_text() == "Female"
     assert find(".gearSlot:disabled").count() == 2

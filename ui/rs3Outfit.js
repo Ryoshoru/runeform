@@ -429,11 +429,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     colouring = true;
     render();
     drawColours();
-    // Reveal the first controls above the sticky actions on narrow phones.
-    if (styles.offsetTop > grid.offsetTop + 40) {
-      const room = bottom.getBoundingClientRect().top - styles.getBoundingClientRect().top;
-      box.scrollTop += Math.max(0, Math.min(234, styles.offsetHeight) - room);
-    }
+    if (styles.offsetTop > grid.offsetTop + 40) box.scrollTop = 0;
   }
   function updatePalettes() {
     slots.forEach(([slot], i) => {
@@ -592,8 +588,10 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
             '',
             () => {
               const replaced = conflicts();
+              const firstWeapon = weaponLabel.hidden;
               gear = [...gear.filter((g) => !replaced.includes(g)), it];
               render();
+              if (firstWeapon && !weaponLabel.hidden) box.scrollTop = 0;
               if (replaced.some((x) => x.slot !== it.slot))
                 notice.textContent =
                   it.name +

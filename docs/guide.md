@@ -15,6 +15,7 @@ Runeform runs in the browser or on desktop using [Skillbert’s RSMV](https://gi
 Use the launch link above in a current browser with WebGL 2 and WebAssembly. No installation or local server is required. The first model load fetches the necessary files from OpenRS2. Lookups, posing, assembly, paint, geometry processing and file export run on your device. Save your exports before refreshing or closing the tab.
 
 - Runeform uses IndexedDB to reuse downloads when available. Choose **Settings → Clear downloaded data** to remove cached OpenRS2 files. The Pages version caches the app after the first successful online visit. Install it through your browser or add it to the home screen. Open models and poses online before going offline. New groups and snapshots need a connection.
+- To see the installed build, open **Settings → Check for updates**. A gold dot on Settings means an update is ready. Save your project before choosing **Reload to update**. Other open tabs keep their current scene. On older versions without the button, save your work, close all Runeform tabs and reopen the app online. You can keep your downloaded game data.
 - For direct access to an installed RuneScape NXT cache, use the desktop app or local server below. The hosted version only offers OpenRS2.
 - The Pages site is public even though the repository is private. The JavaScript and other files delivered to the browser can be inspected by anyone.
 

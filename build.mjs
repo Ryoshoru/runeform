@@ -107,12 +107,13 @@ const fingerprint = createHash('sha256');
 for (const file of ['app.js', 'work.js', 'style.css', 'index.html', pages ? 'cache.js' : 'server.cjs']) {
   fingerprint.update(await readFile(outdir + '/' + file));
 }
+const buildId = `${version}+${fingerprint.digest('hex').slice(0, 12)}${/^[a-f0-9]{40}$/.test(revision) ? '.' + revision.slice(0, 12) : ''}`;
 const html = await readFile(outdir + '/index.html', 'utf8');
 await writeFile(
   outdir + '/index.html',
   html.replace(
     '</head>',
-    `<meta name="runeform-build" content="${version}+${fingerprint.digest('hex').slice(0, 12)}${/^[a-f0-9]{40}$/.test(revision) ? '.' + revision.slice(0, 12) : ''}"/></head>`,
+    `<meta name="runeform-build" content="${buildId}"/></head>`,
   ),
 );
 const rsmvRef = dependencies.alt1cache.split('/').pop();
@@ -264,6 +265,9 @@ if (pages) {
   const service = await readFile('browser/offline.js', 'utf8');
   await writeFile(
     outdir + '/offline.js',
-    service.replace('__HASH__', hash.digest('hex').slice(0, 16)).replace('__FILES__', JSON.stringify(files)),
+    service
+      .replace('__HASH__', hash.update(service).digest('hex').slice(0, 16))
+      .replace('__BUILD__', buildId)
+      .replace('__FILES__', JSON.stringify(files)),
   );
 }
