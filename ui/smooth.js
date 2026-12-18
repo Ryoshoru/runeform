@@ -3,7 +3,8 @@ import { fit } from './geometry.js';
 // Corners share a normal only across a two-sided edge below the crease angle.
 // Weight by corner angle so skinny triangles after a boolean cut have little influence.
 const next = (i) => (i % 3 === 2 ? i - 2 : i + 1);
-function surface({ verts: v, faces: f }) {
+function surface({ verts: v, faces: f }, interpolate = false) {
+  const bend = interpolate ? new Float32Array(f.length / 3) : null;
   const normals = new Float32Array(f.length * 3);
   const weights = new Float32Array(f.length);
   const edge = new Map(),
@@ -36,6 +37,20 @@ function surface({ verts: v, faces: f }) {
       normals[3 * i] = nx / r;
       normals[3 * i + 1] = ny / r;
       normals[3 * i + 2] = nz / r;
+      if (bend && i % 3 === 0) {
+        // On a tapered point, normals from the wider end can bow the long
+        // edges outwards. Twice the area divided by the longest side squared
+        // gives the shortest altitude / longest side, independent of scale.
+        const longest2 = Math.max(
+          x * x + y * y + z * z,
+          u * u + w * w + h * h,
+          (x - u) ** 2 + (y - w) ** 2 + (z - h) ** 2,
+        );
+        // Split strips of 5:1 or slimmer linearly. Ease up to full curvature
+        // on well-proportioned triangles without a hard change at the cutoff.
+        const t = Math.max(0, Math.min(1, (r / longest2 - 0.2) / 0.45));
+        bend[i / 3] = t * t * (3 - 2 * t);
+      }
       weights[i] = Math.atan2(r, x * u + y * w + z * h);
     }
     const key = Math.min(f[i], f[j]) * 16777216 + Math.max(f[i], f[j]);
@@ -74,7 +89,7 @@ function surface({ verts: v, faces: f }) {
       r = Math.hypot(sums[a], sums[a + 1], sums[a + 2]);
     if (r) for (let d = 0; d < 3; d++) normals[3 * i + d] = sums[a + d] / r;
   }
-  return { normals, mate };
+  return { normals, mate, bend };
 }
 // Interpolating subdivision using the cubic point-normal triangle edge midpoint.
 // Original corners stay put. An edge gets exactly one midpoint across colour seams.
@@ -100,7 +115,7 @@ export function subdivide(mesh, levels, length, method = 'pn', onFit) {
     throw Error('Too many faces for subdivision. Reduce mesh smoothing.');
   for (let step = 0; step < levels; step++) {
     const { verts: v, faces: f, colors } = mesh;
-    const { normals: n, mate } = surface(mesh);
+    const { normals: n, mate, bend } = surface(mesh, method !== 'loop');
     const coords = Array.from(method === 'loop' ? neighbourhood(mesh, mate)(v) : v),
       mids = new Map(),
       faces = new Uint32Array(f.length * 4);
@@ -120,15 +135,20 @@ export function subdivide(mesh, levels, length, method = 'pn', onFit) {
         return id;
       }
       let da = 0,
-        db = 0;
+        db = 0,
+        weight = 0;
       if (mate[i] >= 0) {
+        // Both faces must agree on one midpoint, including across colour seams.
+        weight = Math.min(bend[Math.floor(i / 3)], bend[Math.floor(mate[i] / 3)]) / 8;
+      }
+      if (weight) {
         for (let d = 0; d < 3; d++) {
           da += (v[b + d] - v[a + d]) * n[3 * i + d];
           db += (v[b + d] - v[a + d]) * n[3 * j + d];
         }
       }
       for (let d = 0; d < 3; d++)
-        coords.push((v[a + d] + v[b + d]) / 2 + (db * n[3 * j + d] - da * n[3 * i + d]) / 8);
+        coords.push((v[a + d] + v[b + d]) / 2 + weight * (db * n[3 * j + d] - da * n[3 * i + d]));
       return id;
     }
     for (let i = 0; i < f.length; i += 3) {

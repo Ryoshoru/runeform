@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry } from 'three';
+import { BoxGeometry, IcosahedronGeometry } from 'three';
 import { inspect, bounds } from '../ui/geometry.js';
 import { subdivide } from '../ui/smooth.js';
 import { repair } from '../ui/repair.js';
@@ -82,6 +82,45 @@ test('print smoothing changes curved geometry while keeping original corners', (
   assert.deepEqual(m.verts.slice(0, roof.verts.length), roof.verts);
   assert.ok(m.verts.some((x, i) => i % 3 === 2 && x > 0.2 && x < 0.39));
   assert.throws(() => subdivide(roof, 4, 2));
+});
+test('Preserve points does not balloon a narrow ridge between bevels', () => {
+  // End slopes tilt the corner normals outwards, even along the flat spine.
+  // Its long edges and its two joins with broader triangles must stay straight.
+  for (const scale of [0.25, 1, 4]) {
+    const xyz = [];
+    for (const [a, b, low, high] of [[-5, -4, 0, 0.6], [-4, 4, 0.6, 0.6], [4, 5, 0.6, 0]]) {
+      xyz.push(a, -0.5, low, b, -0.5, high, b, 0.5, high, a, -0.5, low, b, 0.5, high, a, 0.5, low);
+    }
+    const ridge = coloured(xyz.map((v) => v * scale));
+    for (const levels of [1, 2]) {
+      const result = subdivide(ridge, levels, 10 * scale);
+      assert.equal(result.open, ridge.open * 2 ** levels);
+      assert.equal(result.bad, 0);
+      // The middle pair of triangles owns a contiguous range of children.
+      const stride = 3 * 4 ** levels;
+      for (const vertex of result.faces.subarray(2 * stride, 4 * stride))
+        assert.ok(Math.abs(result.verts[3 * vertex + 2] / scale - 0.6) < 1e-6);
+    }
+  }
+});
+test('Preserve points still rounds a regular curved surface', () => {
+  const ball = new IcosahedronGeometry(10, 1).translate(0, 0, 10);
+  const mesh = coloured(ball.attributes.position.array);
+  // Measure the radial error of each triangle centre on a sphere.
+  function error({ verts, faces }) {
+    let sum = 0;
+    for (let i = 0; i < faces.length; i += 3) {
+      const centre = [0, 0, -10];
+      for (let j = 0; j < 3; j++)
+        for (let d = 0; d < 3; d++) centre[d] += verts[3 * faces[i + j] + d] / 3;
+      sum += Math.abs(Math.hypot(...centre) - 10);
+    }
+    return sum / (faces.length / 3);
+  }
+  const light = subdivide(mesh, 1, 20);
+  const fine = subdivide(mesh, 2, 20);
+  assert.ok(error(light) < error(mesh) / 2);
+  assert.ok(error(fine) < error(light) / 2);
 });
 test('crossing warning distinguishes a piercing triangle from a shared edge', () => {
   const tri = [0, 0, 0, 4, 0, 0, 0, 4, 0];

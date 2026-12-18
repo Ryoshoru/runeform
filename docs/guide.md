@@ -192,9 +192,11 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 
 | Method | Best for | Geometry |
 | --- | --- | --- |
-| Preserve points | Keeping the original silhouette and armour edges | Curves the new midpoints using surface normals. Light creates 4× the faces, Fine 16×. |
+| Preserve points | Keeping sharp armour edges and narrow points | Holds the original corners and limits curvature on slender triangles. Light creates 4× the faces, Fine 16×. |
 | Loop | Rounding organic features | Also moves original vertices on curved areas. Same triangle counts as Preserve points. Can shrink fine detail. |
 | Taubin | Relaxing uneven areas on an already detailed mesh | Alternates smoothing and expansion for two or four passes. No new faces. |
+
+For an exact match to the source surface, leave smoothing **Off**. Preserve points can still round the space between corners. It keeps triangles with a longest side at least five times their shortest altitude flat, then gradually increases rounding on broader triangles. This applies to the preview and exported mesh.
 
 The **sun icon** in the viewport changes lighting in the main view, comparison and Pose studio. **Neutral Studio** is the default and uses white lights to check colours. **Theme** matches the rim light to the selected interface. **Soft daylight** reduces contrast and **Sunset** adds warmth. Wireframe hides rear edges and disables shadows. Runeform remembers the choice on this device. Lighting never changes exported colours.
 

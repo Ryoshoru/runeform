@@ -2355,7 +2355,7 @@ function processMesh(
       ? 'Softens uneven areas without adding faces.'
       : smoothMethod === 'loop'
         ? 'Rounds curved forms and may soften small details.'
-        : 'Keeps original corners and curves the edges between them.',
+        : 'Keeps original corners and limits rounding on narrow triangles. For exact geometry, turn smoothing off.',
   );
   $('terrainTools').hidden = $('terrain').value === 'plain';
   $('terrainColor').hidden = !$('inlay').checked;
