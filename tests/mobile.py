@@ -265,6 +265,11 @@ def exercise(page, url):
     assert not find("#parts").is_visible()
     find("#partPanel summary").tap()
     assert find("#parts").is_visible()
+    find(".removeGroup").tap()
+    assert "King Black Dragon" in find("#removeTitle").inner_text()
+    assert find("#removeModel").evaluate("e => e.scrollWidth <= e.clientWidth")
+    find("#removeModel [value=cancel]").tap()
+    assert find(".assemblyGroup").count() == 1
     panel("colour")
     assert find("#modes").is_visible()
     panel("print")

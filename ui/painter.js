@@ -172,7 +172,7 @@ export function painter(view, refresh, beforePaint) {
   return {
     stop: () => toggle(false),
     clear: () => {
-      saved = null;
+      saved = surface = key = layer = colors = automatic = palette = null;
       layers.clear();
     },
     get key() {

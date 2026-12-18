@@ -12,7 +12,7 @@ export function settings() {
     fields.map((id) => [id, field(id).type === 'checkbox' ? field(id).checked : field(id).value]),
   );
 }
-export function checkProject(p) {
+export function checkProject(p, history = false) {
   if (p?.hills !== undefined && !validHills(p.hills)) throw Error('Invalid terrain brush settings.');
   if (p?.contactPaint != null) {
     const { key, marks } = p.contactPaint;
@@ -47,7 +47,7 @@ export function checkProject(p) {
     !valid(p.parts) ||
     !p.parts.length ||
     p.parts.length > 1024 ||
-    !p.parts.some((part) => part.visible) ||
+    (!history && !p.parts.some((part) => part.visible)) ||
     !valid(p.edits) ||
     p.edits.length > 128 ||
     p.edits.some((pair) => !valid(pair) || pair.length !== 2 || !pair.every(rgb))
@@ -158,12 +158,15 @@ export function projectHistory() {
     const initial = !last;
     last = json;
     history.splice(++index);
-    history.push({ json, name: data.name });
+    // Empty scenes are undoable in this session. Keep the last usable
+    // autosave and never write an empty project file.
+    history.push({ json, name: data?.name ?? 'Empty scene' });
     if (history.length > 18) {
       history.shift();
       index--;
     }
-    if (!initial || !stored('last', null)) failed = !persist('last', data);
+    if (data?.parts.some((p) => p.visible) && (!initial || !stored('last', null)))
+      failed = !persist('last', data);
   }
   function open(snapshot, restore, thumb, reopen) {
     const { box, content, notice } = dialog('Projects');
@@ -185,14 +188,14 @@ export function projectHistory() {
     );
     const read = (data, i) => {
       try {
-        checkProject(data);
+        if (i == null || data !== null) checkProject(data, i != null);
         if (i != null) {
           index = i;
           last = history[index].json;
-          persist('last', data);
+          if (data?.parts.some((p) => p.visible)) persist('last', data);
         }
         box.close();
-        restore(data);
+        restore(data, i != null);
       } catch (e) {
         notice.textContent = e.message;
       }

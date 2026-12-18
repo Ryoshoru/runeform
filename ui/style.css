@@ -5068,14 +5068,14 @@ body.sculpting #stage > .paneToggle {
     flex-grow: 1;
   }
 }
-#replaceScene {
+:is(#replaceScene, #removeModel) {
   width: min(430px, 93vw);
 }
-#replaceScene p {
+:is(#replaceScene, #removeModel) p {
   font-size: 14px;
   line-height: 1.55;
 }
-#replaceScene .toolRow {
+:is(#replaceScene, #removeModel) .toolRow {
   justify-content: flex-end;
 }
 .assemblyGroup input[type='checkbox'] {
@@ -5171,7 +5171,38 @@ body.sculpting #stage > .paneToggle {
 .assemblyTitle:hover {
   color: var(--accent);
 }
+#removeTitle {
+  overflow-wrap: anywhere;
+}
+#emptyScene {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  width: max-content;
+}
+#emptyScene h2 {
+  margin-bottom: 14px;
+}
+#stage:has(#emptyScene:not([hidden])) :is(#topview, #bottomview) {
+  display: none;
+}
+.assemblyGroup .removeGroup:hover,
+.assemblyGroup .removeGroup:focus-visible {
+  color: #ff9a88;
+  background: #d54b3826;
+}
+body.compact .assemblyGroup .icon {
+  width: 36px;
+  height: 36px;
+}
+.assemblyGroup:has(.editOutfit) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
 .assemblyGroup .editOutfit {
+  grid-column: 2 / -1;
   flex: none;
   font-size: 11px;
   min-height: 30px;

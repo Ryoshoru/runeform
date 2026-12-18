@@ -749,6 +749,7 @@ function block(text, interruptible = false) {
   frameBuild = interruptible;
   busy = !!text;
   if (busy) {
+    $('emptyScene').hidden = true;
     previewFile(false);
     brush?.stop();
   }
@@ -774,15 +775,13 @@ function block(text, interruptible = false) {
   if (!busy) {
     if (document.body.classList.contains('switchingSource')) {
       document.body.classList.remove('switchingSource');
-      if (!model) {
-        $('view').hidden = true;
-        drawParts();
-        $('variant').hidden = $('posing').hidden = true;
-        $('check').hidden = $('outputSummary').hidden = $('paint').hidden = true;
-        show('name', 'Select a model');
-        show('mobileName', 'Runeform');
-        show('identity', 'Selection');
-      }
+      if (!model) emptyAssembly();
+    }
+    const hidden = model && !parts.some((p) => p.visible);
+    $('emptyScene').hidden = !hidden && (!!model || !$('source').value);
+    if (!$('emptyScene').hidden) {
+      show('emptyTitle', hidden ? 'All models hidden' : 'Scene is empty');
+      show('browseEmpty', hidden ? 'Show assembly' : 'Browse models');
     }
     pieces.highlight();
     checkpoint();
@@ -1126,6 +1125,7 @@ new ResizeObserver(([entry]) => {
   $('scroll').style.setProperty('--identity-height', entry.target.offsetHeight + 'px');
 }).observe($('modelHeader'));
 function showAssembly() {
+  $('assembly').hidden = false;
   $('partPanel').open =
     model.kind === 'player' || parts.some((p) => (!p.visible && !p.defaultHidden) || p.group !== 0 || p.edit);
   $('scroll').scrollTop = 0;
@@ -1216,7 +1216,7 @@ $('projects').onclick = () => {
   checkpoint();
   projects.open(
     ready && model && currentMesh ? capture() : null,
-    restoreProject,
+    (data, history) => (data === null ? clearScene() : restoreProject(data, history)),
     () => view.snapshot(),
     (saved) => {
       const source = $('source');
@@ -1229,12 +1229,12 @@ $('projects').onclick = () => {
     },
   );
 };
-async function restoreProject(data) {
+async function restoreProject(data, history = false) {
   if (busy && ready) return;
   closeCompare();
   block('Opening project…');
   try {
-    checkProject(data);
+    checkProject(data, history);
     if (![...$('source').options].some((o) => o.value === data.source))
       throw Error('This project needs cache ' + data.source + '.');
     if (['solid', 'sla'].includes(data.preset) && !Object.hasOwn(profiles[data.preset], data.profile))
@@ -1933,6 +1933,121 @@ function renameGroup(header, group, label) {
   input.focus({ preventScroll: true });
   input.select();
 }
+function confirmRemoval(group, label) {
+  if (busy || animating) return;
+  const dialog = $('removeModel');
+  const source = sources[group];
+  const last = sources.length === 1;
+  const notes = [];
+  if (last) notes.push('This is the last model. The scene will be empty.');
+  else {
+    notes.push('All its parts will be removed. The remaining models keep their poses and placement.');
+    if (!parts.some((p) => p.group !== group && p.visible))
+      notes.push('All remaining models are hidden. Use the checkboxes in Assembly to show them.');
+    if (brush.painted || pieces.attached || pieces.excluded || contactPaint || planIndex != null)
+      notes.push('Surface paint, painted contacts, loose piece choices and cuts may reset when the mesh changes.');
+  }
+  notes.push('You can undo this in Projects.');
+  show('removeTitle', 'Remove “' + label + '” from the scene?');
+  show('removeText', notes.join(' '));
+  dialog.returnValue = 'cancel';
+  dialog.onclose = () => {
+    if (dialog.returnValue === 'remove' && sources[group] === source) removeGroup(group);
+  };
+  dialog.showModal();
+}
+async function removeGroup(group) {
+  if (busy || animating) return;
+  brush.stop();
+  checkpoint();
+  if (sources.length === 1) return clearScene();
+  block('Removing model…');
+  try {
+    // Resolve the new primary timeline before mutating anything. A companion
+    // already has its posed geometry, including any manual joint edits.
+    const state = companionPoses[1] ?? { sequence: '', percent: 35 };
+    const clip = !group && state?.sequence ? await getClip(actors[1], state.sequence) : null;
+    closeCompare();
+    for (const list of [actors, sources, players, companionPoses]) list.splice(group, 1);
+    parts = parts.filter((p) => p.group !== group);
+    for (const p of parts) {
+      if (p.group > group) p.group--;
+      p.primary = p.group === 0 ? p.index : null;
+    }
+    const collapsed = [...folded];
+    folded.clear();
+    for (const id of collapsed) if (id !== group) folded.add(id > group ? id - 1 : id);
+    if (!group) {
+      model = actors[0];
+      setupPose();
+      poseState = state;
+      track = clip;
+    }
+    contactPaint = null;
+    showAssembly();
+    $('partPanel').open = true;
+    processMesh(true);
+  } catch (e) {
+    fail(e);
+  }
+}
+function clearScene() {
+  closeCompare();
+  previewFile(false);
+  brush.stop();
+  brush.clear();
+  model = track = poseState = contactPaint = baseMap = slicer = null;
+  sourceColors = slots = paletteMesh = null;
+  swatches = [];
+  usingTextures = false;
+  view.clear();
+  parts = [];
+  actors = [];
+  sources = [];
+  players = [];
+  companionPoses = [];
+  availablePoses = [];
+  playback.set(null, 35);
+  folded.clear();
+  edits.clear();
+  hills = [];
+  protectedColors = [];
+  baseline = undefined;
+  assemblyName = '';
+  $('section').value = 100;
+  $('overlay').value = 'off';
+  $('analysis').hidden = $('check').hidden = true;
+  $('sculpt').disabled = true;
+  highlight();
+  emptyAssembly();
+  processMesh(true);
+  projects.record(null);
+  mobile.close();
+}
+function emptyAssembly() {
+  drawParts();
+  $('view').hidden = $('variant').hidden = $('posing').hidden = true;
+  $('check').hidden = $('outputSummary').hidden = $('paint').hidden = true;
+  $('meshScope').hidden = $('assembly').hidden = true;
+  $('name').title = '';
+  $('name').classList.remove('sceneName');
+  show('name', 'Select a model');
+  show('mobileName', 'Runeform');
+  show('identity', 'Selection');
+}
+$('browseEmpty').onclick = () => {
+  if (model) {
+    revealSettings();
+    mobile.open('parts');
+    $('partPanel').open = true;
+    $('partPanel').scrollIntoView({ block: 'nearest' });
+    $('parts').querySelector('.assemblyGroup input')?.focus();
+    return;
+  }
+  revealBrowser();
+  mobile.open('browse');
+  $('query').focus();
+};
 function drawParts() {
   syncStudio();
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
@@ -1980,7 +2095,11 @@ function drawParts() {
       renameGroup(header, group, members[0].owner),
     );
     rename.classList.add('renameGroup');
-    header.append(toggle, expand, rename);
+    const remove = button(Trash2, 'Remove ' + members[0].owner + ' from scene', () =>
+      confirmRemoval(group, members[0].owner),
+    );
+    remove.classList.add('removeGroup');
+    header.append(toggle, expand, rename, remove);
     if (players[group]) {
       const edit = el('button', 'tool editOutfit', 'Edit outfit');
       edit.title = 'Edit outfit · ' + members[0].owner;
@@ -2083,7 +2202,7 @@ function drawParts() {
           drawParts();
         }),
       );
-      if (p.edit && parts.length > 1)
+      if (p.edit && members.length > 1)
         edit.append(
           button(Trash2, 'Remove part', () => {
             parts = parts.filter((other) => other !== p);
@@ -2438,6 +2557,12 @@ function processMesh(
     $('paint').hidden = true;
     show('bounds', '—');
     show('triangles', '—');
+    // Keep an all-hidden assembly in session history so removing the last
+    // visible group can still be undone. No paint belongs to an empty mesh.
+    if (parts.length && !parts.some((p) => p.visible)) {
+      restoring = null;
+      projects.record({ ...capture(), paint: null, key: null });
+    }
     block('');
     if (parts.some((p) => p.visible))
       message('Only transparent faces remain. Uncheck Hide transparent faces to see them.', true);

@@ -129,6 +129,16 @@ export function preview(host) {
   const unpainted = mat.clone();
   unpainted.color.set(0xe6e1d8);
   let filePreview = null;
+  function releaseGeometry() {
+    display.dispose();
+    textured?.dispose();
+    diagnostics?.dispose();
+    diagnostics = textured = section = null;
+    mesh.material = mat;
+    mat.clippingPlanes = null;
+    tree = null;
+    topology?.dispose();
+  }
   function updateSurface() {
     mesh.geometry = diagnostics ?? textured?.geometry ?? display;
     mesh.material = diagnostics ? overlay : (textured?.materials ?? mat);
@@ -558,6 +568,15 @@ export function preview(host) {
       mat.needsUpdate = true;
       render();
     },
+    clear() {
+      this.endMotion(false);
+      releaseGeometry();
+      topology = textureParents = sourceFaces = renderFaces = duplicates = null;
+      display = mesh.geometry = new T.BufferGeometry();
+      marker.visible = ghost.visible = false;
+      ghost.geometry.dispose();
+      ghost.geometry = new T.BufferGeometry();
+    },
     show(data, reset, studioView) {
       if (!data.filtered) textureParents = data.textureParents;
       this.endMotion(false);
@@ -576,14 +595,7 @@ export function preview(host) {
           }
         });
       }
-      display.dispose();
-      textured?.dispose();
-      diagnostics?.dispose();
-      diagnostics = textured = section = null;
-      mesh.material = mat;
-      mat.clippingPlanes = null;
-      tree = null;
-      topology?.dispose();
+      releaseGeometry();
       const g = new T.BufferGeometry();
       topology = g;
       g.setAttribute('position', new T.BufferAttribute(data.verts, 3));

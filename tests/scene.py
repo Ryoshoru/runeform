@@ -92,6 +92,44 @@ def exercise(page, url):
     ready()
     assert find(".assemblyTitle span").all_text_contents() == ["Aria", "Lyra"]
 
+    # Cancel and Escape leave both models intact. Removing the primary
+    # promotes the other player and rebases its saved part indices.
+    remove = find(".removeGroup").first
+    remove.click()
+    assert "Aria" in find("#removeTitle").inner_text()
+    page.keyboard.press("Escape")
+    assert find(".assemblyGroup").count() == 2
+    remove.click()
+    find("#removeModel [value=remove]").click()
+    find(".assemblyGroup").nth(1).wait_for(state="detached")
+    ready()
+    assert find("#name").inner_text() == "Lyra"
+    find("#projects").click()
+    with page.expect_download() as downloaded:
+        page.get_by_role("button", name="Save file").click()
+    survivor = json.loads(downloaded.value.path().read_text())
+    assert survivor["models"] == data["models"][1:]
+    assert survivor["pose"] == data["companionPoses"][0]
+    assert survivor["companionPoses"] == []
+    assert survivor["parts"] == [dict(p, group=0) for p in data["parts"] if p["group"] == 1]
+    page.keyboard.press("Escape")
+
+    remove.click()
+    find("#removeModel [value=remove]").click()
+    find("#emptyScene").wait_for()
+    assert find("#export").is_disabled()
+    find("#projects").click()
+    page.get_by_role("button", name="Undo", exact=True).click()
+    ready()
+    assert find("#name").inner_text() == "Lyra"
+    find("#projects").click()
+    page.get_by_role("button", name="Redo", exact=True).click()
+    find("#emptyScene").wait_for()
+    find("#browseEmpty").click()
+    find('#results [data-id="50"] .pick').click()
+    ready()
+    assert find(".assemblyGroup").count() == 1
+
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

@@ -71,6 +71,8 @@ Open **Assembly** to expand or collapse each model and toggle an entire figure o
 
 ### Place figures together
 
+To remove a whole model, open **Assembly** (under **Parts & pose** on mobile), select the bin beside its name and confirm **Remove from scene**. The checkbox only hides it. Removing the first model transfers the sidebar pose controls to the next one. Removing the last leaves an empty scene. Use **Projects → Undo** to bring it back during the same session. Check any surface paint, bridges and cuts after the mesh changes.
+
 Use **+** or **Add to scene** to place a model beside the existing figures. The first pair stands side by side. Later additions look for free rectangular footprints around the group. This leaves space around wings, equipment and tails. You can move them closer by hand. Existing figures keep their arrangement. Runeform fits the whole assembly to the requested export size.
 
 1. Open **Pose studio → Objects**. Pick a model in the viewport or the selector. Double-click to frame a model, or press **F**. Choose **Fit view** to see everything.

@@ -534,6 +534,10 @@
           </div>
         </section>
         <div id="view"></div>
+        <div id="emptyScene" hidden>
+          <h2 id="emptyTitle">Scene is empty</h2>
+          <button class="tool primary" id="browseEmpty">Browse models</button>
+        </div>
         <button id="exitPreview" hidden>Exit export preview</button>
         <div id="cursor" hidden></div>
         <div id="topview">
@@ -640,6 +644,16 @@
       <div class="spacer"></div>
       <span>Drag to orbit &nbsp; · &nbsp; Right-drag to pan &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to focus</span>
     </footer>
+    <dialog id="removeModel" aria-labelledby="removeTitle" aria-describedby="removeText">
+      <form method="dialog">
+        <h2 id="removeTitle"></h2>
+        <p id="removeText"></p>
+        <div class="toolRow">
+          <button class="tool" value="cancel" autofocus>Cancel</button>
+          <button class="tool primary" value="remove">Remove from scene</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="replaceScene" aria-labelledby="replaceTitle">
       <form method="dialog">
         <h2 id="replaceTitle">Replace your scene?</h2>
