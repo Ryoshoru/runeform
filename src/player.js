@@ -23,6 +23,9 @@ const slots = [
   'Ammo',
   'Aura',
   'Extra',
+  null,
+  'Pocket',
+  'Wings',
 ];
 
 export function decodeAppearance(text) {
@@ -164,12 +167,15 @@ export async function player(source, text, variant, name, equipment = [], portra
   if (manual) {
     outfit = { body: manual.body, gear: manual.gear, hairstyle: manual.hairstyle };
   } else {
-    const gear = [];
+    const gear = [], positions = new Map();
     ids.forEach((value, slot) => {
       if (value < 16384) return;
       const id = value - 16384;
       const entry = importedGear(definitions.get(id), id, slot, sex);
-      if (entry) gear.push(entry);
+      if (entry) {
+        gear.push(entry);
+        positions.set(entry.slot, slot);
+      }
     });
     const hairstyle = ids[8] >= 256 && ids[8] < 16384 ? ids[8] - 256 : undefined;
     outfit = { body: sex, gear, hairstyle, imported: true };
@@ -179,10 +185,13 @@ export async function player(source, text, variant, name, equipment = [], portra
       else if (hairstyle !== undefined && edit.ids[8]) edit.ids[8] = ids[8];
       female = edit.female;
       for (const [id, item] of edit.definitions) definitions.set(id, item);
-      for (const index of changedSlots(original, gear, edit)) {
-        const id = edit.ids[index];
+      for (const slot of changedSlots(original, gear, edit)) {
+        // Replace an imported effect in its actual stream position. Append
+        // new accessories after decoding, without displacing another override.
+        const index = positions.get(slot) ?? (slot >= 12 ? custom.slots.length : slot);
+        const id = edit.ids[slot];
         if (id !== ids[index] || female !== original.female)
-          custom.slots[index] = { slot: await slotFor(index, id, female) };
+          custom.slots[index] = { slot: await slotFor(slot, id, female) };
       }
       outfit = { body: edit.body, gear: edit.gear, hairstyle: edit.hairstyle, imported: true };
       equipment = [];

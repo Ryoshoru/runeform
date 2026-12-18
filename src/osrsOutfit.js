@@ -1,3 +1,4 @@
+import { osrsSlots, hiddenSlot } from './equipmentSlots.js';
 import { osrsMesh } from './osrsMesh.js';
 import { texturePart } from './osrsTexture.js';
 
@@ -43,14 +44,19 @@ export function kitModels(bytes) {
   throw Error('Missing Old School body kit in this snapshot.');
 }
 
+function wornModels(item, body) {
+  // Activity icons can pair the empty jaw placeholder (#596) with the
+  // actual badge as their second mesh. Never send the empty mesh to the decoder.
+  return ['', '1', '2']
+    .map((suffix) => item[body + 'Model' + suffix])
+    .filter((id) => Number.isInteger(id) && id >= 0 && id !== 65535 && !(item.wearpos1 === 11 && id === 596));
+}
+
 export function oldWearable(item, body) {
   const slot = item.wearpos1;
-  if (![0, 1, 2, 3, 4, 5, 7, 9, 10, 12, 13].includes(slot)) return null;
-  const visible = ['', '1', '2'].some((n) => {
-    const id = item[body + 'Model' + n];
-    return Number.isInteger(id) && id >= 0 && id !== 65535;
-  });
-  if (!visible && ![12, 13].includes(slot)) return null;
+  if (!osrsSlots.includes(slot)) return null;
+  const visible = wornModels(item, body).length > 0;
+  if (!visible && !hiddenSlot(slot)) return null;
   const uses = [
     ...new Set([slot, item.wearpos2, item.wearpos3].filter((x) => Number.isInteger(x) && x >= 0 && x <= 13)),
   ];
@@ -75,9 +81,7 @@ export function outfitParts(body, items, kits, hairstyle) {
   for (const item of items) {
     const slot = item.wearpos1,
       name = item.name || 'Item ' + item.id;
-    const ids = ['', '1', '2']
-      .map((n) => item[body + 'Model' + n])
-      .filter((v) => Number.isInteger(v) && v >= 0 && v !== 65535);
+    const ids = wornModels(item, body);
     if (!slots[slot] || !ids.length) throw Error(name + ' has no wearable model for this body.');
     for (const s of new Set([slot, item.wearpos2, item.wearpos3])) {
       if (!slots[s]) continue;
@@ -86,7 +90,13 @@ export function outfitParts(body, items, kits, hairstyle) {
       used.set(s, name);
     }
     for (const id of ids)
-      parts.push({ id, slot: slots[slot], title: name, def: item, offset: item[body + 'Offset'] || 0 });
+      parts.push({
+        id,
+        slot: slot === 11 ? 'Icon' : slots[slot],
+        title: name,
+        def: item,
+        offset: item[body + 'Offset'] || 0,
+      });
   }
   for (const [slot, kit] of Object.entries({ ...bodies[body], 8: hairstyle ?? bodies[body][8] })) {
     if (used.has(+slot)) continue;
@@ -102,7 +112,7 @@ export async function outfit(cache, appearance, portrait = false) {
   const { body, items, colors, hairstyle } = JSON.parse(appearance.slice(5));
   if (
     !Array.isArray(items) ||
-    items.length > 12 ||
+    items.length > osrsSlots.length ||
     items.some((n) => !Number.isInteger(n) || n < 0 || n > 999999) ||
     !Array.isArray(colors) ||
     colors.length !== 5 ||

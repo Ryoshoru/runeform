@@ -4,7 +4,7 @@ import { BoxGeometry } from 'three';
 import { inspect } from '../ui/geometry.js';
 import { mendSurface } from '../ui/repair.js';
 import { buildOutfit, changedSlots, gearSearch, importedGear } from '../src/rs3Outfit.js';
-import { oldStyles, oldWearable } from '../src/osrsOutfit.js';
+import { oldStyles, oldWearable, outfitParts } from '../src/osrsOutfit.js';
 
 test('Original repair orients neighbours and fills an open box without closing a single sheet', () => {
   const xyz = new BoxGeometry(2, 2, 2).toNonIndexed().attributes.position.array.slice(18);
@@ -137,4 +137,16 @@ test('OSRS hairstyles respect body, kit data and wearable coverage', () => {
   const helm = { id: 1163, wearpos1: 0, wearpos2: 8, wearpos3: 11, maleModel: 218 };
   assert.deepEqual(oldWearable(helm, 'male').uses, [0, 8, 11]);
   assert.equal(oldWearable(helm, 'female'), null);
+});
+
+test('OSRS icons use the jaw position and skip an empty first model', () => {
+  const icon = { id: 10556, wearpos1: 11, maleModel: 596, maleModel1: 19260, femaleModel: 596 };
+  assert.equal(oldWearable(icon, 'female'), null);
+  assert.equal(oldWearable(icon, 'male').slot, 11);
+  const kits = new Map([18, 26, 36, 0, 33, 42].map((k) => [k, Buffer.from([2, 1, 0, 5, 0])]));
+  const parts = outfitParts('male', [icon], kits);
+  assert.deepEqual(parts.filter((p) => p.slot === 'Icon').map((p) => p.id), [19260]);
+  assert.ok(!parts.some((p) => p.slot === 'Jaw'));
+  const helm = { id: 1163, wearpos1: 0, wearpos3: 11, maleModel: 218 };
+  assert.throws(() => outfitParts('male', [helm, icon], kits), /jaw/);
 });

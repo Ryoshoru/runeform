@@ -4910,7 +4910,8 @@ body.sculpting #stage > .paneToggle {
 .gearGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr);
-  grid-template-rows: repeat(6, 66px);
+  grid-template-rows: repeat(var(--gear-rows), minmax(0, 1fr));
+  height: 457px;
   gap: 7px;
   position: relative;
   background: var(--well);
@@ -4923,23 +4924,25 @@ body.sculpting #stage > .paneToggle {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  line-height: 1.15;
   background: var(--bg);
   border: 1px solid var(--border);
   font-size: 11px;
   min-width: 0;
-  padding: 4px;
+  padding: 2px 4px;
   position: relative;
 }
 .gearSlot svg {
-  width: 21px;
-  height: 21px;
+  width: 19px;
+  height: 19px;
 }
 .gearSlot.equipped {
   color: var(--accent);
   background: var(--active);
 }
 .gearSlot small {
+  flex: none;
   font-size: 10px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5023,7 +5026,7 @@ body.sculpting #stage > .paneToggle {
     gap: 8px;
   }
   .gearGrid {
-    grid-template-rows: repeat(6, 46px);
+    height: calc(var(--gear-rows) * 50px + 10px);
     gap: 4px;
     padding: 6px;
   }
@@ -5261,7 +5264,7 @@ body:not(.compact) #parts:has(.editOutfit) {
   display: block;
 }
 .outfitPreview {
-  grid-area: 1/2/7/3;
+  grid-area: 1/2/-1/3;
   min-width: 0;
   position: relative;
   background: radial-gradient(ellipse at 50% 40%, #49463f, #1d1b18 90%);

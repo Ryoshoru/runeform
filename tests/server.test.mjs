@@ -255,13 +255,17 @@ test(
     const preview = (items) =>
       get('model', {
         appearance,
-        equipment: JSON.stringify({ body: sex, items, hairstyle }),
+        equipment: JSON.stringify({ body: sex, items, hairstyle, accessories: true }),
         extra: 1,
         preview: 1,
       });
     const unchanged = await preview(gear.map((it) => it.id));
     const geometry = (m) => m.parts.map(({ id, slot, colors, xyz }) => ({ id, slot, colors, xyz }));
     assert.deepEqual(geometry(unchanged), geometry(body));
+    if (gear.some((it) => it.slot === 14)) {
+      const noAura = await preview(gear.filter((it) => it.slot !== 14).map((it) => it.id));
+      assert.deepEqual(geometry(noAura), geometry(body).filter((p) => p.slot !== 'Aura'));
+    }
     const withoutCape = gear.filter((it) => !it.uses.includes(1)).map((it) => it.id);
     const swapped = await preview([...withoutCape, 6570]);
     assert.ok(swapped.outfit.gear.some((it) => it.slot === 1 && it.id === 6570));

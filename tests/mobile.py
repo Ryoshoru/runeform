@@ -102,7 +102,8 @@ def exercise(page, url):
             assert find("#player").is_enabled()
             if game == "osrs":
                 find("#player").tap()
-                assert find(".gearSlot").count() == 11
+                assert find(".gearSlot").count() == 12
+                assert find('.gearSlot[data-slot="11"]').is_enabled()
                 find(".studioBar .tool").tap()
         panel("browse")
         layout(1270, 900)
@@ -193,7 +194,9 @@ def exercise(page, url):
     assert find("#player").bounding_box()["x"] < canvas.bounding_box()["x"]
     find("#player").tap()
     find("#buildRS3").tap()
-    assert find(".gearSlot").count() == 11
+    assert find(".gearSlot").count() == 14
+    for slot in (14, 17, 18):
+        assert find(f'.gearSlot[data-slot="{slot}"]').is_enabled()
     find(".gearTop button").nth(1).tap()
     assert find(".gearTop .chosen").inner_text() == "Female"
     assert find(".gearSlot:disabled").count() == 2

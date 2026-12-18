@@ -1,10 +1,11 @@
+import { rs3Slots, osrsSlots, hiddenSlot } from '../src/equipmentSlots.js';
 import { figureView } from './figureView.js';
 import { inflateSync } from 'fflate';
 import { action, create, dialog } from './studio.js';
-import { createElement, Focus, Sword, Shirt, Shield, Hand, Scissors, Check } from 'lucide';
+import { createElement, Focus, Sword, Shirt, Shield, Hand, Scissors, Check, Award, Sun } from 'lucide';
 
 const outline = (d) => [['path', { d }]];
-const slots = [
+const slotDetails = [
   [0, 'Head', outline('M4 13V9a8 8 0 0 1 16 0v4l-2 7-4 1v-6l4-3v-2H6v2l4 3v6l-4-1zM12 2v5')],
   [
     2,
@@ -17,6 +18,10 @@ const slots = [
   [5, 'Off hand', Shield],
   [9, 'Gloves', Hand],
   [7, 'Legs', null],
+  [11, 'Icon', Award],
+  [14, 'Aura', Sun],
+  [17, 'Pocket', outline('M4 4h16v13l-8 4-8-4zM4 8h16M8 13l4 2 4-2')],
+  [18, 'Wings', outline('M12 19C9 9 6 8 2 5l1 7 3 1-2 2 5 4zm0 0c3-10 6-11 10-14l-1 7-3 1 2 2-5 4z')],
   [12, 'Ring', outline('M9 8a7 7 0 1 0 6 0M7 5l2-3h6l2 3-5 5zM7 5h10')],
   [10, 'Boots', outline('M5 3h10l-1 10 6 3q2 1 1 5H4l1-8zM5 7h9M4 18h16M14 13l-2 2')],
   [13, 'Ammo', outline('M5 19 20 4M13 5l8-2-2 8-2-4zM9 15l-5 1-2 5 5-1zM9 15l-1 6 4-2v-7')],
@@ -156,6 +161,8 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   deep.title = 'Read item definitions from this cache. The first search downloads additional groups.';
   deep.hidden = true;
   pane.append(heading, chosen, input, status, list, more, deep);
+  const slots = (old ? osrsSlots : rs3Slots).map((id) => slotDetails.find(([slot]) => slot === id));
+  grid.style.setProperty('--gear-rows', String(Math.ceil(slots.length / 2)));
   const buttons = slots.map(([slot, label, symbol], i) => {
     const b = action(
       '',
@@ -168,7 +175,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
       'gearSlot',
     );
     b.dataset.slot = slot;
-    b.disabled = slot === 12 || slot === 13;
+    b.disabled = hiddenSlot(slot);
     b.style.gridColumn = i % 2 ? '3' : '1';
     b.style.gridRow = String(1 + Math.floor(i / 2));
     b.append(icon(symbol), create('span', label), create('small'));
@@ -198,7 +205,10 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     previewToken = 0,
     previous;
   function recipe(ids = gear.map((g) => g.id)) {
-    const config = JSON.stringify({ body, items: ids, hairstyle, ...(old ? { colors } : {}) });
+    const config = JSON.stringify({
+      body, items: ids, hairstyle,
+      ...(old ? { colors } : current?.imported ? { accessories: true } : {}),
+    });
     return current?.imported
       ? { appearance: current.appearance, equipment: config }
       : { appearance: (old ? 'osrs:' : 'rs3:') + config };
@@ -230,7 +240,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
         load.disabled = false;
         add.disabled = !canAdd;
         if (ids) {
-          gear = data.outfit.gear.filter((g) => g.slot !== 12 && g.slot !== 13);
+          gear = data.outfit.gear.filter((g) => !hiddenSlot(g.slot));
           render();
           if (gear.length !== data.outfit.gear.length)
             notice.textContent = 'Ring and ammo have no visible model and were skipped.';
@@ -271,8 +281,8 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
         .trim()
         .split(/[\s,;]+/)
         .filter(Boolean);
-      if (values.length > 12 || values.some((i) => !/^\d{1,6}$/.test(i))) {
-        notice.textContent = 'Use up to 12 numeric IDs.';
+      if (values.length > slots.length || values.some((i) => !/^\d{1,6}$/.test(i))) {
+        notice.textContent = 'Use up to ' + slots.length + ' numeric IDs.';
         return;
       }
       showPreview(values.map(Number));
@@ -368,7 +378,13 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     hair.setAttribute('aria-pressed', String(styling));
     notice.textContent = styling
       ? 'Select a style to preview it. Some headgear covers the hair. Choose a slot to return to equipment.'
-      : helper;
+      : selected === 14
+        ? 'Only static aura meshes appear in the preview and print. Glow and particles stay in the game.'
+        : selected === 17
+          ? 'Some pocket items have a wearable model in the cache. Items without one are saved with the outfit only.'
+          : selected === 11
+            ? 'Activity icons occupy the jaw slot. Equipping one can replace a beard or a full helmet.'
+            : helper;
     showPreview();
     bodies.forEach((b, i) => {
       const on = body === ['male', 'female'][i];

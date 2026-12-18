@@ -1,3 +1,4 @@
+import { rs3Slots, osrsSlots, hiddenSlot } from './equipmentSlots.js';
 import { oldWearable } from './osrsOutfit.js';
 // The active cache supplies the geometry. A kit number is not a mesh number.
 export const defaultHair = (body) => bodies[body][8];
@@ -34,29 +35,58 @@ const examples = {
   },
   9: { 13003: 'Rune gauntlets', 7462: 'Barrows gloves' },
   10: { 11732: 'Dragon boots', 3105: 'Rock climbing boots', 11728: 'Bandos boots' },
+  11: { 10556: 'Attacker icon', 10557: 'Collector icon', 10558: 'Defender icon', 10559: 'Healer icon' },
   12: { 6737: 'Berserker ring', 6733: 'Archers ring', 6731: 'Seers ring' },
   13: { 882: 'Bronze arrow', 892: 'Rune arrow', 9144: 'Runite bolts' },
+  14: {
+    29092: 'Infernal gaze',
+    29094: 'Serene gaze',
+    29096: 'Vernal gaze',
+    29098: 'Nocturnal gaze',
+    29100: 'Divine gaze',
+    29102: 'Abyssal gaze',
+    29104: 'Blazing gaze',
+    29106: 'Mystical gaze',
+  },
+  17: {
+    4155: 'Enchanted gem',
+    6714: 'Holy wrench',
+    18337: 'Bonecrusher',
+    40681: 'Anti-poison totem',
+    42787: 'Erethdor’s grimoire',
+  },
+  18: {
+    30000: 'Drakewing Wings',
+    30044: 'Skeletal Wings',
+    30046: 'Butterfly Wings',
+    30048: 'Zamorak Wings',
+    30895: 'Armadyl Wings',
+  },
 };
 
 const validModel = (id) => Number.isInteger(id) && id > 0 && id !== 65535;
 function wearable(item, id, body) {
   const slot = item.equipSlotId;
-  if (!Number.isInteger(slot) || !Object.hasOwn(examples, slot)) return null;
+  if (!rs3Slots.includes(slot)) return null;
   const models = (sex) =>
     [item[sex + 'Models_0']?.id, item[sex + 'Models_1'], item[sex + 'Models_2']].filter(validModel);
-  const visible = !!models(body).length;
-  if (!visible && (![12, 13].includes(slot) || models(body === 'male' ? 'female' : 'male').length))
+  // Many auras only carry a tiny particle anchor. Gaze effects can
+  // have a real eye mesh alongside that anchor in the second or third field.
+  const visible = models(body).some((model) => slot !== 14 || model !== 8396);
+  if (!visible && !hiddenSlot(slot) && slot !== 14 && slot !== 17) return null;
+  if (!visible && !models(body).length && models(body === 'male' ? 'female' : 'male').length)
     return null;
   const uses = [
-    ...new Set([slot, item.equipId, item.unknown_1B].filter((s) => Number.isInteger(s) && s >= 0 && s < 16)),
+    ...new Set([slot, item.equipId, item.unknown_1B].filter((s) => Number.isInteger(s) && s >= 0 && s <= 18)),
   ];
   return { id, slot, uses, name: item.name || 'Item ' + id, visible };
 }
 
-// The appearance stream can contain cosmetics with no searchable item or
-// worn model. The encoded slot remains authoritative for those items.
-export function importedGear(item, id, slot, body) {
-  if (!Object.hasOwn(examples, slot) || slot === 12 || slot === 13) return null;
+// The last four appearance positions are packed independently of the
+// equipment IDs. For example, position 12 can hold a slot-14 gaze.
+export function importedGear(item, id, index, body) {
+  const slot = index >= 12 ? (item.equipSlotId ?? index) : index;
+  if (!rs3Slots.includes(slot) || hiddenSlot(slot)) return null;
   const gear = wearable({ ...item, equipSlotId: slot }, id, body);
   return gear ?? { id, slot, uses: [slot], name: item.name || 'Item ' + id, visible: true };
 }
@@ -152,6 +182,7 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
     !Object.hasOwn(examples, slot) ||
+    !(source.oldschool ? osrsSlots : rs3Slots).includes(Number(slot)) ||
     !Number.isInteger(page) ||
     page < 0 ||
     page > 10000
@@ -237,16 +268,17 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
 
 export async function buildOutfit(source, code, imported = []) {
   if (code.length > 2048) throw Error('Outfit is too large.');
-  const { body, items, hairstyle } = JSON.parse(code.slice(4));
+  const { body, items, hairstyle, accessories } = JSON.parse(code.slice(4));
   if (
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
     !Array.isArray(items) ||
-    items.length > 11 ||
+    items.length > rs3Slots.length ||
     items.some((id) => !Number.isInteger(id) || id < 0 || id > 9999999)
   )
     throw Error('Check the RS3 body and item IDs.');
-  const ids = Array(16).fill(0),
+  // These are logical equipment IDs, not the 16 positions of appearance.dat.
+  const ids = Array(19).fill(0),
     used = new Map(),
     gear = [];
   const data = await Promise.all(items.map((id) => source.getObject('items', id)));
@@ -264,6 +296,14 @@ export async function buildOutfit(source, code, imported = []) {
     gear.push(it);
     if (it.visible) ids[it.slot] = 16384 + id;
   }
+  // Older imported-player recipes could never specify these slots. Preserve
+  // their original customisations until edited with the expanded builder.
+  if (!accessories)
+    for (const it of imported) {
+      if (it.slot < 14 || used.has(it.slot)) continue;
+      gear.push(it);
+      if (it.visible) ids[it.slot] = 16384 + it.id;
+    }
   for (const [slot, kit] of Object.entries(bodies[body])) if (!used.has(Number(slot))) ids[slot] = 256 + kit;
   if (hairstyle !== undefined && (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 16128))
     throw Error('Invalid hairstyle.');
