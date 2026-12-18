@@ -395,8 +395,7 @@
                   <p id="contactStatus" class="helper" role="status" hidden></p>
                   <p id="baseSize"></p>
                   <p id="baseShift" hidden></p>
-                  <button class="tool" id="positionBase" disabled>Position on base</button>
-                  <button class="tool" id="sculpt" disabled>Sculpt &amp; connect</button>
+                  <button class="tool" id="positionBase" disabled>Edit base · Move &amp; sculpt</button>
                 </div>
               </div>
               <div class="printStep" id="partsStep">
@@ -503,53 +502,55 @@
         <button id="restoreView" class="icon" aria-label="Show controls">
           <i data-lucide="minimize-2"></i>
         </button>
-        <section id="positionTools" hidden aria-label="Position on base">
+        <section id="terrainTools3D" hidden aria-label="Edit base">
           <div class="terrainPanel">
             <div class="terrainRow">
-              <strong>Position on base</strong>
-              <button class="tool" id="baseTop">Top</button>
-              <button class="tool" id="baseOrbit" aria-pressed="false">Orbit</button>
-            </div>
-            <div class="terrainRow">
-              <label>X<input type="number" step="0.01" id="baseX" aria-label="X offset in mm" /></label>
-              <label>Y<input type="number" step="0.01" id="baseY" aria-label="Y offset in mm" /></label>
-              <span>mm</span>
-              <button class="tool" id="baseCentre">Centre</button>
-            </div>
-            <div class="terrainRow">
-              <span id="positionHint" role="status"></span>
-              <button class="tool" id="positionCancel">Cancel</button>
-              <button class="tool" id="positionApply">Apply</button>
-            </div>
-          </div>
-        </section>
-        <section id="terrainTools3D" hidden aria-label="Sculpt terrain">
-          <div class="terrainPanel">
-            <div class="terrainRow">
-              <label class="toggle"><input id="draftConnect" type="checkbox" />Connect raised feet</label>
-              <button id="terrainUndo" class="tool">Undo</button>
-              <button id="terrainClear" class="tool">Clear</button>
-            </div>
-            <div class="segment" id="terrainMode" role="group" aria-label="Terrain tool">
-              <button value="raise">Raise</button><button value="lower">Lower</button>
-              <button value="enforce">Connect</button><button value="block">Block</button>
-              <button value="erase">Erase</button><button value="orbit">Orbit</button>
-            </div>
-            <div id="contactOptions" hidden>
-              <div class="terrainRow">
-                <select id="contactTool" aria-label="Contact selection"><option value="brush">Brush</option><option value="fill">Flat fill</option></select>
-                <label class="toggle"><input type="checkbox" id="downOnly" checked />Downward only</label>
-                <button class="tool" id="underside">Below</button>
+              <strong>Base</strong>
+              <div id="baseMode" class="segment" role="group" aria-label="Base editing mode">
+                <button id="modeMove" aria-controls="positionTools" aria-pressed="true" class="on"><i data-lucide="move"></i>Move</button>
+                <button id="modeSculpt" aria-controls="sculptControls" aria-pressed="false"><i data-lucide="paintbrush"></i>Sculpt</button>
               </div>
-              <label>From down<input type="range" id="downAngle" min="0" max="90" value="60" /><output id="downValue"></output></label>
-              <label>From seed<input type="range" id="fillAngle" min="0" max="75" value="15" /><output id="fillValue"></output></label>
             </div>
-            <label>Radius<input type="range" id="hillRadius" min="2" max="20" value="6" step=".5" /><output id="radiusValue"></output></label>
-            <label>Height<input type="range" id="hillHeight" min=".25" max="5" value="1" step=".25" /><output id="heightValue"></output></label>
-            <span id="terrainHint"></span>
+            <div id="positionTools">
+              <div class="terrainRow">
+                <label>X<input type="number" step="0.01" id="baseX" aria-label="X offset in mm" /></label>
+                <label>Y<input type="number" step="0.01" id="baseY" aria-label="Y offset in mm" /></label>
+                <span>mm</span>
+                <button class="tool" id="baseCentre">Centre</button>
+              </div>
+              <span id="positionHint" role="status"></span>
+            </div>
+            <div id="sculptControls" hidden>
+              <div class="terrainRow">
+                <label class="toggle"><input id="draftConnect" type="checkbox" />Connect raised feet</label>
+                <button id="terrainUndo" class="tool">Undo</button>
+                <button id="terrainClear" class="tool">Clear</button>
+              </div>
+              <div class="segment" id="terrainMode" role="group" aria-label="Terrain tool">
+                <button value="raise">Raise</button><button value="lower">Lower</button>
+                <button value="enforce">Connect</button><button value="block">Block</button>
+                <button value="erase">Erase</button><button value="orbit">Orbit</button>
+              </div>
+              <div id="contactOptions" hidden>
+                <div class="terrainRow">
+                  <select id="contactTool" aria-label="Contact selection"><option value="brush">Brush</option><option value="fill">Flat fill</option></select>
+                  <label class="toggle"><input type="checkbox" id="downOnly" checked />Downward only</label>
+                  <button class="tool" id="underside">Below</button>
+                </div>
+                <label>From down<input type="range" id="downAngle" min="0" max="90" value="60" /><output id="downValue"></output></label>
+                <label>From seed<input type="range" id="fillAngle" min="0" max="75" value="15" /><output id="fillValue"></output></label>
+              </div>
+              <label>Radius<input type="range" id="hillRadius" min="2" max="20" value="6" step=".5" /><output id="radiusValue"></output></label>
+              <label>Height<input type="range" id="hillHeight" min=".25" max="5" value="1" step=".25" /><output id="heightValue"></output></label>
+              <span id="terrainHint"></span>
+            </div>
             <div class="terrainRow">
-              <span id="terrainCount"></span>
-              <button class="tool" id="focusBase" title="Frame the display base">Fit base</button>
+              <div class="terrainRow" id="moveView">
+                <button class="tool" id="baseTop">Top</button>
+                <button class="tool" id="baseOrbit" aria-pressed="false">Orbit</button>
+              </div>
+              <span id="terrainCount" hidden></span>
+              <button class="tool" id="focusBase" title="Frame the display base" hidden>Fit base</button>
               <button class="tool" id="terrainCancel">Cancel</button>
               <button class="tool" id="terrainApply">Apply</button>
             </div>

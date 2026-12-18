@@ -1,5 +1,4 @@
 import { texturedOBJ } from './obj.js';
-import { positionEditor } from './basePositionEditor.js';
 import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
@@ -371,7 +370,7 @@ export function preview(host) {
         },
       };
     },
-    sculpt(data, hills, apply) {
+    editBase(data, hills, worker, apply) {
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
 
@@ -382,8 +381,7 @@ export function preview(host) {
         render();
         apply(draft);
       };
-      if (data.surface.limits) positionEditor(stage, data, finish);
-      else terrainEditor(stage, data, hills, finish);
+      terrainEditor(stage, data, hills, worker, finish);
       host.classList.add('painting');
 
       for (const o of objects) o.visible = false;

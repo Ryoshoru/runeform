@@ -1,16 +1,19 @@
 import * as T from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
+import { positionTool } from './basePositionEditor.js';
 import { contactSelection } from './strokes.js';
 
 // Keep the prepared figure and the pre-union height field separate. Only
 // edited heights or face colours change while dragging. The worker performs
 // the expensive boolean union, painting and shell checks once on Apply.
 export function terrainEditor(
-  { scene, camera, controls, canvas, render, directions, wireframe },
-  { surface, connected, figure, translation = [0, 0], marks, key },
+  stage,
+  { surface, figure, translation = [0, 0], marks, key, mono, multiple },
   saved,
+  worker,
   done,
 ) {
+  const { scene, camera, controls, canvas, render, directions, wireframe } = stage;
   const $ = (id) => document.getElementById(id);
   const panel = $('terrainTools3D'),
     modes = $('terrainMode'),
@@ -25,7 +28,10 @@ export function terrainEditor(
   connect.checked = $('connectFeet').checked;
   const group = new T.Group();
   group.position.set(translation[0], translation[1], 0);
-  const { a, b, x, y, lift, influence } = surface;
+  const { a, b, x, y, lift, lettering } = surface;
+  let moving = true,
+    seated,
+    influence = surface.influence;
   function geometry({ verts, faces }) {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(verts, 3));
@@ -34,7 +40,14 @@ export function terrainEditor(
   }
   const geo = geometry({ verts: surface.verts.slice(), faces: surface.faces.slice() });
   const material = { wireframe, side: T.DoubleSide, flatShading: true };
-  const base = new T.Mesh(geo, new T.MeshStandardMaterial({ ...material, color: surface.color }));
+  const base = new T.Mesh(geo, new T.MeshStandardMaterial({ ...material, color: mono ?? surface.color }));
+  const letters =
+    lettering &&
+    new T.Mesh(
+      geometry(lettering),
+      new T.MeshStandardMaterial({ ...material, color: mono ?? lettering.color }),
+    );
+  if (letters) group.add(letters);
   const bodyGeo = geometry(figure).toNonIndexed();
   const colors = new T.BufferAttribute(new Float32Array(figure.faces.length * 3), 3);
   bodyGeo.setAttribute('color', colors);
@@ -53,15 +66,14 @@ export function terrainEditor(
   let patches = new Map(marks),
     hills = saved.slice();
   function tint(i) {
-    const sign = patches.get(i);
-    pigment.setHex(sign === 1 ? 0x24ff89 : sign === -1 ? 0xff3048 : figure.colors[i]);
+    const sign = !moving && patches.get(i);
+    pigment.setHex(sign === 1 ? 0x24ff89 : sign === -1 ? 0xff3048 : (mono ?? figure.colors[i]));
     for (let j = i * 3; j < i * 3 + 3; j++) colors.setXYZ(j, pigment.r, pigment.g, pigment.b);
   }
   function recolor() {
     for (let i = 0; i < figure.faces.length / 3; i++) tint(i);
     colors.needsUpdate = true;
   }
-  recolor();
   const pos = geo.attributes.position;
   let original, lastSurface;
   const added = new Float32Array(influence.length);
@@ -85,7 +97,8 @@ export function terrainEditor(
     else baseTree = new MeshBVH(geo, { indirect: true });
   }
   function rebuild() {
-    const terrain = connect.checked ? connected : surface;
+    const terrain = moving ? surface : connect.checked ? seated.connected : seated.surface;
+    influence = terrain.influence;
     original = terrain.verts;
     pos.array.set(original);
     if (!baseTree || original !== lastSurface) {
@@ -98,7 +111,6 @@ export function terrainEditor(
     for (const h of hills) stamp(h);
     refresh();
   }
-  rebuild();
 
   const position = camera.position.clone(),
     target = controls.target.clone();
@@ -144,6 +156,7 @@ export function terrainEditor(
     if (!orbit && contact !== painting) {
       painting = contact;
       base.visible = !painting;
+      if (letters) letters.visible = base.visible;
       body.material.emissive.setHex(painting ? 0x292929 : 0);
     }
     brush.visible = false;
@@ -165,7 +178,7 @@ export function terrainEditor(
       : painting
         ? (fill ? 'Click a face to fill connected faces within the seed angle. ' : 'Drag to paint. ') +
           'Green requests a rise, red blocks one. Apply rebuilds contacts.'
-        : 'Drag over the base. Lower removes added height. Alt-drag or choose Orbit to rotate.';
+        : 'Drag on the base. Lower removes added height.';
     info();
     render();
   }
@@ -186,7 +199,7 @@ export function terrainEditor(
       camera,
     );
     ray.ray.origin.sub(group.position);
-    if (painting) ray.ray.origin.z -= lift;
+    if (painting) ray.ray.origin.sub(body.position);
     const tree = painting ? (bodyTree ??= new MeshBVH(bodyGeo, { indirect: true })) : baseTree;
     const hit = tree.raycastFirst(ray.ray, T.DoubleSide);
     const p = hit?.point;
@@ -199,7 +212,7 @@ export function terrainEditor(
     }
     const r = +radius.value;
     brush.position.copy(p);
-    if (painting) brush.position.z += lift;
+    if (painting) brush.position.add(body.position);
     brush.quaternion.setFromUnitVectors(up, painting ? hit.face.normal : up);
     brush.scale.setScalar(painting && selection.value === 'fill' ? Math.min(r, 1.2) : r);
     if (pointer !== e.pointerId || (started && painting && selection.value === 'fill')) return;
@@ -246,7 +259,8 @@ export function terrainEditor(
     info();
   }
   const controller = new AbortController();
-  const on = (el, type, fn) => el.addEventListener(type, fn, { capture: true, signal: controller.signal });
+  const on = (el, type, fn, options) =>
+    el.addEventListener(type, fn, { capture: true, signal: controller.signal, ...options });
   let pending, frame;
   function flush() {
     cancelAnimationFrame(frame);
@@ -260,6 +274,7 @@ export function terrainEditor(
     focus(false, e.target.textContent);
   });
   on(canvas, 'pointerdown', (e) => {
+    if (moving) return;
     if (pointer != null) {
       e.stopImmediatePropagation();
       return;
@@ -273,6 +288,7 @@ export function terrainEditor(
     move(e);
   });
   on(canvas, 'pointermove', (e) => {
+    if (moving) return;
     if (mode === 'orbit' || e.altKey || !e.isPrimary || (e.buttons && pointer == null)) return;
     if (pointer != null) e.stopImmediatePropagation();
     pending = e;
@@ -340,9 +356,79 @@ export function terrainEditor(
     info();
     render();
   });
-  canvas.terrainDraft = () => ({ hills, marks: [...patches], key, painted, connect: connect.checked });
+  const placement = positionTool(stage, { surface, group, body, multiple }, on);
+  const moveButton = $('modeMove'),
+    sculptButton = $('modeSculpt');
+  let reply;
+  function switchMode(move) {
+    moving = move;
+    pending = pointer = prev = null;
+    brush.visible = false;
+    painting = false;
+    base.visible = true;
+    if (letters) letters.visible = true;
+    body.material.emissive.setHex(0);
+    for (const button of [moveButton, sculptButton]) {
+      const active = move === (button === moveButton);
+      button.classList.toggle('on', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    $('positionTools').hidden = $('moveView').hidden = !moving;
+    $('sculptControls').hidden = $('terrainCount').hidden = $('focusBase').hidden = moving;
+    placement.setActive(move);
+    panel.scrollTop = 0;
+    recolor();
+    rebuild();
+    if (move) render();
+    else tool();
+  }
+  on(moveButton, 'click', () => {
+    if (!moving) switchMode(true);
+  });
+  on(sculptButton, 'click', () => {
+    if (!moving || reply) return;
+    const offset = placement.offset;
+    if (seated && offset.every((v, i) => seated.offset[i] === v)) return switchMode(false);
+    // Refit the foot seats to the current draft. Keep the same scene,
+    // camera, brush history and fixed base origin throughout the edit.
+    const { port1, port2 } = new MessageChannel();
+    reply = port1;
+    sculptButton.setAttribute('aria-busy', 'true');
+    port1.onmessage = ({ data }) => {
+      port1.close();
+      reply = null;
+      sculptButton.removeAttribute('aria-busy');
+      if (data.error) {
+        $('positionHint').textContent = data.error;
+        return;
+      }
+      if (offset.some((v, i) => v !== placement.offset[i])) return;
+      for (const field of new Set([data.surface, data.connected])) {
+        for (let i = 0; i < field.verts.length; i += 3) {
+          field.verts[i] += x - field.x;
+          field.verts[i + 1] += y - field.y;
+        }
+      }
+      seated = { ...data, offset };
+      switchMode(false);
+    };
+    worker.postMessage({ editTerrain: true, offset, reply: port2 }, [port2]);
+  });
+  const draft = () => ({
+    moving,
+    offset: placement.offset,
+    hills,
+    marks: [...patches],
+    key,
+    painted,
+    connect: connect.checked,
+  });
+  canvas.terrainDraft = draft;
   function close(apply) {
     delete canvas.terrainDraft;
+    reply?.close();
+    sculptButton.removeAttribute('aria-busy');
+    placement.dispose();
     controller.abort();
     cancelAnimationFrame(frame);
     panel.hidden = true;
@@ -356,20 +442,20 @@ export function terrainEditor(
     camera.position.copy(position);
     controls.target.copy(target);
     controls.update();
-    done(apply ? { marks: [...patches], hills, painted, connect: connect.checked } : null);
+    done(apply ? draft() : null);
   }
   on($('terrainApply'), 'click', () => close(true));
   on($('terrainCancel'), 'click', () => close(false));
   on(window, 'keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') close(false);
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') undo();
+    else if (!moving && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') undo();
     else return;
     e.preventDefault();
     e.stopImmediatePropagation();
   });
   scene.add(group);
   panel.hidden = false;
-  modes.firstElementChild.focus({ preventScroll: true });
-  tool();
+  switchMode(true);
+  moveButton.focus({ preventScroll: true });
 }

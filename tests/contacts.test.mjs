@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { BoxGeometry, Scene } from 'three';
 import { validHills, sculptField } from '../ui/sculpt.js';
 import { raisedContacts } from '../ui/contacts.js';
+import { constrainOffset } from '../ui/basePosition.js';
 import { addBase } from '../ui/base.js';
 import { inspect } from '../ui/geometry.js';
 import { crossings } from '../ui/intersections.js';
@@ -95,6 +96,12 @@ test('base-only changes match a full build and never accumulate a lift or hills'
     const moved = await run({ reuseBase: true, preset, base: shifted });
     const draft = await run({ editTerrain: 'position' });
     assert.deepEqual(draft.editor.surface.shift, shifted.offset);
+    let seated;
+    await run({ editTerrain: true, offset: [0, 0], reply: { postMessage: (data) => (seated = data) } });
+    assert.equal(seated.surface.x, draft.editor.surface.x + 1);
+    assert.equal(seated.connected.y, draft.editor.surface.y - 1);
+    assert.equal(seated.connected.verts.length, draft.editor.surface.verts.length);
+    assert.deepEqual((await run({ editTerrain: 'position' })).editor.surface.shift, shifted.offset);
     assert.deepEqual(draft.editor.figure.verts, before.sourceMesh.verts);
     assert.deepEqual(moved.footprint.shift, shifted.offset);
     assert.equal(moved.contactKey, cached.contactKey);
@@ -225,5 +232,13 @@ test('moving a stance on its base keeps both contacts joined and the height fixe
     const edge = await addBase(posed, { ...recipe, offset: [100, 120] }, contacts);
     assert.ok(edge.footprint.shift[0] > 0 && edge.footprint.shift[0] < 100);
     assert.deepEqual([edge.shells, edge.open, edge.bad], [1, 0, 0]);
+  }
+});
+
+test('base movement handles retain the other axis when reaching a curved or straight rim', () => {
+  for (const rectangle of [true, false]) {
+    const limits = { points: [0, 0], a: 5, b: 5, rectangle };
+    assert.deepEqual(constrainOffset([12, 3], limits, [2, 3]), [rectangle ? 5 : 4, 3]);
+    assert.deepEqual(constrainOffset([3, -12], limits, [3, -2]), [3, rectangle ? -5 : -4]);
   }
 });

@@ -28,7 +28,9 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.editTerrain) {
       if (!prepared?.base) throw Error('Choose a display base first.');
-      const { recipe, detected, layout, key, marks, translation } = prepared.base;
+      const { recipe: stored, detected, layout, key, marks, translation } = prepared.base;
+      // The editor replays its own draft strokes on the plain height field.
+      const recipe = { ...stored, hills: [], offset: data.offset ?? stored.offset };
       const { verts, faces, colors } = prepared.result;
       const placing = data.editTerrain === 'position';
       const surface = await addBase(prepared.result, recipe, [], layout, placing ? 'position' : true);
@@ -36,6 +38,10 @@ self.onmessage = async ({ data }) => {
         !placing && detected.length
           ? await addBase(prepared.result, recipe, detected, layout, true)
           : surface;
+      if (data.reply) {
+        data.reply.postMessage({ surface, connected });
+        return;
+      }
       self.postMessage({
         editor: { surface, connected, figure: { verts, faces, colors }, translation, key, marks },
       });
@@ -486,6 +492,6 @@ self.onmessage = async ({ data }) => {
       ...palette(data),
     });
   } catch (e) {
-    self.postMessage({ error: e.message });
+    (data.reply ?? self).postMessage({ error: e.message });
   }
 };

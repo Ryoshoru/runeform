@@ -4450,14 +4450,13 @@ body.compact #editSize {
 .iconFilters {
   position: absolute;
 }
-#baseSettings :is(#sculpt, #positionBase) {
+#baseSettings #positionBase {
   width: 100%;
   margin-top: 5px;
 }
 body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   visibility: hidden;
 }
-#positionTools,
 #terrainTools3D {
   position: absolute;
   top: 12px;
@@ -4478,19 +4477,21 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   overflow: auto;
   font-size: 12px;
 }
-.terrainPanel {
+.terrainPanel,
+#positionTools,
+#sculptControls {
   display: grid;
   min-width: 0;
   gap: 6px;
   flex: 1;
 }
 .terrainRow,
-:is(#positionTools, #terrainTools3D) label {
+#terrainTools3D label {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-:is(#positionTools, #terrainTools3D) :is(select, .tool) {
+#terrainTools3D :is(select, .tool) {
   font-size: 12px;
   min-height: 32px;
   padding: 5px 8px;
@@ -4503,7 +4504,36 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   width: 53px;
   text-align: right;
 }
-#positionTools strong,
+#terrainTools3D .segment {
+  margin-top: 0;
+}
+#modeSculpt[aria-busy] {
+  cursor: progress;
+  opacity: 0.65;
+}
+#baseMode {
+  display: flex;
+  flex: 1;
+}
+#baseMode button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  flex: 1;
+}
+#baseMode svg {
+  width: 16px;
+  height: 16px;
+}
+#terrainTools3D .terrainRow {
+  flex-wrap: wrap;
+}
+#terrainTools3D strong {
+  margin-right: 6px;
+}
+#moveView,
 #positionHint {
   margin-right: auto;
 }
@@ -4526,18 +4556,17 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   touch-action: manipulation;
   flex: none;
 }
-#stage:has(#positionTools:not([hidden])) #bottomview {
+body.sculpting #stage:has(#positionTools:not([hidden])) #bottomview {
   visibility: hidden;
 }
 @media (max-height: 540px) and (min-width: 650px) {
-  body.compact #positionTools {
+  body.compact #terrainTools3D {
     left: 8px;
     top: 8px;
     transform: none;
     width: 290px;
   }
 }
-#positionTools #positionApply,
 #terrainApply {
   background: var(--accent);
   color: #182220;
@@ -4831,12 +4860,14 @@ body.sculpting #stage > .paneToggle {
   font-size: 12px;
 }
 #terrainMode {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+body.compact #terrainMode {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 #terrainMode button {
-  min-width: 44px;
-  flex: auto;
+  min-width: 0;
   padding: 6px 4px;
   font-size: 12px;
 }
