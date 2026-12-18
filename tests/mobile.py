@@ -292,6 +292,37 @@ def exercise(page, url):
     assert find("#printSetup #suggestSplit").is_visible()
     find("#base").select_option("round")
     ready()
+    size = find("#baseSize").inner_text()
+    find("#positionBase").tap()
+    find("#baseTop").tap()
+    box = canvas.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    touch = page.context.new_cdp_session(page)
+    for event, dx in [("touchStart", 0), ("touchMove", 6), ("touchMove", 14), ("touchEnd", None)]:
+        points = [] if dx is None else [{"x": x + dx, "y": y}]
+        touch.send("Input.dispatchTouchEvent", {"type": event, "touchPoints": points})
+        page.wait_for_timeout(100)
+    touch.detach()
+    assert float(find("#baseX").input_value()) > 0
+    find("#positionCancel").tap()
+    assert not find("#baseShift").is_visible()
+    find("#positionBase").tap()
+    assert find("#baseX").input_value() == "0"
+    find("#baseX").fill("1.5")
+    find("#baseY").fill("-1")
+    layout(818, 344)
+    assert find("#positionTools").evaluate("e => e.scrollWidth <= e.clientWidth")
+    assert find("#baseX").input_value() == "1.5"
+    find("#positionApply").tap()
+    ready()
+    layout(344, 818)
+    assert find("#baseSize").inner_text() == size
+    assert "X 1.50 · Y -1.00" in find("#baseShift").inner_text()
+    find("#positionBase").tap()
+    find("#baseCentre").tap()
+    find("#positionApply").tap()
+    ready()
+    assert not find("#baseShift").is_visible()
     find("#sculpt").tap()
     find("#terrainTools3D").wait_for()
     # Sculpt now preserves the incoming view. Explicitly frame the surface

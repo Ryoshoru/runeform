@@ -369,6 +369,10 @@ The resulting 3MF measured 83.5 × 120.0 × 94.9 mm with a 68.6 mm diameter base
 
 Choose **FDM solid** or **SLA resin**, a **Display base** shape, then a **Surface**. Use the arrows beside **Surface pattern** to browse numbered variations. Go back one step to restore the previous layout. The project saves the pattern number. Each surface starts with the colours shown in the gallery. **Reset colours** restores the base, detail and lettering colours without changing the pattern. **Detail** marks seams or highlights with a second face colour. It participates in filament reduction. STL retains relief only.
 
+To shift a stance, choose **Display base → Position on base**. Drag the figure in the viewport or enter X and Y in millimetres. **Top** looks down on the base, **Back** returns to the previous view and **Orbit** lets you rotate the camera. **Centre** restores automatic placement. Choose **Apply** to rebuild the foot contacts, or **Cancel** or Escape to discard the draft.
+
+Height stays locked. The nameplate and sculpted terrain stay on the base. The tool keeps the contact points inside the rim. Increase **Size and edges → Rim** for more room. Projects save the offset and constrain it again if you change the base or stance. On a shared base, all figures move together. Use **Pose Studio** to move an individual figure relative to the others.
+
 The base follows both feet through a stride, even with **Connect raised feet** off. Runeform tracks low points from the original pose and checks the underside of the prepared mesh. Open **Sculpt & connect** and enable **Connect raised feet** to blend slopes into the terrain beneath raised soles. Leave it off to keep the gaps open.
 
 Check the terrain rise count and orbit underneath before slicing. Detection uses geometry, so it may pick up a low tail or miss a foot that starts above the ground. A foot needs enough thickness for the join. The tool skips uncertain contacts and cannot guarantee balance or strength. Try a different frame or **Plant feet** if needed.

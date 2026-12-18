@@ -4293,7 +4293,8 @@ body.compact #editSize {
 #baseSettings #contactStatus {
   margin: 4px 0;
 }
-#baseSettings #baseSize {
+#baseSettings :is(#baseSize, #baseShift) {
+  margin: 0;
   color: var(--muted);
   font-size: 11px;
   margin-top: 3px;
@@ -4449,13 +4450,14 @@ body.compact #editSize {
 .iconFilters {
   position: absolute;
 }
-#baseSettings #sculpt {
+#baseSettings :is(#sculpt, #positionBase) {
   width: 100%;
   margin-top: 5px;
 }
 body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   visibility: hidden;
 }
+#positionTools,
 #terrainTools3D {
   position: absolute;
   top: 12px;
@@ -4483,12 +4485,12 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   flex: 1;
 }
 .terrainRow,
-#terrainTools3D label {
+:is(#positionTools, #terrainTools3D) label {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-#terrainTools3D :is(select, .tool) {
+:is(#positionTools, #terrainTools3D) :is(select, .tool) {
   font-size: 12px;
   min-height: 32px;
   padding: 5px 8px;
@@ -4501,6 +4503,41 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   width: 53px;
   text-align: right;
 }
+#positionTools strong,
+#positionHint {
+  margin-right: auto;
+}
+#positionHint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+#positionTools label {
+  flex: 1;
+  min-width: 0;
+}
+#positionTools input {
+  width: 100%;
+  min-width: 0;
+  padding: 5px;
+  height: 32px;
+}
+#positionTools .tool {
+  touch-action: manipulation;
+  flex: none;
+}
+#stage:has(#positionTools:not([hidden])) #bottomview {
+  visibility: hidden;
+}
+@media (max-height: 540px) and (min-width: 650px) {
+  body.compact #positionTools {
+    left: 8px;
+    top: 8px;
+    transform: none;
+    width: 290px;
+  }
+}
+#positionTools #positionApply,
 #terrainApply {
   background: var(--accent);
   color: #182220;

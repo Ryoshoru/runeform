@@ -1,3 +1,4 @@
+import { constrainOffset } from './basePosition.js';
 import { sculptField } from './sculpt.js';
 import { moundField, seatBand } from './contacts.js';
 import { terrain, nameDeck, raisedName } from './terrain.js';
@@ -15,8 +16,7 @@ async function library() {
 
 // Bound just the contact area. Wings and raised arms should not force
 // an oversized base. Expand ellipses until they also cover the corners.
-export function footprint(verts, shape, margin, embed, contacts = []) {
-  const near = [];
+export function footprint(verts, shape, margin, embed, contacts = [], near = []) {
   for (let i = 0; i < verts.length; i += 3)
     if (verts[i + 2] <= embed + 0.5) near.push(verts[i], verts[i + 1], 0);
   for (const { x, y, radius } of contacts) {
@@ -133,6 +133,7 @@ export async function addBase(
     detail,
     label,
     hills = [],
+    offset = [0, 0],
     accent = color,
   },
   contacts = [],
@@ -150,25 +151,45 @@ export async function addBase(
   const scenic = !!surface && surface !== 'plain';
   const crown = scenic ? contactHeight : 0;
   const lift = height + crown - embed;
+  const near = [];
   const footprintSize = footprint(
     mesh.verts,
     shape,
     Math.max(margin, scenic || border ? 2.5 : 1),
     embed,
     layout,
+    near,
   );
   if (label) {
     footprintSize.a = Math.max(footprintSize.a, 10, Math.min(24, label.width * 0.034));
     footprintSize.b = Math.max(footprintSize.b, 8);
     if (shape === 'round') footprintSize.a = footprintSize.b = Math.max(footprintSize.a, footprintSize.b);
   }
-  const { x, y, a, b } = footprintSize;
+  const { a, b } = footprintSize;
+  const placing = preview === 'position';
+  let limits,
+    shift = [0, 0];
+  if (placing || offset[0] || offset[1]) {
+    const points = new Float64Array((near.length / 3) * 2);
+    for (let i = 0, j = 0; i < near.length; i += 3) {
+      points[j++] = near[i] - footprintSize.x;
+      points[j++] = near[i + 1] - footprintSize.y;
+    }
+    const inset = scenic || border ? 2 : 0.5;
+    limits = { points, a: a - inset, b: b - inset, rectangle: shape === 'rectangle' };
+    shift = constrainOffset(offset, limits);
+  }
+  // Work in the figure's coordinates. Moving the plinth oppositely keeps
+  // face paint, raised contacts and the comparison source registered.
+  const x = footprintSize.x - shift[0],
+    y = footprintSize.y - shift[1];
   const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
-  if (contacts.length) dims.raise = moundField(contacts, crown, embed);
+  if (!placing && contacts.length) dims.raise = moundField(contacts, crown, embed);
   if (hills.length) dims.sculpt = sculptField(hills, a, b);
-  if (scenic || dims.sculpt || contacts.length || preview) dims.seat = contactField(mesh, dims, embed, crown);
+  if (!placing && (scenic || dims.sculpt || contacts.length || preview))
+    dims.seat = contactField(mesh, dims, embed, crown);
   if (label) dims.deck = nameDeck(label, dims);
-  if (preview) {
+  if (preview && !placing) {
     delete dims.sculpt;
     return { ...terrain(null, null, dims), x, y, a, b, lift, color };
   }
@@ -180,6 +201,16 @@ export async function addBase(
     return obj;
   }
   try {
+    if (placing) {
+      // Show the fixed terrain and actual lettering. The foot seats and
+      // any connection ramps are rebuilt at the new location on Apply.
+      let lettering;
+      if (label) {
+        const text = raisedName(kernel, keep, label, dims).getMesh();
+        lettering = { verts: text.vertProperties.slice(), faces: text.triVerts.slice(), color: accent };
+      }
+      return { ...terrain(null, null, dims), x, y, a, b, lift, color, limits, shift, lettering };
+    }
     const id = Manifold.reserveIDs(1);
     const input = new Mesh({
       numProp: 3,
@@ -243,7 +274,7 @@ export async function addBase(
       ...result,
       translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift],
       baseSize: [width, depth, height],
-      footprint: { a, b, x, y, lift },
+      footprint: { a, b, x, y, lift, shift },
     };
   } finally {
     for (const obj of objects.reverse()) obj.delete();

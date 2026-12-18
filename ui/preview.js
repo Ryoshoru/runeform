@@ -1,4 +1,5 @@
 import { texturedOBJ } from './obj.js';
+import { positionEditor } from './basePositionEditor.js';
 import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
 import { sceneLights } from './lighting.js';
@@ -374,18 +375,15 @@ export function preview(host) {
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
 
-      terrainEditor(
-        { scene, camera, controls, canvas, render, directions, wireframe: mat.wireframe },
-        data,
-        hills,
-        (draft) => {
-          objects.forEach((o, i) => (o.visible = saved[i]));
-
-          host.classList.remove('painting');
-          render();
-          apply(draft);
-        },
-      );
+      const stage = { scene, camera, controls, canvas, render, directions, wireframe: mat.wireframe };
+      const finish = (draft) => {
+        objects.forEach((o, i) => (o.visible = saved[i]));
+        host.classList.remove('painting');
+        render();
+        apply(draft);
+      };
+      if (data.surface.limits) positionEditor(stage, data, finish);
+      else terrainEditor(stage, data, hills, finish);
       host.classList.add('painting');
 
       for (const o of objects) o.visible = false;

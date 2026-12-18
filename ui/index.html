@@ -394,6 +394,8 @@
                   <input id="connectFeet" type="checkbox" hidden />
                   <p id="contactStatus" class="helper" role="status" hidden></p>
                   <p id="baseSize"></p>
+                  <p id="baseShift" hidden></p>
+                  <button class="tool" id="positionBase" disabled>Position on base</button>
                   <button class="tool" id="sculpt" disabled>Sculpt &amp; connect</button>
                 </div>
               </div>
@@ -501,6 +503,26 @@
         <button id="restoreView" class="icon" aria-label="Show controls">
           <i data-lucide="minimize-2"></i>
         </button>
+        <section id="positionTools" hidden aria-label="Position on base">
+          <div class="terrainPanel">
+            <div class="terrainRow">
+              <strong>Position on base</strong>
+              <button class="tool" id="baseTop">Top</button>
+              <button class="tool" id="baseOrbit" aria-pressed="false">Orbit</button>
+            </div>
+            <div class="terrainRow">
+              <label>X<input type="number" step="0.01" id="baseX" aria-label="X offset in mm" /></label>
+              <label>Y<input type="number" step="0.01" id="baseY" aria-label="Y offset in mm" /></label>
+              <span>mm</span>
+              <button class="tool" id="baseCentre">Centre</button>
+            </div>
+            <div class="terrainRow">
+              <span id="positionHint" role="status"></span>
+              <button class="tool" id="positionCancel">Cancel</button>
+              <button class="tool" id="positionApply">Apply</button>
+            </div>
+          </div>
+        </section>
         <section id="terrainTools3D" hidden aria-label="Sculpt terrain">
           <div class="terrainPanel">
             <div class="terrainRow">

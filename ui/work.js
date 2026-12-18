@@ -30,10 +30,12 @@ self.onmessage = async ({ data }) => {
       if (!prepared?.base) throw Error('Choose a display base first.');
       const { recipe, detected, layout, key, marks, translation } = prepared.base;
       const { verts, faces, colors } = prepared.result;
-      const surface = await addBase(prepared.result, recipe, [], layout, true);
-      const connected = detected.length
-        ? await addBase(prepared.result, recipe, detected, layout, true)
-        : surface;
+      const placing = data.editTerrain === 'position';
+      const surface = await addBase(prepared.result, recipe, [], layout, placing ? 'position' : true);
+      const connected =
+        !placing && detected.length
+          ? await addBase(prepared.result, recipe, detected, layout, true)
+          : surface;
       self.postMessage({
         editor: { surface, connected, figure: { verts, faces, colors }, translation, key, marks },
       });
@@ -74,7 +76,9 @@ self.onmessage = async ({ data }) => {
       const supports = (data.attached ?? attached).filter(
         (i) => !data.excluded.includes(i) && !data.excluded.includes(review.items[i]?.body ?? 0),
       );
-      const manual = (data.bridges ?? active.bridges ?? []).filter((b) => b.manual && supports.includes(b.id));
+      const manual = (data.bridges ?? active.bridges ?? []).filter(
+        (b) => b.manual && supports.includes(b.id),
+      );
       const next = supports.length
         ? await attachPieces(result, review, data.excluded, supports, profile, manual)
         : selectPieces(result, review, data.excluded);

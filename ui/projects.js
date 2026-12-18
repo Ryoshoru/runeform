@@ -13,6 +13,13 @@ export function settings() {
   );
 }
 export function checkProject(p, history = false) {
+  if (
+    p?.baseOffset !== undefined &&
+    (!Array.isArray(p.baseOffset) ||
+      p.baseOffset.length !== 2 ||
+      !p.baseOffset.every((n) => Number.isFinite(n) && Math.abs(n) <= 3000))
+  )
+    throw Error('Invalid position on base.');
   if (p?.hills !== undefined && !validHills(p.hills)) throw Error('Invalid terrain brush settings.');
   if (p?.contactPaint != null) {
     const { key, marks } = p.contactPaint;

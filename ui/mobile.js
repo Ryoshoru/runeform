@@ -42,10 +42,11 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     $('panels').scrollTop = 0;
     if (id) scroller(id).scrollTop = offsets[id] ?? 0;
   }
-  function open(id) {
+  function open(id, expanded = false) {
     if (compact.matches && root.dataset.panel !== id) {
       root.classList.remove('focusView');
       change(id);
+      if (expanded) expand(true);
     }
   }
   function close() {
@@ -89,7 +90,11 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
     }
   };
   document.addEventListener('keydown', (e) => {
-    if (!compact.matches || root.matches('.poseEditing, .bridgeEditing') || document.querySelector('dialog[open]'))
+    if (
+      !compact.matches ||
+      root.matches('.poseEditing, .bridgeEditing') ||
+      document.querySelector('dialog[open]')
+    )
       return;
     if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) root.classList.remove('focusView');
     if (e.key === 'Escape') {

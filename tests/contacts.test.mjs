@@ -91,6 +91,19 @@ test('base-only changes match a full build and never accumulate a lift or hills'
     const fresh = await run({ parts, preset, base });
     for (const field of ['faces', 'verts', 'colors', 'compareSource', 'changes'])
       assert.deepEqual(cached[field], fresh[field]);
+    const shifted = { ...base, offset: [1, -1] };
+    const moved = await run({ reuseBase: true, preset, base: shifted });
+    const draft = await run({ editTerrain: 'position' });
+    assert.deepEqual(draft.editor.surface.shift, shifted.offset);
+    assert.deepEqual(draft.editor.figure.verts, before.sourceMesh.verts);
+    assert.deepEqual(moved.footprint.shift, shifted.offset);
+    assert.equal(moved.contactKey, cached.contactKey);
+    assert.equal(moved.contactCount, 1);
+    const rebuilt = await run({ parts, preset, base: shifted });
+    for (const field of ['faces', 'verts', 'colors', 'compareSource'])
+      assert.deepEqual(moved[field], rebuilt[field]);
+    const centred = await run({ reuseBase: true, preset, base });
+    assert.deepEqual(centred.verts, cached.verts);
     const noHills = await run({ reuseBase: true, preset, base: { ...base, connect: false } });
     assert.deepEqual(noHills.baseSize, cached.baseSize);
     const { editor } = await run({ editTerrain: true });
@@ -193,4 +206,24 @@ test('flat fill stays on the seed sole, downward filter applies to the whole bru
   assert.equal(collect(10, { down: 80 }).length, 2);
   assert.equal(collect(0, { down: 80 }).length, 0);
   assert.equal(collect(0, {}).length, 12);
+});
+
+test('moving a stance on its base keeps both contacts joined and the height fixed', async () => {
+  const posed = inspect(step, false, colors);
+  const contacts = raisedContacts(rest, posed, posed, base.embed);
+  for (const shape of ['round', 'oval', 'rectangle']) {
+    const recipe = { ...base, shape, surface: 'rock', wrap: true, hills: [[0, 0.6, 2, 1]] };
+    const auto = await addBase(posed, recipe, contacts);
+    const offset = [1.25, -0.5];
+    const moved = await addBase(posed, { ...recipe, offset }, contacts);
+    assert.deepEqual(moved.baseSize, auto.baseSize);
+    assert.deepEqual(moved.footprint.shift, offset);
+    assert.equal(moved.translation[2], auto.translation[2]);
+    assert.equal(moved.footprint.x, auto.footprint.x - offset[0]);
+    assert.equal(moved.footprint.y, auto.footprint.y - offset[1]);
+    assert.deepEqual([moved.shells, moved.open, moved.bad], [1, 0, 0]);
+    const edge = await addBase(posed, { ...recipe, offset: [100, 120] }, contacts);
+    assert.ok(edge.footprint.shift[0] > 0 && edge.footprint.shift[0] < 100);
+    assert.deepEqual([edge.shells, edge.open, edge.bad], [1, 0, 0]);
+  }
 });
