@@ -1,3 +1,4 @@
+import { styleFlags, checkDyes, variations, colourFamily } from './gearStyle.js';
 import { rs3Slots, osrsSlots, hiddenSlot } from './equipmentSlots.js';
 import { oldWearable } from './osrsOutfit.js';
 // The active cache supplies the geometry. A kit number is not a mesh number.
@@ -17,14 +18,21 @@ const examples = {
     1038: 'Red partyhat',
     11335: 'Dragon full helm',
   },
-  1: { 6570: 'Fire cape', 6568: 'Obsidian cape', 10499: 'Ava’s accumulator' },
+  1: { 20767: 'Max cape', 6570: 'Fire cape', 6568: 'Obsidian cape', 10499: 'Ava’s accumulator' },
   2: { 6585: 'Amulet of fury', 1704: 'Amulet of glory', 1725: 'Amulet of strength' },
-  3: { 4151: 'Abyssal whip', 11694: 'Armadyl godsword', 11235: 'Dark bow', 11700: 'Zamorak godsword' },
+  3: {
+    37640: 'Zaros godsword',
+    4151: 'Abyssal whip',
+    11694: 'Armadyl godsword',
+    11235: 'Dark bow',
+    11700: 'Zamorak godsword',
+  },
   4: {
     37064: 'Anima core body of Sliske',
     2615: 'Rune platebody (g)',
     20139: 'Torva platebody',
     11724: 'Bandos chestplate',
+    64403: 'Arcane scholar torso',
   },
   5: { 2621: 'Rune kiteshield (g)', 8850: 'Rune defender', 1187: 'Dragon square shield' },
   7: {
@@ -74,12 +82,11 @@ function wearable(item, id, body) {
   // have a real eye mesh alongside that anchor in the second or third field.
   const visible = models(body).some((model) => slot !== 14 || model !== 8396);
   if (!visible && !hiddenSlot(slot) && slot !== 14 && slot !== 17) return null;
-  if (!visible && !models(body).length && models(body === 'male' ? 'female' : 'male').length)
-    return null;
+  if (!visible && !models(body).length && models(body === 'male' ? 'female' : 'male').length) return null;
   const uses = [
     ...new Set([slot, item.equipId, item.unknown_1B].filter((s) => Number.isInteger(s) && s >= 0 && s <= 18)),
   ];
-  return { id, slot, uses, name: item.name || 'Item ' + id, visible };
+  return { id, slot, uses, name: item.name || 'Item ' + id, visible, ...styleFlags(item) };
 }
 
 // The last four appearance positions are packed independently of the
@@ -103,8 +110,7 @@ export function changedSlots(original, imported, outfit) {
     if (!other.some((g) => g.slot === it.slot && g.id === it.id))
       for (const slot of it.uses) changed.add(slot);
   }
-  if (outfit.hairstyle !== undefined && original.ids[8] !== outfit.hairstyle + 256)
-    changed.add(8);
+  if (outfit.hairstyle !== undefined && original.ids[8] !== outfit.hairstyle + 256) changed.add(8);
   return changed;
 }
 
@@ -177,7 +183,7 @@ async function displayNames(source, body, slot, matches, page) {
   return { entries, next: end, total };
 }
 
-export async function gearSearch(source, body, slot, q, page, deep = false) {
+export async function gearSearch(source, body, slot, q, page, deep = false, variantId = null) {
   if (
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
@@ -192,6 +198,11 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
   const old = source.oldschool,
     matches = matcher(q),
     numeric = /^#?\d{1,7}$/.test(q);
+  if (variantId != null && !/^\d{1,7}$/.test(variantId)) throw Error('Invalid item.');
+  if (variantId != null && !old) {
+    const entries = await variations(source, +variantId, body, wearable);
+    return { entries: entries.filter((entry) => entry.slot === slot) };
+  }
   if (deep && !old) return displayNames(source, body, slot, matches, page);
   const picks = Object.entries(examples[slot])
     .filter(([, label]) => matches(label))
@@ -211,6 +222,10 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
       }
       return items;
     });
+    if (variantId != null) {
+      const current = index.find((it) => it.id === +variantId && it.slot === slot);
+      return { entries: current ? colourFamily(index, current) : [] };
+    }
     const hits = index.filter(
       (it) => it.slot === slot && (numeric ? it.id === Number(q.replace('#', '')) : matches(it.name)),
     );
@@ -268,7 +283,7 @@ export async function gearSearch(source, body, slot, q, page, deep = false) {
 
 export async function buildOutfit(source, code, imported = []) {
   if (code.length > 2048) throw Error('Outfit is too large.');
-  const { body, items, hairstyle, accessories } = JSON.parse(code.slice(4));
+  const { body, items, hairstyle, accessories, dyes, weapon } = JSON.parse(code.slice(4));
   if (
     typeof body !== 'string' ||
     !Object.hasOwn(bodies, body) ||
@@ -308,6 +323,8 @@ export async function buildOutfit(source, code, imported = []) {
   if (hairstyle !== undefined && (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 16128))
     throw Error('Invalid hairstyle.');
   return {
+    dyes: checkDyes(dyes, gear),
+    weapon,
     definitions: new Map(items.map((id, i) => [id, data[i]])),
     hairstyle,
     female: body === 'female',

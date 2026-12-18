@@ -1,3 +1,4 @@
+import { checkDyes } from './gearStyle.js';
 import { osrsSlots, hiddenSlot } from './equipmentSlots.js';
 import { osrsMesh } from './osrsMesh.js';
 import { texturePart } from './osrsTexture.js';
@@ -109,7 +110,7 @@ export function outfitParts(body, items, kits, hairstyle) {
 export async function outfit(cache, appearance, portrait = false) {
   if (!appearance?.startsWith('osrs:') || appearance.length > 2048)
     throw Error('Name lookup is available in RS3 only. Choose an Old School outfit.');
-  const { body, items, colors, hairstyle } = JSON.parse(appearance.slice(5));
+  const { body, items, colors, hairstyle, dyes: custom } = JSON.parse(appearance.slice(5));
   if (
     !Array.isArray(items) ||
     items.length > osrsSlots.length ||
@@ -130,6 +131,8 @@ export async function outfit(cache, appearance, portrait = false) {
     throw Error('Choose one wearable item per slot.');
   if (hairstyle !== undefined && !oldStyles(kits, body).includes(hairstyle))
     throw Error('Invalid hairstyle.');
+  const overrides = checkDyes(custom, gear);
+  const used = new Map(equipment.map((item) => [item.id, new Set()]));
   const models = outfitParts(
     body,
     equipment.filter((_, i) => gear[i].visible),
@@ -142,6 +145,15 @@ export async function outfit(cache, appearance, portrait = false) {
       .filter((p) => !portrait || p.slot === 'Hair' || p.slot === 'Jaw')
       .map(async ({ id, slot, title, def, offset }) => {
         const extra = {};
+        if (def) {
+          extra.used = used.get(def.id);
+          const change = new Map(overrides[def.id]);
+          if (change.size && def.recolorFrom)
+            def = {
+              ...def,
+              recolorTo: def.recolorFrom.map((from, i) => change.get(from) ?? def.recolorTo[i]),
+            };
+        }
         if (!def) {
           extra.dyes = new Map(dyes);
           if (slot === 'Hair' || slot === 'Jaw') extra.dyes.set(0, dyes.get(6798));
@@ -151,6 +163,11 @@ export async function outfit(cache, appearance, portrait = false) {
         return texturePart({ ...p, slot, title, offsetZ: offset }, extra.textures, (id) => cache.texture(id));
       }),
   );
+  equipment.forEach((item, i) => {
+    gear[i].channels = Array.from(item.recolorFrom ?? [], (from, k) => [from, item.recolorTo[k]]).filter(
+      ([from]) => used.get(item.id).has(from),
+    );
+  });
   return {
     id: 'avatar',
     kind: 'player',
@@ -159,7 +176,7 @@ export async function outfit(cache, appearance, portrait = false) {
     choices: ['Body'],
     variant: 0,
     appearance,
-    outfit: { body, gear, colors, hairstyle },
+    outfit: { body, gear, colors, hairstyle, dyes: overrides },
     parts,
   };
 }

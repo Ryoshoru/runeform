@@ -173,6 +173,7 @@ export function osrsMesh(data, id, def = {}, scale = [128, 128, 128], extra) {
       colors.push(0x92979c);
       fallback++;
     } else {
+      if (extra?.used && replacements.has(packed)) extra.used.add(packed);
       colors.push(
         extra?.dyes?.get(hsl) ??
           color

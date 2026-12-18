@@ -504,5 +504,33 @@ test(
       }
     }
     assert.notEqual(armour[0], armour[1]);
+
+    const sword = (weapon, dyes, extra = {}) => get('model', {
+      appearance: 'rs3:' + JSON.stringify({ body: 'male', items: [37640, 20767], weapon, dyes }),
+      ...extra,
+    });
+    const drawn = await sword('drawn');
+    const combat = await sword('combat');
+    const sheathed = await sword('sheathed');
+    assert.notEqual(drawn.rigKey, combat.rigKey);
+    const blade = (model) => model.parts.find((p) => p.slot === 'Main hand');
+    assert.notEqual(blade(drawn).id, blade(sheathed).id);
+    for (const actor of [drawn, combat, sheathed]) {
+      const idle = (await get('poses', { rig: actor.rigKey }))[0];
+      assert.equal(idle.id, actor.stance.sequence);
+      const frame = await get('pose', { rig: actor.rigKey, sequence: idle.id, percent: 0 });
+      assert.equal(blade(actor).xyz.length, frame.parts[actor.parts.indexOf(blade(actor))].xyz.length);
+    }
+    const preview = { extra: 1, preview: 1 };
+    const before = await sword('drawn', undefined, preview);
+    const capeGear = before.outfit.gear.find((it) => it.id === 20767);
+    const dyes = { 20767: capeGear.channels.map(([from]) => [from, 950]) };
+    const after = await sword('drawn', dyes, { ...preview, known: before.parts.map((p) => p.token).join(',') });
+    const cape = before.parts.findIndex((p) => p.slot === 'Cape');
+    assert.deepEqual(after.parts[cape].xyz, before.parts[cape].xyz);
+    assert.notDeepEqual(after.parts[cape].colors, before.parts[cape].colors);
+    assert.ok(after.parts.every((p, i) => i === cape || p.reuse));
+    const switched = await sword('combat', dyes, { ...preview, known: before.parts.map((p) => p.token).join(',') });
+    assert.ok(switched.parts.every((p) => !p.reuse));
   },
 );

@@ -15,7 +15,7 @@ function texel(x, n, mode) {
 }
 
 // Average the centres of four equal subtriangles in linear light.
-export function paintMesh(mesh, material, image, replacements, colors, markers = [], corners) {
+export function paintMesh(mesh, material, image, replacements, colors, markers = [], corners, used) {
   const {
     attributes: { color, texuvs: uv },
     indices,
@@ -26,7 +26,9 @@ export function paintMesh(mesh, material, image, replacements, colors, markers =
     const rgb = color
       ? [color.getX(v), color.getY(v), color.getZ(v)].map((x) => Math.round(x * 255))
       : [255, 255, 255];
-    const value = replacements.get(pack(...rgb)) ?? rgb;
+    const key = pack(...rgb);
+    const value = replacements.get(key) ?? rgb;
+    if (used && value !== rgb && fraction < 1 && (color?.itemSize !== 4 || color.getW(v) > 0)) used.add(key);
     const tint = value.map((x, j) => (x / 255) * (1 - fraction) + fraction * (material?.baseColor[j] ?? 1));
     const u = uv?.getX(v) ?? 0,
       t = uv?.getY(v) ?? 0;

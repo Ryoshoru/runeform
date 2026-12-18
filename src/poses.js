@@ -22,6 +22,7 @@ export async function listPoses(source, npc) {
     )
       choices.push({ label, id });
   }
+  if (def.weaponIdle) add('Idle', def.weaponIdle);
   add('Idle', group.baseAnims?.idle);
   add('Walk', group.baseAnims?.walk);
   add('Run', group.run);

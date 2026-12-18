@@ -5660,3 +5660,62 @@ body.compact.bridgeEditing {
     max-width: calc(100% - 322px);
   }
 }
+
+/* Equipment colour shortcuts share a grid cell with the slot. Separate
+   buttons keep the entire slot and its palette keyboard accessible. */
+.slotPalette {
+  align-self: start;
+  justify-self: end;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+}
+.slotPalette svg {
+  width: 15px;
+  height: 15px;
+}
+.slotPalette.customDye,
+.slotPalette:hover {
+  background: var(--accent);
+  color: var(--well);
+}
+.gearSwatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(114px, 1fr));
+  gap: 6px;
+}
+.gearSwatches label, .weaponMode, .itemColours label {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  gap: 8px;
+}
+.gearSwatches label {
+  background: var(--well);
+  padding: 6px;
+  border-radius: 6px;
+}
+.gearSwatches input {
+  width: 36px;
+  height: 32px;
+  padding: 1px;
+  cursor: pointer;
+}
+.itemColours .gearMatches > * { flex: none; }
+.variantCaption { font-size: 13px; margin-block: 6px; }
+#weaponState { flex: 1; max-width: none; }
+#weaponChoice { gap: 12px; }
+.weaponMode select { width: auto; }
+@container (max-width:630px) {
+  .gearTop { flex-wrap: wrap; }
+  .weaponMode { order: 2; flex: 1 1 100%; }
+  .weaponMode select { flex: 1; max-width: none; }
+  .slotPalette { background: var(--well); border-radius: 6px; }
+  .slotPalette:not([hidden]) { width: 23px; height: 23px; }
+}

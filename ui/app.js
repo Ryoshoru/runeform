@@ -1,3 +1,4 @@
+import { outfitRecipe, weaponChoices } from './gearStyle.js';
 import { equipmentBuilder } from './rs3Outfit.js';
 import { problemReports, problem, activity } from './problemReports.js';
 import { movable, resetTools } from './movable.js';
@@ -1390,6 +1391,8 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
   try {
     const data = await api('model', { id, variant, kind: category, ...extra, extra: append ? 1 : 0 });
     if (category === 'player') data.profileName = extra.name;
+    const added = modelParts(data, append ? sources.length : 0);
+    const initial = await weaponIdle(data, added);
     if (seq !== modelIndex) return;
     if (!append) {
       $('analysis').hidden = true;
@@ -1438,6 +1441,10 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       }
       brush.clear();
       setupPose();
+      if (initial) {
+        track = initial.clip;
+        poseState = initial.state;
+      }
       edits.clear();
     }
     if (!append) {
@@ -1449,11 +1456,10 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       folded.clear();
     } else if (sources.length === 1) folded.add(0);
     players.push(playerInfo(data));
-    const added = modelParts(data, sources.length);
     if (append) placeBeside(parts, added);
     parts.push(...added);
     actors.push(data);
-    companionPoses.push({ sequence: '', percent: 35 });
+    companionPoses.push(initial?.state ?? { sequence: '', percent: 35 });
     sources.push({ kind: data.kind, id: data.id, variant: data.variant, ...profile(data) });
     showAssembly();
     if (!append && !document.body.classList.contains('switchingSource')) mobile.closeBrowser();
@@ -1613,6 +1619,25 @@ function playerInfo(m) {
   if (m.kind !== 'player' || m.variant !== 0) return null;
   return { ...m.outfit, appearance: m.appearance };
 }
+// The selected stance is a real timeline frame. Keep the unposed models
+// intact for Original, editing, pose playback and project restoration.
+async function weaponIdle(data, next) {
+  if (!data.stance) return;
+  const state = { sequence: String(data.stance.sequence), percent: 0 };
+  const clip = await getClip(data, state.sequence);
+  poseParts(next, clip.sample(0), data);
+  return { state, clip };
+}
+$('weaponState').onchange = async () => {
+  const outfit = players[0];
+  const weapon = $('weaponState').value;
+  $('weaponState').value = outfit.weapon;
+  if (busy || weapon === outfit.weapon) return;
+  await replacePlayer(0, {
+    name: model.profileName ?? '',
+    ...outfitRecipe({ ...outfit, weapon }, false),
+  });
+};
 async function replacePlayer(group, extra) {
   if (busy) return;
   closeCompare();
@@ -1644,8 +1669,15 @@ async function replacePlayer(group, extra) {
       }
     }
     let posed;
-    const state = group ? companionPoses[group] : poseState;
-    if (state.sequence) {
+    let state = group ? companionPoses[group] : poseState;
+    const previous = actors[group];
+    const switched = previous.outfit?.weapon !== data.outfit.weapon ||
+      previous.stance?.group !== data.stance?.group;
+    if (switched) {
+      const initial = await weaponIdle(data, next);
+      posed = initial?.clip;
+      state = initial?.state ?? { sequence: '', percent: 35 };
+    } else if (state.sequence) {
       try {
         const clip = await getClip(data, state.sequence);
         const frame = clip.sample(state.percent, state.edit);
@@ -1669,14 +1701,17 @@ async function replacePlayer(group, extra) {
       .concat(next)
       .sort((a, b) => a.group - b.group);
     actors[group] = data;
-    if (group && !posed) companionPoses[group] = { sequence: '', percent: 35 };
+    if (group) companionPoses[group] = posed ? state : { sequence: '', percent: 35 };
     players[group] = playerInfo(data);
     const { displayName } = sources[group];
     sources[group] = { kind: 'player', id: 'avatar', variant: 0, ...profile(data), displayName };
     if (!group) {
       model = data;
-      if (posed) track = posed;
-      else setupPose();
+      setupPose();
+      if (posed) {
+        track = posed;
+        poseState = state;
+      }
     }
     showAssembly();
     processMesh(true);
@@ -1691,6 +1726,7 @@ function setupPose(options) {
   playback.set(null, 35);
   availablePoses = [];
   poseState = { sequence: '', percent: 35 };
+  weaponChoices($('weaponState'), model.outfit?.gear ?? [], model.outfit?.weapon);
   $('posing').hidden = !['npc', 'player'].includes(model.kind) || model.choices[model.variant] !== 'Body';
   $('findPoses').hidden = $('poseStudio').hidden = $('poseChoice').hidden = $('poseTime').hidden = true;
   if (!$('posing').hidden) readPoses(options);
@@ -1712,6 +1748,7 @@ async function readPoses(options) {
       ...list.map((p) => new Option(p.label + ' · ' + p.id, p.id)),
     );
     $('poseChoice').hidden = !list.length;
+    if (poseState.sequence) showPose();
     syncStudio();
     $('poseLoading').hidden = !!list.length;
     if (!list.length) show('poseLoading', 'No supported animation for this body');

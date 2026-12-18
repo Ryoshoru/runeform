@@ -1,8 +1,22 @@
+import { hasColourName } from '../src/gearStyle.js';
+import { colourControls, outfitRecipe, weaponChoices } from './gearStyle.js';
 import { rs3Slots, osrsSlots, hiddenSlot } from '../src/equipmentSlots.js';
 import { figureView } from './figureView.js';
 import { inflateSync } from 'fflate';
 import { action, create, dialog } from './studio.js';
-import { createElement, Focus, Sword, Shirt, Shield, Hand, Scissors, Check, Award, Sun } from 'lucide';
+import {
+  createElement,
+  Focus,
+  Sword,
+  Shirt,
+  Shield,
+  Hand,
+  Scissors,
+  Check,
+  Award,
+  Sun,
+  Palette,
+} from 'lucide';
 
 const outline = (d) => [['path', { d }]];
 const slotDetails = [
@@ -37,15 +51,19 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     displayName ? 'Edit outfit · ' + displayName : (old ? 'Old School' : 'RS3') + ' equipment',
   );
   let body = current?.body ?? 'male',
-    gear = current?.gear.slice() ?? [],
+    gear = current?.gear.map((it) => ({ ...it })) ?? [],
+    weapon = current?.weapon ?? 'original',
+    colouring = false,
     selected = 0,
     token = 0,
     timer;
+  const dyes = { ...current?.dyes };
   const top = create('div', null, 'toolRow gearTop');
   const bodies = ['male', 'female'].map((value) =>
     action(value === 'male' ? 'Male' : 'Female', () => {
       if (body === value) return;
       body = value;
+      colouring = false;
       hairstyle = undefined;
       galleryBody = null;
       render();
@@ -54,6 +72,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   );
   const reset = action('Clear all', () => {
     gear = [];
+    for (const id of Object.keys(dyes)) delete dyes[id];
     render();
     search();
   });
@@ -63,6 +82,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   const hair = action(
     'Hair',
     () => {
+      colouring = false;
       selected = 'hair';
       render();
       search();
@@ -71,7 +91,14 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   );
   hair.prepend(icon(Scissors));
   hair.title = 'Choose a hairstyle';
-  top.append(...bodies, hair, reset);
+  const weaponLabel = create('label', 'Weapon', 'weaponMode'),
+    stance = create('select');
+  weaponLabel.append(stance);
+  stance.onchange = () => {
+    weapon = stance.value;
+    render();
+  };
+  top.append(...bodies, hair, weaponLabel, reset);
   const hairPane = create('section', null, 'gearPane hairPane'),
     gallery = create('div', null, 'hairGallery'),
     description = create('span', null, 'helper'),
@@ -156,17 +183,22 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   status.setAttribute('role', 'status');
   let nextPage = 0,
     continueDeep = false;
-  heading.append(title, remove);
+  const recolour = action('Recolour', () => openColours(selected));
+  heading.append(title, recolour, remove);
   const deep = action('Search all display names', () => search(0, true));
   deep.title = 'Read item definitions from this cache. The first search downloads additional groups.';
   deep.hidden = true;
   pane.append(heading, chosen, input, status, list, more, deep);
   const slots = (old ? osrsSlots : rs3Slots).map((id) => slotDetails.find(([slot]) => slot === id));
   grid.style.setProperty('--gear-rows', String(Math.ceil(slots.length / 2)));
+  const paintButtons = [];
+  const styles = create('section', null, 'gearPane itemColours');
+  const variants = new Map();
   const buttons = slots.map(([slot, label, symbol], i) => {
     const b = action(
       '',
       () => {
+        colouring = false;
         selected = slot;
         input.value = '';
         render();
@@ -179,10 +211,16 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     b.style.gridColumn = i % 2 ? '3' : '1';
     b.style.gridRow = String(1 + Math.floor(i / 2));
     b.append(icon(symbol), create('span', label), create('small'));
-    grid.append(b);
+    const paint = action('', () => openColours(slot), 'slotPalette');
+    paint.hidden = true;
+    paint.style.gridColumn = b.style.gridColumn;
+    paint.style.gridRow = b.style.gridRow;
+    paint.append(icon(Palette));
+    paintButtons.push(paint);
+    grid.append(b, paint);
     return b;
   });
-  main.append(grid, pane, hairPane);
+  main.append(grid, pane, hairPane, styles);
   const bottom = create('div', null, 'toolRow gearBottom'),
     count = create('span', null, 'helper');
   const add = action('Add to scene', () => submit(true)),
@@ -205,14 +243,20 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
     previewToken = 0,
     previous;
   function recipe(ids = gear.map((g) => g.id)) {
-    const config = JSON.stringify({
-      body, items: ids, hairstyle,
-      ...(old ? { colors } : current?.imported ? { accessories: true } : {}),
-    });
-    return current?.imported
-      ? { appearance: current.appearance, equipment: config }
-      : { appearance: (old ? 'osrs:' : 'rs3:') + config };
+    return outfitRecipe(
+      {
+        ...current,
+        body,
+        gear: ids.map((id) => ({ id })),
+        hairstyle,
+        colors,
+        dyes,
+        weapon,
+      },
+      old,
+    );
   }
+  let lastWeapon = weapon;
   function showPreview(ids) {
     const params = recipe(ids);
     const key = params.equipment ?? params.appearance;
@@ -236,6 +280,15 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
         const parts = data.parts.map((p) => (p.reuse ? known.get(p.reuse) : p));
         known = new Map(parts.filter((p) => p.token).map((p) => [p.token, p]));
         preview.set([parts]);
+        if (lastWeapon !== weapon) preview.frame();
+        lastWeapon = weapon;
+        for (const entry of data.outfit.gear) {
+          const g = gear.find((x) => x.id === entry.id);
+          if (g) Object.assign(g, { channels: entry.channels, drawn: entry.drawn, combat: entry.combat });
+        }
+        weapon = weaponChoices(stance, gear, weapon);
+        updatePalettes();
+        if (colouring) drawColours();
         previewStatus.textContent = gear.some((g) => g.uses.includes(8)) ? 'Hair covered' : '';
         load.disabled = false;
         add.disabled = !canAdd;
@@ -370,9 +423,100 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
   }
   const visible = observe(list),
     portraits = observe(gallery);
+  const variantObserver = observe(styles);
+  function openColours(slot) {
+    selected = slot;
+    colouring = true;
+    render();
+    drawColours();
+    // Reveal the first controls above the sticky actions on narrow phones.
+    if (styles.offsetTop > grid.offsetTop + 40) {
+      const room = bottom.getBoundingClientRect().top - styles.getBoundingClientRect().top;
+      box.scrollTop += Math.max(0, Math.min(234, styles.offsetHeight) - room);
+    }
+  }
+  function updatePalettes() {
+    slots.forEach(([slot], i) => {
+      const g = gear.find((it) => it.slot === slot);
+      const b = paintButtons[i];
+      const key = body + '/' + g?.id;
+      if (g && (g.variants || hasColourName(g.name)) && !variants.has(key)) {
+        variants.set(key, []);
+        query('search', { kind: 'player', slot, body, variants: g.id })
+          .then(({ entries }) => {
+            if (!active()) return;
+            variants.set(key, entries);
+            updatePalettes();
+            if (colouring && slot === selected) drawColours();
+          })
+          .catch(() => variants.delete(key));
+      }
+      b.hidden = !g?.channels?.length && !(variants.get(key)?.length > 1);
+      if (slot === selected) recolour.hidden = b.hidden;
+      if (b.hidden) return;
+      b.title = 'Recolour ' + g.name;
+      b.setAttribute('aria-label', b.title);
+      b.classList.toggle('customDye', !!dyes[g.id]?.length);
+    });
+  }
+  function drawColours() {
+    const it = gear.find((g) => g.slot === selected);
+    if (!it || !colouring) return;
+    const entries = variants.get(body + '/' + it.id) ?? [];
+    const key = JSON.stringify([body, it.id, it.channels, entries.length]);
+    if (styles.dataset.key === key) return;
+    styles.dataset.key = key;
+    variantObserver.disconnect();
+    const row = create('div', null, 'row');
+    row.append(
+      create('strong', 'Recolour'),
+      action('Back to items', () => {
+        colouring = false;
+        render();
+        search();
+      }),
+    );
+    const scroll = create('div', null, 'gearMatches');
+    styles.replaceChildren(row, create('div', it.name + ' · #' + it.id, 'gearChosen'), scroll);
+    if (it.channels?.length) {
+      colourControls(scroll, it.channels, dyes[it.id], old, (pairs) => {
+        dyes[it.id] = pairs;
+        updatePalettes();
+        showPreview();
+      });
+    }
+    if (entries.length > 1) {
+      scroll.append(create('strong', 'Item variants', 'variantCaption'));
+      for (const other of entries) {
+        const b = action(
+          '',
+          () => {
+            if (it.id === other.id) return;
+            gear = [...gear.filter((g) => !g.uses.some((s) => other.uses.includes(s))), { ...other }];
+            variants.set(body + '/' + other.id, entries);
+            render();
+            drawColours();
+          },
+          'gearItem',
+        );
+        b.dataset.id = other.id;
+        b.setAttribute('aria-pressed', String(other.id === it.id));
+        const img = create('canvas');
+        img.width = img.height = 80;
+        b.append(img, create('span', other.name), create('small', '#' + other.id), icon(Check));
+        scroll.append(b);
+        variantObserver.observe(img);
+      }
+    }
+  }
   function render() {
+    weapon = weaponChoices(stance, gear, weapon);
+    if (!gear.some((it) => it.slot === selected)) colouring = false;
     const styling = selected === 'hair';
-    pane.hidden = styling;
+    pane.hidden = styling || colouring;
+    styles.hidden = !colouring;
+    if (!colouring) styles.dataset.key = '';
+    updatePalettes();
     hairPane.hidden = !styling;
     hair.classList.toggle('chosen', styling);
     hair.setAttribute('aria-pressed', String(styling));
@@ -385,6 +529,9 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
           : selected === 11
             ? 'Activity icons occupy the jaw slot. Equipping one can replace a beard or a full helmet.'
             : helper;
+    if (colouring)
+      notice.textContent =
+        'Variants use game items. Custom colours use the nearest game palette values and are saved in this project.';
     showPreview();
     bodies.forEach((b, i) => {
       const on = body === ['male', 'female'][i];
@@ -518,6 +665,7 @@ export function equipmentBuilder(current, query, apply, canAdd, old = false, dis
       visible.disconnect();
       portraits.disconnect();
       queue.clear();
+      variantObserver.disconnect();
       preview.dispose();
       token++;
     },

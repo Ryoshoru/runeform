@@ -154,6 +154,25 @@ Choose **Player → Build an outfit**. No display name, saved portrait or Photo 
 
 In RS3, **Aura**, **Wings** and **Pocket** use items from the selected snapshot. Only static wearable meshes appear in prints. **Saved without geometry** means the project keeps the selection even though it adds no printable part. Glow and particles are omitted.
 
+### Recolour equipment
+
+Click the palette on an equipped slot, or select the slot and choose **Recolour**. Rotate the preview to see the back of a cape. Changes stay in the draft until you load or apply the outfit.
+
+- **Item variants** switches to another wearable item from the snapshot. Try the Zaros godsword and its seven dye variants, or select a different partyhat colour. If a variant has no matching link or name, search for its item ID directly.
+- **Prismatic colour** and **Custom colours** change the regions used by the worn mesh. Try the Arcane scholar torso (64403) or the Max cape (20767). On multi-shade prismatic items, uncheck **Keep shading** to adjust the regions separately. **Reset colours** restores the original or imported colours of the selected item.
+- The picker rounds colours to the game palette. These edits are for Runeform projects and colour exports. A palette button does not imply the item accepts dyes in the game. Fixed texture artwork and particle effects cannot be recoloured here.
+
+### RS3 weapon positions
+
+Choose **Weapon** in the equipment editor or beside **Pose** for the main player. Use **Edit outfit** on a companion to set its weapon independently. Choose the weapon position before editing joints. Changing position starts a new pose and replaces the current joint edits.
+
+- **Original** keeps the standard body and motion set used by older projects.
+- **Drawn** uses the weapon's idle animation. Try Zaros godsword (37640) for a shoulder carry.
+- **Sheathed** uses the alternate worn models and relaxed idle. This requires a sheathed model for each equipped hand.
+- **Combat** uses the weapon's combat animation set. Open **Pose studio** to scrub or edit the selected motion.
+
+The available choices depend on the RS3 snapshot. Old School continues to use its own player poses.
+
 ### Import a portrait
 
 Choose **Player** and use **Import a saved appearance** to keep an existing look. Never paste passwords or login codes.
@@ -162,7 +181,7 @@ Choose **Player** and use **Import a saved appearance** to keep an existing look
 - **Desktop and local server** — Enter the name and click **Load player** for a direct lookup. Pasting a code or selecting a file also works. A supplied code takes precedence over the name.
 - Select **Body** or **Head** where available. In **Assembly**, each equipped mesh shows the item name above its slot and model ID. Several meshes can belong to the same item. Hide or transform individual parts, choose a body pose, then use the same print and colour settings as an NPC. Loading a new player replaces the assembly and paint layers.
 - If the eyes appear blank, expand the player in **Assembly** and look for **Infernal gaze** in the **Aura** rows. Some gaze effects cover the face texture with a mesh whose glow only appears in the game. For Infernal gaze on snapshot **#2798**, uncheck **Infernal gaze** with **Aura · 68593** to reveal the eyes. To remove the entire effect, use **Edit outfit → Aura → Remove → Apply outfit**. Check them in **Original → Full colour** with **Original textures** enabled. The pupils are part of the texture and will need paint on a single-colour resin print.
-- The appearance reflects public portrait data. A saved code stays frozen. If the portrait is out of date, use **Assembly → Edit outfit** to change individual slots. The project saves those edits separately from the original code. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. The app uses the standard human motion set.
+- The appearance reflects public portrait data. A saved code stays frozen. If the portrait is out of date, use **Assembly → Edit outfit** to change individual slots. The project saves those edits separately from the original code. The decoder supports the current sixteen-slot variable-length format. Older encodings, NPC transformations, some cosmetics, extra effects and specific equipment stances can differ or fail. Prefer a recent OpenRS2 snapshot. Choose **Weapon** to change the default stance where supported.
 
 ## Smoothing
 

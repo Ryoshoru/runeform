@@ -2,6 +2,7 @@ import { cacheConfigPages, cacheMajors } from 'alt1cache/src/constants';
 import { parse } from 'alt1cache/src/parser/jsondecoders';
 import { HSL2packHSL, RGB2HSL } from 'alt1cache/src/utils';
 import { buildOutfit, importedGear, changedSlots } from './rs3Outfit.js';
+import { weaponPose, weaponMesh } from './gearStyle.js';
 import { decodeParts } from './models.js';
 
 // Slot definitions and colour mappings follow Skillbert's RSMV, src/3d/scene/avatar.ts.
@@ -109,9 +110,7 @@ export async function player(source, text, variant, name, equipment = [], portra
     if (!id) return null;
     const kit = id < 16384 ? kits.get(id) : null;
     if (id < 16384 && !kit) throw Error('Missing player kit. Try a newer cache snapshot.');
-    const item = kit
-      ? null
-      : (definitions.get(id - 16384) ?? (await source.getObject('items', id - 16384)));
+    const item = kit ? null : (definitions.get(id - 16384) ?? (await source.getObject('items', id - 16384)));
     if (item) definitions.set(id - 16384, item);
     const models = kit
       ? (kit.models?.flatMap((m) => [m, m]) ?? [])
@@ -130,6 +129,7 @@ export async function player(source, text, variant, name, equipment = [], portra
         ? [item.femaleHeads_0, item.femaleHeads_1]
         : [item.maleHeads_0, item.maleHeads_1];
     return {
+      itemId: kit ? undefined : id - 16384,
       models,
       heads,
       replaceColors: kit?.recolor ?? item?.color_replacements ?? [],
@@ -163,11 +163,13 @@ export async function player(source, text, variant, name, equipment = [], portra
   }
   const sex = original.female ? 'female' : 'male';
   let female = original.female;
-  let outfit;
+  let outfit,
+    settings = manual;
   if (manual) {
     outfit = { body: manual.body, gear: manual.gear, hairstyle: manual.hairstyle };
   } else {
-    const gear = [], positions = new Map();
+    const gear = [],
+      positions = new Map();
     ids.forEach((value, slot) => {
       if (value < 16384) return;
       const id = value - 16384;
@@ -181,6 +183,7 @@ export async function player(source, text, variant, name, equipment = [], portra
     outfit = { body: sex, gear, hairstyle, imported: true };
     if (equipment && !Array.isArray(equipment) && typeof equipment === 'object') {
       const edit = await buildOutfit(source, 'rs3:' + JSON.stringify(equipment), gear);
+      settings = edit;
       if (edit.hairstyle !== hairstyle || edit.body !== sex) setHair(edit);
       else if (hairstyle !== undefined && edit.ids[8]) edit.ids[8] = ids[8];
       female = edit.female;
@@ -197,6 +200,12 @@ export async function player(source, text, variant, name, equipment = [], portra
       equipment = [];
     }
   }
+  const { dyes = {}, weapon = 'original' } = settings ?? {};
+  const stance =
+    !variant && !portrait ? await weaponPose(source, outfit.gear, definitions, weapon) : undefined;
+  outfit.weapon = weapon;
+  outfit.dyes = dyes;
+  const gearById = new Map(outfit.gear.map((g) => [g.id, g]));
   const common = [];
   function map(to, ...from) {
     if (to != null) for (const id of from) common.push([id, to]);
@@ -211,14 +220,21 @@ export async function player(source, text, variant, name, equipment = [], portra
     if (!slot) continue;
     const colors = slot.replaceColors.map(([a, b], i) => [a, cust?.color?.col2?.[i] ?? b]);
     const materials = slot.replaceMaterials.map(([a, b], i) => [a, cust?.material?.materials?.[i] ?? b]);
+    const entry = gearById.get(slot.itemId);
+    const channels = [...colors, ...(cust?.color?.col4 ?? [])];
+    if (entry && channels.length) entry.channels = channels;
+    const overrides = new Map(dyes[slot.itemId]);
     const def = {
-      color_replacements: [...colors, ...(cust?.color?.col4 ?? []), ...common],
+      color_replacements: [...channels.map(([a, b]) => [a, overrides.get(a) ?? b]), ...common],
       material_replacements: materials,
     };
-    const worn = (cust?.model ?? slot.models).filter((_, i) => i % 2 === Number(female));
+    const worn =
+      weapon === 'sheathed' && entry?.sheath
+        ? [weaponMesh(definitions.get(slot.itemId))]
+        : (cust?.model ?? slot.models).filter((_, i) => i % 2 === Number(female));
     for (const id of variant ? slot.heads : worn) {
       if (Number.isInteger(id) && id > 0 && id !== 65535)
-        pieces.push({ id, def, slot: slot.label, title: slot.title });
+        pieces.push({ id, def, entry, slot: slot.label, title: slot.title });
     }
   }
   // Apply swaps after parsing the original override bitstream. Replacing
@@ -259,12 +275,22 @@ export async function player(source, text, variant, name, equipment = [], portra
   const visible = portrait ? pieces.filter((p) => p.slot === 'Face' || p.slot === 'Beard') : pieces;
   for (let i = 0; i < visible.length; i += 4) {
     const groups = await Promise.all(
-      visible.slice(i, i + 4).map(async ({ id, def, slot, title }) => {
+      visible.slice(i, i + 4).map(async ({ id, def, entry, slot, title }) => {
         const decoded = await decodeParts(source, [id], def, []);
-        return decoded.map((part) => ({ ...part, slot, title }));
+        return decoded.map(({ channels, ...part }) => {
+          if (entry?.channels && channels) {
+            entry.used ??= new Set();
+            for (const key of channels) entry.used.add(key);
+          }
+          return { ...part, slot, title };
+        });
       }),
     );
     parts.push(...groups.flat());
+  }
+  for (const entry of outfit.gear) {
+    if (entry.channels) entry.channels = entry.channels.filter(([key]) => entry.used?.has(key));
+    delete entry.used;
   }
   if (!parts.length) throw Error('No visible player parts for this variant.');
   return {
@@ -276,5 +302,6 @@ export async function player(source, text, variant, name, equipment = [], portra
     choices: ['Body', 'Head'],
     parts,
     wornItems,
+    stance,
   };
 }

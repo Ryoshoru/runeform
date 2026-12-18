@@ -30,6 +30,7 @@ async function texture(source, id) {
 }
 
 export async function surface(source, meshes, def) {
+  const used = new Set();
   const replacements = new Map((def.color_replacements || []).map(([a, b]) => [pack(...hsl(a)), hsl(b)]));
   const swaps = new Map(def.material_replacements || []);
   const materialId = (m) => swaps.get(m.materialId) ?? m.materialId;
@@ -111,7 +112,10 @@ export async function surface(source, meshes, def) {
         corners,
       });
     }
-    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, markers, corners);
+    paintMesh(mesh, tex != null && !image ? null : mat, image, replacements, colors, markers, corners, used);
   }
-  return { colors, fallback, markers, maps, layers };
+  const channels = def.color_replacements
+    ?.filter(([from]) => used.has(pack(...hsl(from))))
+    .map(([from]) => from);
+  return { colors, fallback, markers, maps, layers, ...(channels?.length ? { channels } : {}) };
 }

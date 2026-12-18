@@ -9,24 +9,41 @@ import { resolve, search, types } from './models.js';
 
 // Separate actor keys let a second outfit animate independently. Preview
 // requests never replace the live player's rig or retain temporary avatars.
-function actor(source, p, model, rig) {
+// A colour change can reuse the previous frame, but its texture tokens
+// must still be keyed by the original (colour-specific) decoded parts.
+async function previewStance(source, rig, sequence) {
+  const key = JSON.stringify([rig.models, sequence]);
+  if (source.previewStance?.key !== key) {
+    const frame = { key, task: pose(source, rig, sequence, 0), tokens: new WeakMap() };
+    source.previewStance = frame;
+    frame.task.catch(() => {
+      if (source.previewStance === frame) source.previewStance = null;
+    });
+  }
+  const { task, tokens } = source.previewStance;
+  return { parts: (await task).parts, tokens };
+}
+
+function actor(source, p, model, rig, preview) {
   if (p.get('extra') === '1' && p.get('preview') === '1') {
     if (source.oldschool) return model;
     const known = new Set((p.get('known') || '').split(','));
-    const tokens = (source.previewTokens ??= new WeakMap());
+    const tokens = preview?.tokens ?? (source.previewTokens ??= new WeakMap());
     return {
       ...model,
-      parts: model.parts.map((part) => {
+      parts: model.parts.map((part, i) => {
         let token = tokens.get(part.xyz);
         if (!token) {
           token = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
           tokens.set(part.xyz, token);
         }
-        return known.has(token) ? { reuse: token } : { ...part, token };
+        return known.has(token)
+          ? { reuse: token }
+          : { ...part, xyz: preview?.parts[i].xyz ?? part.xyz, token };
       }),
     };
   }
-  const rigKey = JSON.stringify([rig.models, rig.offsets]);
+  const rigKey = JSON.stringify([rig.models, rig.offsets, rig.animation_group]);
   const actors = (source.actors ??= new Map());
   actors.delete(rigKey);
   actors.set(rigKey, rig);
@@ -94,11 +111,21 @@ export function createApi(open, snapshots, local = null, lookup = null) {
       if (!code && name && lookup) code = await lookup(name);
       if (!code) throw Error('Paste a player appearance or choose an appearance.dat file.');
       const result = await player(source, code, Number(v), name, JSON.parse(p.get('equipment') || '[]'));
+      const rig = {
+        models: result.parts.map((p) => p.id),
+        animation_group: result.stance?.group ?? 2699,
+        weaponIdle: result.stance?.sequence,
+      };
+      const preview =
+        result.stance && p.get('preview') === '1' && p.get('extra') === '1'
+          ? await previewStance(source, rig, result.stance.sequence)
+          : null;
       return actor(
         source,
         p,
         { ...result, appearance: code, equipment: p.get('equipment') ?? '[]' },
-        { models: result.parts.map((p) => p.id), animation_group: 2699 },
+        rig,
+        preview,
       );
     }
     if (endpoint === 'search' && kind === 'player') {
@@ -128,7 +155,15 @@ export function createApi(open, snapshots, local = null, lookup = null) {
             ? oldStyles(await source.oldschool.files(2, 3), body)
             : await hairstyles(source, body),
         };
-      return gearSearch(source, body, p.get('slot'), q, Number(p.get('page') || 0), p.get('deep') === '1');
+      return gearSearch(
+        source,
+        body,
+        p.get('slot'),
+        q,
+        Number(p.get('page') || 0),
+        p.get('deep') === '1',
+        p.get('variants'),
+      );
     }
     if (endpoint === 'search' && kind !== 'player') {
       if (p.has('page') && !/^\d{1,6}$/.test(p.get('page'))) throw Error('Invalid gallery page.');
