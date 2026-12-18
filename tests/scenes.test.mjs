@@ -74,6 +74,47 @@ test('players and scene groups retain detached meshes and reuse the exact visibi
   }
 });
 
+test('player sheet thickness and intentional gaps survive subdivision in SLA and FDM', async () => {
+  let reply;
+  globalThis.self = { postMessage: (r) => (reply = r) };
+  await import('../ui/work.js?sheet');
+  const sheet = (z) => [0, 0, z, 10, 0, z, 0, 1.4, z, 10, 0, z, 10, 1.4, z, 0, 1.4, z];
+  // The first two sheets overlap after thickening. The third stays separate.
+  const part = {
+    xyz: new Float32Array([...sheet(0), ...sheet(0.4), ...sheet(1.2)]),
+    colors: new Uint32Array(6),
+    slot: 'Main hand',
+    offset: [0, 0, 0],
+    factor: 1,
+    angle: 0,
+    group: 0,
+    visible: true,
+  };
+  for (const preset of ['sla', 'solid']) {
+    for (const smoothMethod of ['pn', 'loop', 'taubin']) {
+      for (const levels of [0, 1, 2]) {
+        const data = {
+          parts: [part],
+          length: 10,
+          wall: 0.5,
+          nozzle: 0.4,
+          bakeEmblems: false,
+          preset,
+          smoothMethod,
+          levels,
+        };
+        await self.onmessage({ data });
+        assert.ifError(reply.error);
+        assert.equal(reply.shells, 2, [preset, smoothMethod, levels].join(' '));
+        assert.equal(reply.limitedSheets, 0);
+        assert.equal(reply.open, 0);
+        const heights = reply.verts.filter((_, i) => i % 3 === 2);
+        assert.ok(Math.abs(Math.max(...heights) - 1.7) < 1e-5);
+      }
+    }
+  }
+});
+
 test('equipment search resolves display names independently of internal aliases, slot and sex', async () => {
   let reads = 0;
   const definition = {

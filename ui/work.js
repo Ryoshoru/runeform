@@ -240,6 +240,8 @@ self.onmessage = async ({ data }) => {
             part.size = part.max.map((x, i) => x - part.min[i]);
           }
         };
+        const beforeSmoothing = result;
+        const children = data.smoothMethod === 'taubin' ? 1 : 4 ** (data.levels || 0);
         if (data.levels) result = subdivide(result, data.levels, length, data.smoothMethod, followFit);
 
         // Intersections in game assets often mean overlapping clothing, teeth or
@@ -254,7 +256,6 @@ self.onmessage = async ({ data }) => {
             groups.fill(p.group, cursor, cursor + p.colors.length);
             cursor += p.colors.length;
           }
-          const children = data.smoothMethod === 'taubin' ? 1 : 4 ** (data.levels || 0);
           result.owners = Int32Array.from(result.colors, (_, i) => {
             const parent = kept[Math.floor(i / children)];
             const face = parent < 0 ? ~parent : parent;
@@ -273,7 +274,7 @@ self.onmessage = async ({ data }) => {
             : [];
           // A player beside a boss can be only a few mm high. Keep the
           // origin of each face through marker filtering, baking and subdivision.
-          let playerFace;
+          let player;
           if (actors) {
             const slots = new Uint8Array(input.length);
             let cursor = 0;
@@ -281,10 +282,13 @@ self.onmessage = async ({ data }) => {
               if (p.slot) slots.fill(1, cursor, cursor + p.colors.length);
               cursor += p.colors.length;
             }
-            const children = data.smoothMethod === 'taubin' ? 1 : 4 ** (data.levels || 0);
-            playerFace = (face) => {
-              const parent = kept[Math.floor(face / children)];
-              return slots[baked?.parents[parent] ?? parent];
+            player = {
+              mesh: beforeSmoothing,
+              children,
+              hasFace(face) {
+                const parent = kept[Math.floor(face / children)];
+                return slots[baked ? baked.parents[parent] : parent];
+              },
             };
           }
           const reference = result,
@@ -299,7 +303,7 @@ self.onmessage = async ({ data }) => {
               if (data.detail) reference.verts = reference.verts.map(transform);
             },
             parents,
-            playerFace,
+            player,
           );
           if (result.limitedSheets)
             changes.push('Protected ' + result.limitedSheets + ' fine player surfaces · check thin walls');

@@ -74,7 +74,7 @@ function* components({ faces: f, verts: v, colors }) {
   }
 }
 
-function seal({ vertices: v, tri: f, paint }, thickness, player) {
+function seal({ vertices: v, tri: f, paint, source }, thickness, player) {
   const boundary = new Map(),
     normal = v.map(() => new Vector3());
   let area = 0;
@@ -124,12 +124,18 @@ function seal({ vertices: v, tri: f, paint }, thickness, player) {
     // At diorama scale one nozzle width can be wider than a whole
     // eyelid or a strip of trim. Bound the offset by the local feature
     // width. Use a single distance per patch so the two skins stay even.
-    if (player) {
+    if (player && source.some(player.hasFace)) {
+      // Subdivision shortens edges without making a feature narrower. Measure
+      // each original face once, or a joined pair of sheets can split apart.
+      const { verts, faces } = player.mesh;
+      const parents = new Set();
+      for (const face of source) parents.add(Math.floor(face / player.children));
       const widths = [];
-      for (let i = 0; i < f.length; i += 3) {
-        const a = v[f[i]],
-          b = v[f[i + 1]],
-          c = v[f[i + 2]];
+      for (const parent of parents) {
+        const i = parent * 3,
+          a = pos(verts, faces[i]),
+          b = pos(verts, faces[i + 1]),
+          c = pos(verts, faces[i + 2]);
         widths.push(Math.min(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)));
       }
       widths.sort((a, b) => a - b);
@@ -179,7 +185,7 @@ function seal({ vertices: v, tri: f, paint }, thickness, player) {
   };
 }
 
-export async function repair(mesh, length, thickness, masks = [], onFit, textureParents, playerFace) {
+export async function repair(mesh, length, thickness, masks = [], onFit, textureParents, player) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
   let limitedSheets = 0;
   const kernel = await getKernel();
@@ -201,11 +207,11 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
         colors: paint,
         sheet,
         limited,
-      } = seal(component, thickness, playerFace && component.source.some(playerFace));
+      } = seal(component, thickness, player);
       if (limited) limitedSheets++;
       const start = colors.length;
       for (const c of paint) colors.push(c);
-      if (textureParents || playerFace) {
+      if (textureParents || player) {
         const front = component.source;
         for (let i = 0; i < paint.length; i++)
           sources.push(i < front.length * (sheet ? 2 : 1) ? front[i % front.length] : -1);
@@ -262,14 +268,14 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
     );
     if (textureParents)
       for (const f of keep) textureParents.push(cutColors.has(f) ? -1 : sources[out.faceID[f]]);
-    if (playerFace) {
+    if (player) {
       result.limitedSheets = limitedSheets;
       // Do not let the subsequent local repair undo that protection.
       const limits = new Float32Array(result.verts.length / 3).fill(Infinity);
       const { faces, verts } = result;
       for (let i = 0; i < keep.length; i++) {
         const source = sources[out.faceID[keep[i]]];
-        if (source == null || source < 0 || !playerFace(source)) continue;
+        if (source == null || source < 0 || !player.hasFace(source)) continue;
         for (let j = i * 3; j < i * 3 + 3; j++) {
           const a = faces[j],
             b = faces[next(j)];
