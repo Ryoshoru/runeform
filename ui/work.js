@@ -280,16 +280,16 @@ self.onmessage = async ({ data }) => {
           // origin of each face through marker filtering, baking and subdivision.
           let player;
           if (actors) {
-            const slots = new Uint8Array(input.length);
+            const slots = new Uint32Array(input.length);
             let cursor = 0;
-            for (const p of visible) {
-              if (p.slot) slots.fill(1, cursor, cursor + p.colors.length);
+            for (const [index, p] of visible.entries()) {
+              if (p.slot) slots.fill(index + 1, cursor, cursor + p.colors.length);
               cursor += p.colors.length;
             }
             player = {
               mesh: beforeSmoothing,
               children,
-              hasFace(face) {
+              part(face) {
                 const parent = kept[Math.floor(face / children)];
                 return slots[baked ? baked.parents[parent] : parent];
               },
@@ -309,6 +309,7 @@ self.onmessage = async ({ data }) => {
             parents,
             player,
           );
+          if (result.pairedSheets) changes.push('Joined equipment seams · ' + result.pairedSheets);
           if (result.limitedSheets)
             changes.push('Protected ' + result.limitedSheets + ' fine player surfaces · check thin walls');
           cutFaces = result.cutFaces ?? 0;

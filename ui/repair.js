@@ -1,3 +1,4 @@
+import { pairSheets } from './pairedSheets.js';
 import { carve } from './cutouts.js';
 import { getKernel } from './base.js';
 import { fit, inspect, expandFaces } from './geometry.js';
@@ -124,7 +125,7 @@ function seal({ vertices: v, tri: f, paint, source }, thickness, player) {
     // At diorama scale one nozzle width can be wider than a whole
     // eyelid or a strip of trim. Bound the offset by the local feature
     // width. Use a single distance per patch so the two skins stay even.
-    if (player && source.some(player.hasFace)) {
+    if (player && source.some(player.part)) {
       // Subdivision shortens edges without making a feature narrower. Measure
       // each original face once, or a joined pair of sheets can split apart.
       const { verts, faces } = player.mesh;
@@ -182,12 +183,16 @@ function seal({ vertices: v, tri: f, paint, source }, thickness, player) {
     colors: paint,
     sheet,
     limited,
+    source,
+    thickness,
+    ...(sheet && player && caps.length === 1 && volume > 0 ? caps[0] : null),
   };
 }
 
 export async function repair(mesh, length, thickness, masks = [], onFit, textureParents, player) {
   if (!(thickness >= 0.1 && thickness <= 5)) throw Error('Check the sheet thickness.');
-  let limitedSheets = 0;
+  let limitedSheets = 0,
+    pairedSheets = 0;
   const kernel = await getKernel();
   const { Manifold, Mesh } = kernel;
   const objects = [],
@@ -199,20 +204,10 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
     const solids = [],
       tints = new Map();
     const byFace = new Map(masks.map((p) => [p.face, p]));
-    for (const component of components(mesh)) {
-      if (solids.length >= 4096) throw Error('Too many parts for a direct union.');
-      const {
-        verts,
-        faces,
-        colors: paint,
-        sheet,
-        limited,
-      } = seal(component, thickness, player);
-      if (limited) limitedSheets++;
+    function solid({ verts, faces, colors: paint, sheet, source: front }, patches) {
       const start = colors.length;
       for (const c of paint) colors.push(c);
       if (textureParents || player) {
-        const front = component.source;
         for (let i = 0; i < paint.length; i++)
           sources.push(i < front.length * (sheet ? 2 : 1) ? front[i % front.length] : -1);
       }
@@ -227,15 +222,37 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
         }),
       );
       objects.push(body);
+      if (!patches.length) return body;
+      const cut = carve(kernel, body, patches, objects, thickness);
+      for (const [id, color] of cut.tints) tints.set(id, color);
+      return cut.body;
+    }
+    // Keep cutouts, distinct equipment parts and ambiguous stacks separate.
+    // The pair must belong to a single source part, even in a shared scene.
+    const candidates = new Map();
+    for (const component of components(mesh)) {
+      if (solids.length >= 4096) throw Error('Too many parts for a direct union.');
+      const closed = seal(component, thickness, player);
+      if (closed.limited) limitedSheets++;
       const patches = masks.length ? component.source.map((f) => byFace.get(f)).filter(Boolean) : [];
-      if (!patches.length) solids.push(body);
-      else {
-        const cut = carve(kernel, body, patches, objects, thickness);
-        solids.push(cut.body);
-        for (const [id, color] of cut.tints) tints.set(id, color);
+      const part = closed.loop && !patches.length && player.part(closed.source[0]);
+      if (part && closed.source.every((face) => player.part(face) === part)) {
+        const key = [part, closed.source.length, closed.verts.length, closed.loop.length].join(':');
+        if (!candidates.has(key)) candidates.set(key, []);
+        candidates.get(key).push({ index: solids.length, closed });
+        solids.push(null);
+      } else solids.push(solid(closed, patches));
+    }
+    for (const group of candidates.values()) {
+      const pair = group.length === 2 && pairSheets(group[0].closed, group[1].closed);
+      if (pair) {
+        solids[group[0].index] = solid(pair, []);
+        pairedSheets++;
+      } else {
+        for (const { index, closed } of group) solids[index] = solid(closed, []);
       }
     }
-    const body = Manifold.union(solids);
+    const body = Manifold.union(solids.filter(Boolean));
     objects.push(body);
     const out = body.getMesh();
     const cutColors = new Map();
@@ -270,12 +287,13 @@ export async function repair(mesh, length, thickness, masks = [], onFit, texture
       for (const f of keep) textureParents.push(cutColors.has(f) ? -1 : sources[out.faceID[f]]);
     if (player) {
       result.limitedSheets = limitedSheets;
+      result.pairedSheets = pairedSheets;
       // Do not let the subsequent local repair undo that protection.
       const limits = new Float32Array(result.verts.length / 3).fill(Infinity);
       const { faces, verts } = result;
       for (let i = 0; i < keep.length; i++) {
         const source = sources[out.faceID[keep[i]]];
-        if (source == null || source < 0 || !player.hasFace(source)) continue;
+        if (source == null || source < 0 || !player.part(source)) continue;
         for (let j = i * 3; j < i * 3 + 3; j++) {
           const a = faces[j],
             b = faces[next(j)];

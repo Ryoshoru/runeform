@@ -200,7 +200,7 @@ Choose **Light** or **Fine** to reveal the method. Smoothing starts off and affe
 
 For an exact match to the source surface, leave smoothing **Off**. Preserve points can still round the space between corners. It keeps triangles with a longest side at least five times their shortest altitude flat, then gradually increases rounding on broader triangles. This applies to the preview and exported mesh.
 
-In **FDM solid** and **SLA resin**, Runeform limits the thickness of small player details using their size before smoothing. Subdividing a weapon no longer lowers that limit. Overlapping walls fuse during solid conversion. Gaps that remain between separate walls stay open.
+In **FDM solid** and **SLA resin**, Runeform limits the thickness of small player details using their size before smoothing. When two sides of the same equipment part have matching outlines and their walls mostly overlap, Runeform joins the outside edges into one wall. This runs automatically, including with smoothing off. Look for **Joined equipment seams** in **Advanced settings**. Separate items, masked cutouts and wider gaps keep their own walls.
 
 The **sun icon** in the viewport changes lighting in the main view, comparison and Pose studio. **Neutral Studio** is the default and uses white lights to check colours. **Theme** matches the rim light to the selected interface. **Soft daylight** reduces contrast and **Sunset** adds warmth. Wireframe hides rear edges and disables shadows. Runeform remembers the choice on this device. Lighting never changes exported colours.
 

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, IcosahedronGeometry } from 'three';
+import { BoxGeometry, DoubleSide, IcosahedronGeometry, Ray, Vector3 } from 'three';
 import { inspect, bounds } from '../ui/geometry.js';
 import { subdivide } from '../ui/smooth.js';
 import { repair } from '../ui/repair.js';
-import { crosses } from '../ui/intersections.js';
+import { crosses, spatial } from '../ui/intersections.js';
 
 const blue = 0x456789,
   red = 0xcc3311;
@@ -49,6 +49,35 @@ test('sheet thickness is measured in millimetres', async () => {
   assert.deepEqual(new Set(m.colors), new Set([red]));
   await assert.rejects(repair(sheet, 30, 0), /thickness/);
 });
+test('a tapered double-sided weapon has one continuous wall, without bridging other items', async () => {
+  const lower = [0, 0, 0, 0, 4, 0, 10, 0, 0, 0, 4, 0, 10, 4, 0, 10, 0, 0];
+  const upper = (z) => [0, 0, 0.4, 10, 0, z, 10, 4, z, 0, 0, 0.4, 10, 4, z, 0, 4, 0.4];
+  for (const levels of [0, 1, 2]) {
+    const children = 4 ** levels;
+    const run = async (z, separate = false) => {
+      const mesh = inspect([...lower, ...upper(z)], true, [red, red, blue, blue]);
+      const parents = [];
+      const result = await repair(subdivide(mesh, levels, 10), 10, 0.5, [], undefined, parents, {
+        mesh,
+        children,
+        part: (face) => (separate && face >= 2 * children ? 2 : 1),
+      });
+      assert.equal(result.open + result.bad, 0);
+      assert.equal(result.pairedSheets, !separate && z === 0.53 ? 1 : 0);
+      assert.equal(crosses(result), false);
+      assert.equal(parents.length, result.colors.length);
+      parents.forEach((face, i) => {
+        if (face >= 0) assert.equal(result.colors[i], face < 2 * children ? red : blue);
+      });
+      const ray = new Ray(new Vector3(4.6, 0.37, -2), new Vector3(0, 0, 1));
+      return spatial(result).raycast(ray, DoubleSide).length;
+    };
+    assert.equal(await run(0.53), 2);
+    assert.equal(await run(0.53, true), 4);
+    assert.equal(await run(0.63), 4);
+  }
+});
+
 test('paired wing surfaces fuse with only the source gap added to the sheet target', async () => {
   const mesh = coloured([0, 0, 0, 40, 0, 0, 0, 25, 0, 0, 0, 0.05, 0, 25, 0.05, 40, 0, 0.05]);
   for (const wall of [0.5, 0.8]) {
