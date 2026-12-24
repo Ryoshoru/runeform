@@ -1142,6 +1142,7 @@ function showAssembly() {
 }
 let contactPaint = null;
 let baseOffset = [0, 0];
+let freeform = [];
 let hills = [],
   baseMap;
 let sources = [],
@@ -1162,6 +1163,7 @@ function capture() {
     mode,
     fields: settings(),
     hills,
+    freeform,
     baseOffset,
     contactPaint,
     pose: poseState,
@@ -1335,6 +1337,7 @@ async function restoreProject(data, history = false) {
     folded.clear();
     baseOffset = data.baseOffset ?? [0, 0];
     hills = data.hills ?? [];
+    freeform = data.freeform ?? [];
     contactPaint = data.contactPaint ?? null;
     slicer = null;
     brush.clear();
@@ -1412,6 +1415,7 @@ async function load(id, append = false, variant = 0, category = kind, extra = {}
       parts = [];
       baseOffset = [0, 0];
       hills = [];
+      freeform = [];
       contactPaint = null;
       baseMap = null;
       $('positionBase').disabled = true;
@@ -2018,6 +2022,7 @@ function clearScene() {
   edits.clear();
   baseOffset = [0, 0];
   hills = [];
+  freeform = [];
   protectedColors = [];
   baseline = undefined;
   assemblyName = '';
@@ -2545,6 +2550,7 @@ function processMesh(
   const base = baseOn
     ? {
         hills,
+        freeform,
         offset: baseOffset,
         paint: contactPaint,
         shape: $('base').value,
@@ -2598,6 +2604,7 @@ function processMesh(
       $('view').hidden = false;
       try {
         if (mode === 'mono') r.editor.mono = monoColor();
+        r.editor.freeform = freeform;
         r.editor.multiple = sources.length > 1;
         view.editBase(r.editor, hills, worker, (draft) => {
           document.body.classList.remove('sculpting');
@@ -2608,6 +2615,7 @@ function processMesh(
           if (!draft) return;
           baseOffset = draft.offset;
           hills = draft.hills;
+          freeform = draft.freeform;
           contactPaint = draft.marks.length ? { key: r.editor.key, marks: draft.marks } : null;
           $('connectFeet').checked = draft.connect;
           updateBase();
@@ -3275,6 +3283,7 @@ function captureProblem() {
       if (terrain) {
         data.baseOffset = terrain.offset.slice();
         data.hills = structuredClone(terrain.hills);
+        data.freeform = structuredClone(terrain.freeform);
         data.contactPaint = terrain.marks.length ? { key: terrain.key, marks: terrain.marks } : null;
         data.fields.connectFeet = terrain.connect;
       }

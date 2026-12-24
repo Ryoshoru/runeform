@@ -377,9 +377,25 @@ The base follows both feet through a stride, even with **Connect raised feet** o
 
 Check the terrain rise count and orbit underneath before slicing. Detection uses geometry, so it may pick up a low tail or miss a foot that starts above the ground. A foot needs enough thickness for the join. The tool skips uncertain contacts and cannot guarantee balance or strength. Try a different frame or **Plant feet** if needed.
 
-Choose **Edit base → Sculpt** to work directly in 3D. Drag on the base to raise it. **Lower** removes added height. Adjust the brush radius and height in millimetres. Choose **Orbit** or hold Alt while dragging to rotate. Undo reverses a stroke and Clear resets the current layer. Projects save up to 256 brush dabs with a maximum combined rise of 6 mm.
+Choose **Edit base → Sculpt → Terrain** to work on the top surface. Drag on the base to raise it. **Lower** removes added height. Adjust the brush radius and height in millimetres. Choose **Orbit** or hold Alt while dragging to rotate. Undo reverses a stroke and Clear resets the current layer. Projects save up to 256 brush dabs with a maximum combined rise of 6 mm.
 
-The toolbar keeps the current camera and grid. **Fit base** centres the brush area. **Connect**, **Block** and **Erase** hide the base to expose the figure. **Below** moves the camera to the underside. Green requests a rise and red suppresses one. Automatic rises skip soles within 0.65 mm above the embed depth to avoid a ridge around a flat seat. Use **Connect** for a deliberate shallow join.
+The Terrain toolbar keeps the current camera and grid. **Fit base** centres the brush area. **Connect**, **Block** and **Erase** hide the base to expose the figure. **Below** moves the camera to the underside. Green requests a rise and red suppresses one. Automatic rises skip soles within 0.65 mm above the embed depth to avoid a ridge around a flat seat. Use **Connect** for a deliberate shallow join.
+
+**Sculpt → Freeform** changes the base mesh on the top, rim, walls and underside. The temporary clay preview makes shallow dents easier to see. **Pull** moves the surface out along its normal and **Push** presses it in. Choose **Front** or **Side** to reach a wall. Use **Orbit** or Alt + left-drag for other angles. **Below** looks underneath. Turn off **Lock bottom** to shape the underside. Turning it back on protects the underside during future strokes and keeps any previous edits. Check that the part can stand flat before printing.
+
+Terrain heights are applied first, followed by up to 256 freeform dabs. **Clear** affects the active layer only. **Undo** reverses the most recent sculpt operation across layers. **Apply** rebuilds the solid and returns to the selected colours. Check thin areas, foot contacts and the nameplate after deep strokes. Freeform moves existing vertices, so it cannot add separate parts or cut through the base.
+
+| Sculpt shortcut | Action |
+| --- | --- |
+| F, then move left or right | Adjust radius |
+| Shift + F, then move left or right | Adjust Freeform strength or Terrain height |
+| Click or Enter / Escape | Confirm / cancel the adjustment |
+| Alt + right-drag horizontally | Resize the brush until release |
+| Hold Ctrl while brushing | Temporarily reverse Pull/Push or Raise/Lower |
+| Ctrl + Z or Cmd + Z | Undo a stroke |
+
+Keep the pointer over the viewport for shortcuts. Touch users can use the radius and strength or height sliders, both brush directions, Orbit and Undo.
+
 
 **Brush** follows the radius. **Flat fill** selects connected triangles whose normals stay within **From seed** degrees of the first triangle. **Downward only** filters both tools, including erase. **From down** measures from straight down, so 0° selects horizontal undersides and 90° includes all downward slopes. Painting a request or veto enables connections. Changing the mesh or pose resets paint tied to its triangles.
 

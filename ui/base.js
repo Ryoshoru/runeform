@@ -1,3 +1,4 @@
+import { validFreeform } from './freeform.js';
 import { constrainOffset } from './basePosition.js';
 import { sculptField } from './sculpt.js';
 import { moundField, seatBand } from './contacts.js';
@@ -133,6 +134,7 @@ export async function addBase(
     detail,
     label,
     hills = [],
+    freeform = [],
     offset = [0, 0],
     accent = color,
   },
@@ -185,8 +187,10 @@ export async function addBase(
     y = footprintSize.y - shift[1];
   const dims = { shape, x, y, a, b, height, surface, border, wrap: wrap && surface !== 'plain', seed };
   if (!placing && contacts.length) dims.raise = moundField(contacts, crown, embed);
+  if (!validFreeform(freeform)) throw Error('Invalid freeform strokes.');
+  if (freeform.length) dims.freeform = freeform;
   if (hills.length) dims.sculpt = sculptField(hills, a, b);
-  if (!placing && (scenic || dims.sculpt || contacts.length || preview))
+  if (!placing && (scenic || dims.sculpt || dims.freeform || contacts.length || preview))
     dims.seat = contactField(mesh, dims, embed, crown);
   if (label) dims.deck = nameDeck(label, dims);
   if (preview && !placing) {
@@ -224,7 +228,7 @@ export async function addBase(
     const part = keep(body.translate([0, 0, lift]));
     const paint = detail != null && surface !== 'plain' ? {} : null;
     const base =
-      label || border || scenic || contacts.length || dims.sculpt
+      label || border || scenic || contacts.length || dims.sculpt || dims.freeform
         ? terrain(kernel, keep, dims, paint)
         : shape === 'rectangle'
           ? keep(keep(Manifold.cube([2 * a, 2 * b, height])).translate([x - a, y - b, 0]))
@@ -239,6 +243,7 @@ export async function addBase(
       lettersId = text.originalID();
       solids.push(text);
     }
+    const deformedSize = freeform.length ? bounds(base.getMesh().vertProperties).size : null;
     const joined = keep(Manifold.union(solids));
     const out = joined.getMesh();
     // Follow input face IDs through the boolean cut. Base triangles are a
@@ -263,17 +268,23 @@ export async function addBase(
     for (let i = 0; i < xyz.length; i += 3) {
       xyz[i] -= min[0] + size[0] / 2;
       xyz[i + 1] -= min[1] + size[1] / 2;
+      if (freeform.length) xyz[i + 2] -= min[2];
     }
     let result = inspect(xyz, false, colors);
     if (owners) result.owners = owners;
-    if ((contacts.length || hills.length) && !result.bad && !result.open && result.shells > mesh.shells)
+    if (
+      (contacts.length || hills.length || freeform.length) &&
+      !result.bad &&
+      !result.open &&
+      result.shells > mesh.shells
+    )
       result = fillContactPockets(result, out, id);
     if (result.bad || result.open || result.shells > mesh.shells)
       throw Error('Base did not fuse cleanly. Change the embed depth.');
     return {
       ...result,
-      translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift],
-      baseSize: [width, depth, height],
+      translation: [-(min[0] + size[0] / 2), -(min[1] + size[1] / 2), lift - (freeform.length ? min[2] : 0)],
+      baseSize: deformedSize ?? [width, depth, height],
       footprint: { a, b, x, y, lift, shift },
     };
   } finally {

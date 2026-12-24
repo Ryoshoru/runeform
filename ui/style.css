@@ -4556,10 +4556,31 @@ body.sculpting :is(#topview, #dock, #bottomview .readout, #paintTools) {
   touch-action: manipulation;
   flex: none;
 }
+body.compact.sculpting #stage #bottomview {
+  display: flex;
+  gap: 0;
+}
+body.compact.sculpting #stage #bottomview .readout {
+  display: none;
+}
+body.compact #terrainTools3D :is(.terrainPanel, #sculptControls) {
+  gap: 4px;
+}
+body.compact #terrainTools3D .segment button {
+  min-height: 32px;
+  padding-block: 4px;
+}
+body.compact #terrainTools3D .toggle {
+  min-height: 28px;
+}
 body.sculpting #stage:has(#positionTools:not([hidden])) #bottomview {
   visibility: hidden;
 }
 @media (max-height: 540px) and (min-width: 650px) {
+  body.compact.sculpting #stage #bottomview {
+    left: auto;
+    bottom: 4px;
+  }
   body.compact #terrainTools3D {
     left: 8px;
     top: 8px;
@@ -4863,6 +4884,18 @@ body.sculpting #stage > .paneToggle {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+#foldSculpt[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+#foldSculpt {
+  width: 32px;
+  height: 32px;
+}
+#sculptLayer {
+  display: flex;
+  flex: 1;
+}
+#terrainMode.freeform,
 body.compact #terrainMode {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

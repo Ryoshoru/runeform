@@ -1,3 +1,4 @@
+import { deformBase } from './freeform.js';
 import { relief } from './relief.js';
 
 // Square-to-disc concentric mapping keeps the rim evenly spaced, including
@@ -5,7 +6,7 @@ import { relief } from './relief.js';
 export function terrain(
   kernel,
   keep,
-  { shape, x, y, a, b, height, surface, border, wrap, seed, deck, seat, raise, sculpt },
+  { shape, x, y, a, b, height, surface, border, wrap, seed, deck, seat, raise, sculpt, freeform = [] },
   paint,
 ) {
   const reliefAt = relief(surface, seed);
@@ -49,6 +50,10 @@ export function terrain(
     if (ac) f.push(a, b, c, a, c, d);
     else f.push(a, b, d, b, c, d);
   }
+  // Plain sides and a triangle fan under the base cannot carry a local
+  // stroke. Use matching grids in the editor and for deformed exports.
+  const dense = !kernel || freeform.length > 0;
+  const underside = [];
   const rim = [];
   const influence = [];
   const borderSize = Math.min(1.9, Math.min(ax, by) * 0.38);
@@ -99,6 +104,7 @@ export function terrain(
       if (i && j) quad(k - nx - 2, k - nx - 1, k, k - 1, true);
       const slot =
         j === 0 ? i : i === nx ? nx + j : j === ny ? 2 * nx + ny - i : i === 0 ? 2 * nx + 2 * ny - j : -1;
+      if (dense) underside.push([dx, dy]);
       if (slot >= 0) rim[slot] = { dx, dy, k };
     }
   let prev = rim.map((p) => p.k);
@@ -137,14 +143,50 @@ export function terrain(
         return vertex(dx * (a - offset), dy * (b - offset), z, h);
       });
     }
+  } else if (dense) {
+    const steps = Math.min(72, Math.max(4, Math.ceil(height / 0.32)));
+    for (let i = 1; i < steps; i++)
+      ring(({ dx, dy, k }) => vertex(dx * a, dy * b, v[3 * k + 2] * (1 - i / steps), inks[k]));
   }
   const footStart = f.length;
   const neutral = surface === 'sand' || surface === 'grass' ? 0 : 1;
-  ring(({ dx, dy }) => vertex(dx * a, dy * b, 0, neutral));
-  const mid = vertex(0, 0, 0, neutral);
-  for (let i = 0; i < prev.length; i++) f.push(mid, prev[(i + 1) % prev.length], prev[i]);
+  const bottom = v.length / 3;
+  if (dense) {
+    // Mirror the top grid with reversed winding. Share the outer row with
+    // the wall. The name deck can change which diagonal is in the cell.
+    const bottomIndex = [];
+    let slot = 0;
+    ring((p) => {
+      const k = vertex(p.dx * a, p.dy * b, 0, neutral);
+      bottomIndex[p.k] = k;
+      return k;
+    });
+    for (const [dx, dy] of underside) {
+      const k = slot++;
+      bottomIndex[k] ??= vertex(dx * a, dy * b, 0, neutral);
+      if (k > nx && k % (nx + 1)) {
+        const start = f.length;
+        quad(bottomIndex[k - nx - 2], bottomIndex[k - nx - 1], bottomIndex[k], bottomIndex[k - 1], true);
+        for (let i = start; i < f.length; i += 3) [f[i], f[i + 1]] = [f[i + 1], f[i]];
+      }
+    }
+  } else {
+    ring(({ dx, dy }) => vertex(dx * a, dy * b, 0, neutral));
+    const mid = vertex(0, 0, 0, neutral);
+    for (let i = 0; i < prev.length; i++) f.push(mid, prev[(i + 1) % prev.length], prev[i]);
+  }
   if (!kernel)
-    return { verts: new Float32Array(v), faces: new Uint32Array(f), influence: new Float32Array(influence) };
+    return {
+      verts: new Float32Array(v),
+      faces: new Uint32Array(f),
+      influence: new Float32Array(influence),
+      bottom,
+      height,
+    };
+  if (freeform.length) {
+    const frame = { x, y, a, b, height, bottom };
+    for (const dab of freeform) deformBase(v, frame, dab);
+  }
   const { Mesh, Manifold } = kernel;
   const props = { numProp: 3 };
   let indices = f;

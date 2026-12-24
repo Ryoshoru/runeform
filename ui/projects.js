@@ -1,3 +1,4 @@
+import { validFreeform } from './freeform.js';
 import { validBridges } from './bridge.js';
 import { validDisplayName } from './groupNames.js';
 import { validHills } from './sculpt.js';
@@ -20,6 +21,7 @@ export function checkProject(p, history = false) {
       !p.baseOffset.every((n) => Number.isFinite(n) && Math.abs(n) <= 3000))
   )
     throw Error('Invalid position on base.');
+  if (p?.freeform !== undefined && !validFreeform(p.freeform)) throw Error('Invalid freeform strokes.');
   if (p?.hills !== undefined && !validHills(p.hills)) throw Error('Invalid terrain brush settings.');
   if (p?.contactPaint != null) {
     const { key, marks } = p.contactPaint;

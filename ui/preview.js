@@ -374,7 +374,7 @@ export function preview(host) {
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
 
-      const stage = { scene, camera, controls, canvas, render, directions, wireframe: mat.wireframe };
+      const stage = { scene, camera, controls, canvas, render, directions, grid, ground, wireframe: mat.wireframe };
       const finish = (draft) => {
         objects.forEach((o, i) => (o.visible = saved[i]));
         host.classList.remove('painting');
