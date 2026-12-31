@@ -170,7 +170,7 @@ test('sculpted hills taper to the edge, cap overlapping brush strokes and keep t
   assert.equal(sculptField([...hills, lower], 10, 10)(5.8, 0, 4), 0);
   assert.equal(sculptField([lower, ...hills], 10, 10)(5.8, 0, 4), 2);
   assert.ok(!validHills([[Infinity, 0, 6, 2]]));
-  assert.ok(!validHills(Array(257).fill(hills[0])));
+  assert.ok(!validHills(Array(32769).fill(hills[0])));
   const mesh = inspect(foot(0, 0), false, new Uint32Array(12));
   for (const surface of ['plain', 'rock']) {
     const opts = { ...base, margin: 12, surface, shape: 'round', wrap: true };

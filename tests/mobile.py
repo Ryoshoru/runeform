@@ -364,15 +364,15 @@ def exercise(page, url):
     find("#lockBottom").tap()
     find("#terrainMode [value=lower]").tap()
     page.touchscreen.tap(*mid)
-    assert find("#terrainCount").inner_text().startswith("1 /")
+    assert find("#terrainCount").inner_text() == "1 dab"
     layout(818, 344)
     assert find("#terrainTools3D").evaluate("e => e.scrollWidth <= e.clientWidth + 1")
     assert not find("#lockBottom").is_checked()
     layout(344, 818)
     find("#sculptLayer [value=terrain]").tap()
-    assert find("#terrainCount").inner_text().startswith("0 /")
+    assert find("#terrainCount").inner_text() == "0 dabs"
     find("#sculptLayer [value=freeform]").tap()
-    assert find("#terrainCount").inner_text().startswith("1 /")
+    assert find("#terrainCount").inner_text() == "1 dab"
     find("#terrainCancel").tap()
     assert not find("#terrainTools3D").is_visible()
     assert not find("#baseShift").is_visible()

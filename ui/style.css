@@ -472,21 +472,44 @@ body.hideLeft:not(.compact, .poseEditing) #topview {
   height: 14px;
   accent-color: var(--accent);
 }
+#parts .partSelect {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: auto;
+  min-height: 32px;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  & > span {
+    flex: 1;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  &:hover:enabled, &[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+    color: var(--accent);
+  }
+  &[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
 .partItem {
   display: flex;
   align-items: center;
   flex: 1;
   min-width: 0;
   gap: 8px;
-  padding: 5px 0;
-  cursor: pointer;
   & input {
     flex: none;
-  }
-  & > span {
-    flex: 1;
-    overflow-wrap: anywhere;
-    line-height: 1.35;
   }
   & .partDetail {
     display: flex;
@@ -1560,6 +1583,9 @@ body.compact {
   & .part button {
     width: 36px;
     height: 40px;
+  }
+  & #parts .partSelect {
+    min-height: 44px;
   }
   & #scroll .part input,
   & #markers input,

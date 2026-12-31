@@ -16,7 +16,7 @@ export function bounds(data) {
 }
 
 // Scale all visible parts together. This keeps the cache's shared origin intact.
-export function arrange(parts, length) {
+export function arrange(parts, length, onFit) {
   const data = new Float64Array(parts.reduce((n, p) => (p.visible ? n + p.xyz.length : n), 0));
   let at = 0;
   for (const part of parts.filter((p) => p.visible)) {
@@ -29,7 +29,7 @@ export function arrange(parts, length) {
     }
   }
   if (!data.length) throw Error('Enable at least one part.');
-  return fit(data, length);
+  return fit(data, length, onFit);
 }
 export function fit(data, length, onFit) {
   const { min, size } = bounds(data);
@@ -37,7 +37,7 @@ export function fit(data, length, onFit) {
   if (!Number.isFinite(k) || k <= 0) throw Error('Model has no measurable dimensions.');
   const origin = [min[0] + size[0] / 2, min[1] + size[1] / 2, min[2]];
   const transform = (x, i) => (x - origin[i % 3]) * k;
-  onFit?.(transform);
+  onFit?.(transform, { min, size });
   const fitted = new Float32Array(data.length);
   for (let i = 0; i < data.length; i++) fitted[i] = transform(data[i], i);
   return fitted;

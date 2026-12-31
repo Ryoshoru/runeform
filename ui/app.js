@@ -716,7 +716,10 @@ function recolor() {
   });
 }
 $('threshold').onchange = recolor;
-$('hideMarkers').onchange = () => processMesh(true);
+$('hideMarkers').onchange = () => {
+  drawParts();
+  processMesh(true);
+};
 $('limit').onchange = () => {
   edits.clear();
   recolor();
@@ -773,7 +776,9 @@ function block(text, interruptible = false) {
   $('export').disabled = busy || !ready || $('overlay').value === 'original';
   $('export').title = $('overlay').value === 'original' ? 'Close the original preview first' : '';
   for (const field of document.querySelectorAll('#right input,#right select,#right button:not(#export)'))
-    field.disabled = busy && !(frameBuild && (field.id === 'playPose' || field.id === 'percent'));
+    field.disabled =
+      field.hasAttribute('data-unavailable') ||
+      (busy && !(frameBuild && (field.id === 'playPose' || field.id === 'percent')));
   if (!busy) {
     if (document.body.classList.contains('switchingSource')) {
       document.body.classList.remove('switchingSource');
@@ -2060,7 +2065,11 @@ $('browseEmpty').onclick = () => {
   mobile.open('browse');
   $('query').focus();
 };
+$('partPanel').addEventListener('toggle', () => {
+  if (!$('partPanel').open) view?.clearSelection();
+});
 function drawParts() {
+  view?.clearSelection();
   syncStudio();
   if (!parts.some((p) => p.primary != null)) $('posing').hidden = true;
   const host = $('parts');
@@ -2195,18 +2204,41 @@ function drawParts() {
         }
       }
       const triangles = fmt(p.xyz.length / 9) + ' tri';
+      const select = el('button', 'partSelect');
+      const available = p.visible && p.xyz.length > ($('hideMarkers').checked ? p.markers.length * 9 : 0);
+      select.disabled = !available;
+      select.toggleAttribute('data-unavailable', !available);
+      select.title = available ? 'Highlight in viewport · click again to clear' : 'Hidden in viewport';
+      select.setAttribute('aria-label', 'Highlight ' + p.owner + ' · ' + description);
+      select.setAttribute('aria-pressed', 'false');
+      select.onclick = () => {
+        if (select.getAttribute('aria-pressed') === 'true') return view.clearSelection();
+        if (!ready || busy || animating || planIndex != null || !currentMesh?.assemblyBounds) return;
+        if (inspectionActive()) toggleInspection();
+        previewFile(false);
+        brush.stop();
+        pieces.stop();
+        const { assemblyBounds, poseBounds } = currentMesh;
+        const release = () => select.setAttribute('aria-pressed', 'false');
+        if (view.highlight(p, assemblyBounds, poseBounds, $('hideMarkers').checked, release)) {
+          select.setAttribute('aria-pressed', 'true');
+          if (mobile.active) mobile.shrink();
+        }
+      };
       if (p.slot) {
-        const label = el('label', 'partItem'),
+        const label = el('div', 'partItem'),
           text = el('span', '', named ? item : p.slot),
           detail = el('small', 'partDetail', (named ? p.slot : 'Model') + ' · ' + p.id);
         detail.append(el('span', '', triangles));
         text.append(detail);
-        label.append(check, text);
+        select.append(text);
+        label.append(check, select);
         row.append(label);
       } else {
         const label = el('span', '', modelLabel);
         label.title = p.owner;
-        row.append(check, label, el('div', 'spacer'), el('small', '', triangles));
+        select.append(label, el('small', '', triangles));
+        row.append(check, select);
       }
       row.append(
         button(p.edit ? ChevronUp : ChevronDown, 'Transform part', () => {
@@ -2464,6 +2496,7 @@ function processMesh(
   reset = false,
   { quiet = false, baseOnly = false, visibilityOnly = false, studioView } = {},
 ) {
+  view?.clearSelection();
   const sameSource = !!(visibilityOnly && ready && !busy && worker);
   $('repairRow').hidden = printing();
   const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
@@ -2709,6 +2742,8 @@ function processMesh(
       height = r.size[2];
     }
     currentMesh = {
+      assemblyBounds: r.filtered ? currentMesh?.assemblyBounds : r.assemblyBounds,
+      poseBounds: r.filtered ? currentMesh?.poseBounds : r.poseBounds,
       cutFaces: r.filtered ? currentMesh?.cutFaces : r.cutFaces,
       verts: r.verts,
       faces: r.faces,
@@ -3066,6 +3101,8 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (busy) return;
+  if (e.key === 'Escape' && $('parts').querySelector('.partSelect[aria-pressed=true]'))
+    return view.clearSelection();
   if (e.key === 'Escape' && previewingFile) return previewFile(false);
   if (e.key === 'Escape' && inspectionActive()) return toggleInspection();
   if (e.key === 'Escape' && stopCompare) return closeCompare();
@@ -3142,6 +3179,7 @@ async function boot() {
         if (ready && currentMesh && !busy) applyColors();
       },
       () => {
+        view.clearSelection();
         closeCompare();
         mobile.close();
         previewFile(false);

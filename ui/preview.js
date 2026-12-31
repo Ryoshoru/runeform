@@ -1,3 +1,5 @@
+import { partInPreview } from './layout.js';
+import { withoutMarkers } from './geometry.js';
 import { texturedOBJ } from './obj.js';
 import { terrainEditor } from './terrainEditor.js';
 import { hiddenLines } from './wireframe.js';
@@ -111,6 +113,32 @@ export function preview(host) {
   ghost.visible = false;
   ghost.renderOrder = 9;
   scene.add(ghost);
+  // A separate draw keeps the printable surface, picking and exports untouched.
+  // Show a faint silhouette through armour and a brighter tint on visible faces.
+  const tint = new T.MeshBasicMaterial({
+    color: 0xffba24,
+    transparent: true,
+    opacity: 0.66,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
+    side: T.DoubleSide,
+  });
+  tint.forceSinglePass = true;
+  const silhouette = tint.clone();
+  silhouette.opacity = 0.16;
+  silhouette.depthFunc = T.GreaterDepth;
+  let selection;
+  function clearSelection() {
+    if (!selection) return;
+    const { visible, hidden, release } = selection;
+    selection = null;
+    scene.remove(visible, hidden);
+    visible.geometry.dispose();
+    release();
+    render();
+  }
   let textureParents, sourceFaces, renderFaces, duplicates;
   let topology,
     tree,
@@ -276,6 +304,27 @@ export function preview(host) {
     tap = null;
   });
   return {
+    clearSelection,
+    highlight(part, from, to, hide, release) {
+      clearSelection();
+      if (toolView || paused || moving || filePreview || diagnostics) return false;
+      const xyz = (hide ? withoutMarkers(part) : part).xyz;
+      if (!xyz.length) return false;
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.BufferAttribute(xyz, 3));
+      const matrix = partInPreview(part, from, to);
+      const visible = new T.Mesh(geometry, tint);
+      const hidden = new T.Mesh(geometry, silhouette);
+      for (const object of [visible, hidden]) {
+        object.matrixAutoUpdate = false;
+        object.matrix.copy(matrix);
+        object.renderOrder = object === hidden ? 6 : 7;
+        scene.add(object);
+      }
+      selection = { visible, hidden, release };
+      render();
+      return true;
+    },
     lighting(name) {
       set(name);
       render();
@@ -283,6 +332,7 @@ export function preview(host) {
     // Keep the prepared mesh (including the display base) and its last
     // rendered frame intact while the rig editor covers the viewport.
     pauseForPose() {
+      clearSelection();
       poseRect = host.getBoundingClientRect();
       paused = true;
       // The stage expands under the outgoing sidebar before the rig is
@@ -311,6 +361,7 @@ export function preview(host) {
       };
     },
     compare(a, b, parts, hide) {
+      clearSelection();
       comparison?.forEach((s) => s?.dispose());
       comparison = a ? [surface(a, parts, hide), surface(b)] : null;
       render();
@@ -320,6 +371,7 @@ export function preview(host) {
       render();
     },
     animate(frame, parts, length, hideMarkers, mono, withTextures) {
+      clearSelection();
       // Rebuild animation buffers only at a visibility transition.
       const dynamic = hideMarkers && frame.parts.some((p) => p.markers);
       const mask = dynamic ? frame.parts.map((p) => p.markers?.join(',') ?? '').join('/') : '';
@@ -358,6 +410,7 @@ export function preview(host) {
     // Draw the isolated edit pair on the existing canvas. The model
     // camera and its orbit target stay intact until the tool exits.
     showTool(scene, camera) {
+      clearSelection();
       toolView = { scene, camera };
       controls.enabled = false;
       render();
@@ -371,6 +424,7 @@ export function preview(host) {
       };
     },
     editBase(data, hills, worker, apply) {
+      clearSelection();
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
 
@@ -472,6 +526,7 @@ export function preview(host) {
       updateSurface();
     },
     filePreview(value) {
+      clearSelection();
       filePreview = value;
       updateSurface();
     },
@@ -483,6 +538,7 @@ export function preview(host) {
       updateSurface();
     },
     diagnostic(colors, reference) {
+      if (colors || reference) clearSelection();
       diagnostics?.dispose();
       diagnostics = null;
       if (reference) colors = reference.colors;
@@ -565,6 +621,7 @@ export function preview(host) {
       render();
     },
     clear() {
+      clearSelection();
       this.endMotion(false);
       releaseGeometry();
       topology = textureParents = sourceFaces = renderFaces = duplicates = null;
@@ -574,6 +631,7 @@ export function preview(host) {
       ghost.geometry = new T.BufferGeometry();
     },
     show(data, reset, studioView) {
+      clearSelection();
       if (!data.filtered) textureParents = data.textureParents;
       this.endMotion(false);
       ghost.visible = marker.visible = false;

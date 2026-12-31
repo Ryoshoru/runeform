@@ -132,6 +132,7 @@ export function mobileLayout($, stopPainting, leavePose, leavePrint) {
   sync();
   return {
     open,
+    shrink: () => expand(false),
     close,
     closeBrowser: () => {
       if (root.dataset.panel === 'browse') close();

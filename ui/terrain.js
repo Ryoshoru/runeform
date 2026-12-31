@@ -1,4 +1,4 @@
-import { deformBase } from './freeform.js';
+import { replayFreeform } from './freeform.js';
 import { relief } from './relief.js';
 
 // Square-to-disc concentric mapping keeps the rim evenly spaced, including
@@ -185,7 +185,7 @@ export function terrain(
     };
   if (freeform.length) {
     const frame = { x, y, a, b, height, bottom };
-    for (const dab of freeform) deformBase(v, frame, dab);
+    replayFreeform(v, frame, freeform);
   }
   const { Mesh, Manifold } = kernel;
   const props = { numProp: 3 };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry } from 'three';
-import { deformBase, validFreeform } from '../ui/freeform.js';
+import { deformBase, replayFreeform, validFreeform } from '../ui/freeform.js';
 import { addBase } from '../ui/base.js';
 import { inspect, bounds } from '../ui/geometry.js';
 import { crossings } from '../ui/intersections.js';
@@ -18,7 +18,7 @@ test('freeform rejects malformed brush records and unsafe project data', () => {
   for (const dabs of [
     null,
     [side.slice(0, 8)],
-    Array(257).fill(side),
+    Array(32769).fill(side),
     [[0, 0, 0, 0, 0, 0, 2, 1, 1]],
     [[0, 0, 0, 1, 0, 0, Infinity, 1, 0]],
     [[0, 0, 0, 1, 0, 0, 6, 1, 2]],
@@ -116,4 +116,39 @@ test('freeform preserves the nameplate and the print union on a thin decorated b
   assert.equal(part.open + part.bad, 0);
   assert.ok(part.colors.includes(accent));
   assert.equal(crossings(part).pairs.length, 0);
+});
+
+test('long, mixed-lock freeform replay matches sequential strokes across moving block boundaries', async () => {
+  const field = await addBase(block, base, [], [], true);
+  const dabs = Array.from({ length: 1000 }, (_, i) => [
+    1 + 0.12 * Math.sin(i / 9),
+    Math.cos(i / 25) * 0.45,
+    i % 3 ? 0.7 : 0,
+    1,
+    0,
+    0,
+    2,
+    i % 5 ? 0.25 : -0.5,
+    i % 2,
+  ]);
+  assert.ok(validFreeform(dabs));
+  const sequential = field.verts.slice();
+  for (const dab of dabs) deformBase(sequential, field, dab);
+  const indexed = field.verts.slice();
+  replayFreeform(indexed, field, dabs);
+  assert.notDeepEqual(indexed, field.verts);
+  assert.deepEqual(indexed, sequential);
+});
+
+test('both brush layers survive a base union beyond the old cap', async () => {
+  const hills = Array.from({ length: 600 }, (_, i) => [0.6, 0, 2, i % 2 ? -0.25 : 0.25]);
+  const freeform = Array.from({ length: 600 }, (_, i) => [0.6, 0, 1, 0, 0, 1, 2, i % 2 ? -0.05 : 0.05, 1]);
+  const opts = { ...base, hills, freeform };
+  const before = await addBase(block, opts);
+  hills.push([0.6, 0, 2, 1]);
+  freeform.push([0.6, 0, 1, 0, 0, 1, 2, 0.2, 1]);
+  const after = await addBase(block, JSON.parse(JSON.stringify(opts)));
+  assert.equal(after.open, 0);
+  assert.equal(after.bad, 0);
+  assert.notDeepEqual(after.verts, before.verts);
 });

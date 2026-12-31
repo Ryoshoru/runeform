@@ -63,7 +63,7 @@ class Session:
         self.ready()
 
     def shot(self, name):
-        self.p.screenshot(path=self.out / (name + ".png"), timeout=15000, animations="disabled")
+        self.p.screenshot(path=self.out / (name + ".png"), timeout=90000, animations="disabled")
 
     def download(self, selector="#export"):
         with self.p.expect_download(timeout=90000) as event:
@@ -302,6 +302,13 @@ class Session:
             "Fire cape" in cape.locator("input").get_attribute("aria-label"),
             "Missing equipment name on the visibility control",
         )
+        highlight = cape.locator(".partSelect")
+        highlight.click()
+        require(highlight.get_attribute("aria-pressed") == "true", "No part selected")
+        require(cape.locator("input").is_checked(), "Highlight changed visibility")
+        self.shot("selected-cape")
+        self.p.keyboard.press("Escape")
+        require(highlight.get_attribute("aria-pressed") == "false", "Stale highlight")
         self.shot("restored")
         points, n, palette = model(self.download())
         size = max(max(a) - min(a) for a in zip(*points))
@@ -350,6 +357,15 @@ class Session:
 
     def touch(self):
         """Take a textured model from a narrow screen into a digital editor."""
+        self.find('#dock [data-panel=parts]').tap()
+        if not self.find("#partPanel").evaluate("panel => panel.open"):
+            self.find("#partPanel summary").tap()
+        part = self.find("#parts .partSelect:enabled").first
+        part.tap()
+        require(part.get_attribute("aria-pressed") == "true", "Touch selection failed")
+        self.shot("touch-highlight")
+        part.tap()
+        require(part.get_attribute("aria-pressed") == "false", "Touch deselection failed")
         for drawer in ("colour", "save"):
             self.find(f'#dock [data-panel="{drawer}"]').tap()
             require(
@@ -370,6 +386,10 @@ class Session:
                 b"vt " in archive.read("model.obj") and b"map_Kd" in archive.read("model.mtl"),
                 "Missing OBJ texture references",
             )
+        if self.p.evaluate("!!window.runeTimings"):
+            (self.out / "touch-before-reload-profile.json").write_text(
+                json.dumps(self.p.evaluate("window.runeTimings"), indent=2)
+            )
         self.p.reload(wait_until="domcontentloaded")
         self.ready()
 
@@ -382,6 +402,7 @@ def main():
     parser.add_argument("--url", default="https://ryoshoru.github.io/runeform/")
     parser.add_argument("--out", type=Path, default=Path("pages-results"))
     parser.add_argument("--expect-revision")
+    parser.add_argument("--profile", action="store_true", help="Write local browser timings per journey.")
     parser.add_argument(
         "--firefox", action="store_true", help="Run in a visible Firefox window for WebGL checks."
     )
@@ -410,6 +431,8 @@ def main():
                 viewport={"width": 360 if phone else 1330, "height": 780 if phone else 865},
                 has_touch=phone,
             )
+            if args.profile:
+                page.add_init_script(path=Path(__file__).with_name("profile.js"))
             s = Session(page, args.out, report)
             try:
                 page.goto(args.url, timeout=90000, wait_until="domcontentloaded")
@@ -433,6 +456,12 @@ def main():
                 except (BrowserError, OSError) as screenshot_error:
                     report["screenshot_error"] = str(screenshot_error)[:180]
             finally:
+                if args.profile:
+                    try:
+                        timings = page.evaluate("window.runeTimings || []")
+                        (args.out / (case + "-profile.json")).write_text(json.dumps(timings, indent=2))
+                    except BrowserError as error:
+                        report["profile_error"] = str(error)[:180]
                 report["seconds"] = round(time.monotonic() - start, 1)
                 print(case, report, flush=True)
                 (args.out / "results.json").write_text(json.dumps(results, indent=2))

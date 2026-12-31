@@ -12,6 +12,14 @@ export function partMatrix(part) {
     .setPosition(...part.offset);
 }
 
+// All print fits and the final base placement are uniform scales and
+// translations of the posed source. Register just one part on demand.
+export function partInPreview(part, from, to) {
+  const scale = Math.max(...to.size) / Math.max(...from.size);
+  const offset = to.min.map((x, i) => x - scale * from.min[i]);
+  return new Matrix4().makeScale(scale, scale, scale).setPosition(...offset).multiply(partMatrix(part));
+}
+
 // Scene edits are in cache space. The print stage fits the entire assembly
 // to one target length, so it must never rescale the individual actors.
 export function extent(group) {

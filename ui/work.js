@@ -191,7 +191,8 @@ self.onmessage = async ({ data }) => {
         prepared = null;
         const parts = data.hideMarkers ? data.parts.map(withoutMarkers) : data.parts;
 
-        const xyz = arrange(parts, length);
+        let assemblyBounds;
+        const xyz = arrange(parts, length, (_, box) => (assemblyBounds = box));
         const visible = parts.filter((p) => p.visible);
 
         const input = new Uint32Array(xyz.length / 9);
@@ -209,6 +210,7 @@ self.onmessage = async ({ data }) => {
         // Hold on to the actual posed source, before Clean, smoothing or print repair.
         const overridden = visible.some((p) => p.override != null);
         original = inspect(xyz, false, input);
+        original.assemblyBounds = assemblyBounds;
         if (overridden) {
           let start = 0;
           for (const part of visible) {
@@ -476,6 +478,7 @@ self.onmessage = async ({ data }) => {
       ...result,
       ...active,
       poseBounds: bounds(original.verts),
+      assemblyBounds: original.assemblyBounds,
       compareSource: data.withReference ? original : null,
       pieceReview: review,
       excluded,

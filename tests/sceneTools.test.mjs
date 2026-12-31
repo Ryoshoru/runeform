@@ -11,6 +11,7 @@ import {
   visibleGroups,
   orientation,
   partMatrix,
+  partInPreview,
   setRotation,
 } from '../ui/layout.js';
 import { studioMapping } from '../ui/framing.js';
@@ -238,4 +239,22 @@ test('3MF texture export is opt-in and rejects invalid topology and filament tem
   assert.throws(() => threeMF(mesh, false, { ...packet, uv: [] }), /lengths/);
   assert.throws(() => threeMF(mesh, false, { ...packet, groups: [] }), /missing/);
   assert.throws(() => threeMF(mesh, true, packet), /either/);
+});
+
+test('assembly highlights follow posed duplicate IDs through smoothing fits and a shifted base', () => {
+  const actors = [
+    { ...part(0, -5), id: 11 },
+    { ...part(1, 7), id: 11, pitch: 25, roll: 60, factor: 0.72 },
+    { ...part(2, 50), visible: false },
+  ];
+  let from;
+  const xyz = arrange(actors, 90, (_, box) => (from = box));
+  const placed = xyz.map((v, i) => v * 0.94 + [4, -2, 7][i % 3]);
+  const to = bounds(placed);
+  const actor = actors[1];
+  const matrix = partInPreview(actor, from, to);
+  for (let i = 0; i < actor.xyz.length; i += 3) {
+    const p = new Vector3().fromArray(actor.xyz, i).applyMatrix4(matrix);
+    assert.ok(p.distanceTo(new Vector3().fromArray(placed, i + actors[0].xyz.length)) < 1e-5);
+  }
 });

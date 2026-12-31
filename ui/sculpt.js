@@ -1,8 +1,11 @@
+// Per layer. Keep project replay bounded, including for untrusted files.
+export const maxDabs = 32768;
+
 // Store centres relative to the footprint. Heights and radii are mm.
 export function validHills(hills) {
   return (
     Array.isArray(hills) &&
-    hills.length <= 256 &&
+    hills.length <= maxDabs &&
     hills.every(
       (h) =>
         Array.isArray(h) &&
@@ -18,10 +21,31 @@ export function validHills(hills) {
   );
 }
 
+// Shared by preview (query vertices per dab) and export (query dabs
+// per vertex). Coordinates are in mm within the print-size bounds.
+export const cell = (x) => Math.floor(x / 8);
+export const keyXY = (i, j) => i * 65536 + j;
+
 export function sculptField(hills, a, b) {
   if (!validHills(hills)) throw Error('Invalid terrain brush settings.');
-  const stamps = hills.map(([u, v, r, h]) => [a * u, b * v, r * r, h]);
+  // Bucket the footprints in insertion order. Clamping after each dab means
+  // a lower followed by a raise cannot be replaced by the sum of the two.
+  const bins = new Map();
+  for (const [u, v, r, h] of hills) {
+    const x = a * u,
+      y = b * v;
+    const stamp = [x, y, r * r, h];
+    for (let i = cell(x - r); i <= cell(x + r); i++) {
+      for (let j = cell(y - r); j <= cell(y + r); j++) {
+        const id = keyXY(i, j);
+        if (!bins.has(id)) bins.set(id, []);
+        bins.get(id).push(stamp);
+      }
+    }
+  }
   return (x, y, edge) => {
+    const stamps = bins.get(keyXY(cell(x), cell(y)));
+    if (!stamps) return 0;
     let rise = 0;
     for (const [cx, cy, r2, h] of stamps) {
       const t = 1 - ((x - cx) ** 2 + (y - cy) ** 2) / r2;

@@ -49,3 +49,7 @@ Pass `--expect-revision` with the published commit SHA to catch a stale deployme
 3. Check Original, FDM, physical cuts and a sliced model separately. A shaded marking on a sealed wall cannot transmit light. A colour in a 3MF does not guarantee that a slicer maps it to a particular filament. Test sliced layers, support access, wall strength, joined parts and physical tolerances separately.
 
 For fast offline regressions run `npm test`. For deeper undo and small-screen checks see `tests/scene.py` and `tests/mobile.py`.
+
+## Performance checks
+
+Add `--profile` to a local run to save timing files alongside the screenshots. See the [performance review](performance-review.md) for a repeatable worker benchmark, long sculpt tests and how to interpret the timings. Profiling is opt-in. The deployed app collects no timing data from these tests.
