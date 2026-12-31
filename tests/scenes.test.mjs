@@ -191,3 +191,37 @@ test('OSRS icons use the jaw position and skip an empty first model', () => {
   const helm = { id: 1163, wearpos1: 0, wearpos3: 11, maleModel: 218 };
   assert.throws(() => outfitParts('male', [helm, icon], kits), /jaw/);
 });
+
+test('smoothing history distinguishes level, method and visibility without changing the saved solid', async (t) => {
+  let reply;
+  globalThis.self = { postMessage: (r) => (reply = r) };
+  t.after(() => delete globalThis.self);
+  await import('../ui/work.js?history');
+  const box = new BoxGeometry(4, 4, 4).toNonIndexed().attributes.position.array;
+  const parts = [0, 1].map((i) => ({
+    xyz: box,
+    colors: new Uint32Array(12).fill(0xffcc00),
+    group: i,
+    visible: true,
+    offset: [i * 8, 0, 0],
+    factor: 1,
+  }));
+  async function run(patch) {
+    await self.onmessage({
+      data: { length: 40, wall: 0.5, preset: 'sla', smoothMethod: 'pn', levels: 0, ...patch },
+    });
+    assert.ifError(reply.error);
+    return reply;
+  }
+  const visible = { visibility: [true, true] };
+  const orig = await run({ parts });
+  const four = await run({ ...visible, levels: 1 });
+  assert.notDeepEqual(four.faces, orig.faces);
+  assert.deepEqual(await run(visible), orig);
+  assert.equal((await run({ ...visible, levels: 1 })).faces, four.faces);
+  const partial = await run({ visibility: [true, false], levels: 1 });
+  assert.equal(partial.shells, 1);
+  const loop = await run({ ...visible, levels: 1, smoothMethod: 'loop' });
+  assert.deepEqual(loop, await run({ parts, levels: 1, smoothMethod: 'loop' }));
+  assert.deepEqual(four, await run({ parts, levels: 1 }));
+});

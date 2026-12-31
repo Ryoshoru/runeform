@@ -110,11 +110,42 @@ export function crossings(
       return false;
     },
   };
+  // For a full scan, flatten the public depth-first traversal once.
+  // Skip a disjoint subtree in one step without constructing per-query
+  // Box3 objects. Visit leaves in the same order as shapecast.
+  const scan = !first && !previous ? boxQuery(tree, box, query.intersectsRange) : () => tree.shapecast(query);
   for (; left < faces.length; left += 3) {
     if (dirty && !dirty[left / 3]) continue;
     box.makeEmpty();
     for (let k = 0; k < 3; k++) box.expandByPoint(tmp.fromArray(verts, 3 * faces[left + k]));
-    if (tree.shapecast(query)) return { pairs, complete: budget > 0 && pairs.length < 50000 };
+    if (scan()) return { pairs, complete: budget > 0 && pairs.length < 50000 };
   }
   return { pairs, complete: true };
+}
+
+function boxQuery(tree, target, range) {
+  const nodes = [],
+    parents = [];
+  tree.traverse((depth, leaf, box, offset, count) => {
+    while (parents.length > depth) parents.pop().end = nodes.length;
+    const node = { box, offset, count: leaf ? count : 0, end: nodes.length + 1 };
+    if (!leaf) parents.push(node);
+    nodes.push(node);
+  });
+  for (const n of parents) n.end = nodes.length;
+  const { min, max } = target;
+  return () => {
+    let i = 0;
+    while (i < nodes.length) {
+      const n = nodes[i],
+        b = n.box;
+      if (b[0] > max.x || b[3] < min.x || b[1] > max.y || b[4] < min.y || b[2] > max.z || b[5] < min.z) {
+        i = n.end;
+        continue;
+      }
+      if (n.count && range(n.offset, n.count)) return true;
+      i++;
+    }
+    return false;
+  };
 }

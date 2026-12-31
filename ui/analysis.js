@@ -92,6 +92,12 @@ function guarded(mesh, verts, initial, old) {
       for (let k = v; k < v + 3; k++) verts[k] = src[k];
     }
   }
+  // Rollback only changes positions. Refit the same candidate tree while
+  // testing the proposal, then preserve canonical pair order on acceptance.
+  const original = { verts: src, pairs: initial.pairs };
+  let tree,
+    snapshot,
+    previous = original;
   for (let pass = 0; pass < 8; pass++) {
     // Evaluate the entire proposal before rolling anything back. Otherwise
     // adjacent faces would see different proposals depending on face order.
@@ -107,17 +113,31 @@ function guarded(mesh, verts, initial, old) {
       if (normal.length() / 2 < old.areas[i] * 0.15 || normal.normalize().dot(old.normals[i]) < 0.35)
         rejected.push(i);
     }
-    let invalid = rejected.length > 0;
     for (const i of rejected) undo(i);
-    const check = crossings(candidate, false, { verts: src, pairs: initial.pairs });
+    if (tree) tree.refit();
+    else tree = spatial(candidate);
+    const check = crossings(candidate, false, previous, tree);
     if (!check.complete) break;
-    for (const [a, b] of check.pairs)
-      if (!known.has(a + ':' + b)) {
-        invalid = true;
-        undo(a);
-        undo(b);
+    const conflicts = check.pairs.filter(([a, b]) => !known.has(a + ':' + b));
+    if (!rejected.length && !conflicts.length) {
+      // The final list must have the same ordering as a fresh query
+      // against the original. This matters for equal-cost repairs.
+      if (pass && check.pairs.length > 1) {
+        const ordered = crossings(candidate, false, original);
+        if (!ordered.complete || ordered.pairs.some(([a, b]) => !known.has(a + ':' + b))) break;
+        return { mesh: candidate, check: ordered };
       }
-    if (!invalid) return { mesh: candidate, check };
+      return { mesh: candidate, check };
+    }
+    // Only vertices restored since the last scan can change its answer.
+    // Keep the entire preceding result, including new pairs until undone.
+    if (!snapshot) snapshot = verts.slice();
+    else snapshot.set(verts);
+    previous = { verts: snapshot, pairs: check.pairs };
+    for (const [a, b] of conflicts) {
+      undo(a);
+      undo(b);
+    }
   }
   return { mesh, check: initial };
 }
@@ -230,6 +250,7 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
         .multiplyScalar(0.45);
     const result = guarded(mesh, move(mesh, deltas, limit), check, info);
     if (result.check.pairs.length < check.pairs.length) ({ mesh, check } = result);
+    else if (both) break; // Repeating the identical proposal cannot help.
   }
   return { mesh, check, before };
 }
@@ -277,8 +298,7 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
         candidate[j + 1] - mesh.verts[j + 1],
         candidate[j + 2] - mesh.verts[j + 2],
       );
-      if (Math.abs(shift.dot(normals[i])) > 0.00001)
-        candidate.set(mesh.verts.subarray(j, j + 3), j);
+      if (Math.abs(shift.dot(normals[i])) > 0.00001) candidate.set(mesh.verts.subarray(j, j + 3), j);
     }
   }
   const result = guarded(mesh, candidate, check, info);

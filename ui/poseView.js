@@ -9,7 +9,8 @@ import { createElement, Hand, Move3d, Rotate3d, Undo2, Redo2 } from 'lucide';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { skeleton, deform } from '../src/kinematics.js';
+import { skeleton } from '../src/kinematics.js';
+import { poseSkin } from './poseSkin.js';
 
 const vector = () => new T.Vector3();
 const name = (n) => n.label || 'Joint ' + n.id;
@@ -329,17 +330,24 @@ export function poseView(host, panel, box, create, action, changed, context) {
       }
     }
     for (const n of rig.nodes) {
-      const [x, y, z] = project(n.pos);
       const visible = show.checked && (main.has(n) || all.checked || n.pin || n === chosen);
       const dot = n.dot;
-      dot.hidden = !visible || Math.abs(z) > 1;
+      if (!visible && !edges.has(n)) {
+        if (!dot.hidden) dot.hidden = true;
+        continue;
+      }
+      const [x, y, z] = project(n.pos);
+      const hidden = !visible || Math.abs(z) > 1;
+      if (dot.hidden !== hidden) dot.hidden = hidden;
       if (!dot.hidden) {
-        dot.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
-        dot.className =
+        const transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+        if (n.transform !== transform) dot.style.transform = n.transform = transform;
+        const classes =
           'ikDot' +
           (n === chosen ? ' selected' : '') +
           (n.pin ? ' pinned' : '') +
           (n === chosen.twin && symmetry.checked ? ' twin' : '');
+        if (dot.className !== classes) dot.className = classes;
       }
       if (!edges.has(n)) continue;
       const [a, b] = project(n.up.pos);
@@ -458,9 +466,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
   const warning = (text) => context.group[0].owner + ' · ' + text;
   let warningsText = '';
   function update() {
-    for (const p of parts) deform(p.xyz, p.weights, rig.index, p.output);
-    positionParts();
-    mesh.geometry.attributes.position.needsUpdate = true;
+    skin.update();
     const loose = rig.nodes.filter((n) => n.pin && n.pos.distanceTo(n.pin) > size * 0.002);
     const warnings = [];
     if (loose.length) warnings.push('Out of reach · ' + loose.map(name).join(', '));
@@ -687,7 +693,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     }
   }
   box.addEventListener('keydown', key);
-  let updateMask;
+  let updateMask, skin;
   function load(data, source, saved, joint) {
     drag = null;
     goal.hidden = true;
@@ -789,7 +795,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
     }
     overlaps.visible = false;
     updateMask(data);
-    mesh.geometry.attributes.position.needsUpdate = true;
+    skin = poseSkin(parts, rig, relative, mesh.geometry.attributes.position);
     mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     center = bounds.getCenter(vector());
@@ -875,7 +881,7 @@ export function poseView(host, panel, box, create, action, changed, context) {
       updateMask?.(data);
       for (const [i, p] of data.parts.entries()) parts[i].output.set(p.xyz);
       positionParts();
-      mesh.geometry.attributes.position.needsUpdate = true;
+      skin.reset();
       render();
     },
     dispose() {

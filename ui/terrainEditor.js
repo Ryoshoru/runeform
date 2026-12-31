@@ -3,6 +3,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { brushShortcuts } from './brushShortcuts.js';
 import { cell, keyXY, maxDabs } from './sculpt.js';
 import { deformBase, replayFreeform } from './freeform.js';
+import { sculptUpdates } from './sculptUpdates.js';
 import { positionTool } from './basePositionEditor.js';
 import { contactSelection } from './strokes.js';
 
@@ -113,13 +114,14 @@ export function terrainEditor(
     colors.needsUpdate = true;
   }
   const pos = geo.attributes.position;
+  const edits = sculptUpdates(geo);
   let original, lastSurface;
   const added = new Float32Array(influence.length);
   let baseTree, bodyTree;
   // Bucket original XY positions once. Freeform edits are replayed after
   // heights, so they never move a point between terrain brush buckets.
   let bins;
-  function stamp([u, v, r, h], changed) {
+  function stamp([u, v, r, h], touch) {
     const cx = x + a * u,
       cy = y + b * v;
     for (let col = cell(cx - r); col <= cell(cx + r); col++)
@@ -132,14 +134,13 @@ export function terrainEditor(
           const f = 1 - (dx * dx + dy * dy) / (r * r);
           if (f <= 0) continue;
           added[i] = Math.max(0, Math.min(6, added[i] + h * f * f));
-          changed?.add(i);
+          touch?.(i);
           pos.setZ(i, original[3 * i + 2] + influence[i] * added[i]);
         }
       }
   }
   function refresh() {
-    pos.needsUpdate = true;
-    geo.boundingSphere = null;
+    edits.rebuild();
     if (baseTree) baseTree.refit();
     else baseTree = new MeshBVH(geo, { indirect: true });
   }
@@ -363,20 +364,20 @@ export function terrainEditor(
           Number(lock.checked),
         ];
         strokes.push(dab);
-        deformBase(pos.array, surface, dab);
+        deformBase(pos.array, surface, dab, undefined, edits.touch);
       }
-      refresh();
+      edits.flush(baseTree);
     } else {
       // Fill gaps between pointer events even on a slow GPU.
       const count = prev ? Math.ceil(Math.hypot(p.x - prev.x, p.y - prev.y) / (r * 0.55)) : 1;
-      const changed = strokes.length ? new Set() : null;
+      const changed = edits.vertices;
       for (let j = 1; j <= count && hills.length < maxDabs; j++) {
         const point = prev ? prev.clone().lerp(p, j / count) : p;
         const dab = [(point.x - x) / a, (point.y - y) / b, r, +height.value * (lower ? -1 : 1)];
         hills.push(dab);
-        stamp(dab, changed);
+        stamp(dab, edits.touch);
       }
-      if (changed?.size) {
+      if (strokes.length && changed.size) {
         // Warps depend only on each vertex's own position. Restore XY and
         // replay the upper layer for the touched top vertices alone.
         const patch = new Float32Array(changed.size * 3);
@@ -390,7 +391,7 @@ export function terrainEditor(
         at = 0;
         for (const i of changed) pos.setXYZ(i, patch[at++], patch[at++], patch[at++]);
       }
-      refresh();
+      edits.flush(baseTree);
     }
     prev = p;
     info();

@@ -149,22 +149,13 @@ self.onmessage = async ({ data }) => {
       cutFaces = 0,
       contactCount = null,
       cleanup;
-    // A visibility-only request shares the worker and its immutable source.
-    // Reuse one previous mask (a common undo) without retaining large prints.
+    // Visibility and smoothing changes share an immutable assembly. Retain
+    // at most two small results, e.g. the plain and 4x versions for comparison.
     if (!data.visibility && !data.reuseBase) sourceParts = data.parts;
     if (data.visibility) data.parts = sourceParts.map((p, i) => ({ ...p, visible: data.visibility[i] }));
-    const mask =
-      data.parts &&
-      JSON.stringify([
-        data.parts.map((p) => Number(p.visible)).join(''),
-        data.detail,
-        data.cutouts,
-        data.base,
-      ]);
-    // Only the texture control may reuse a preparation. Other mesh edits
-    // replace this worker or rebuild its active visibility mask.
+    // A detail-only edit can reuse an unrefined surface. The complete
+    // output cache also distinguishes textures, hollowing and base settings.
     const recipe =
-      solid &&
       data.parts &&
       JSON.stringify([
         preset,
@@ -181,9 +172,12 @@ self.onmessage = async ({ data }) => {
         data.nozzle,
         data.parts.map((p) => [p.visible, p.override]),
       ]);
+    const mask = recipe && JSON.stringify([recipe, data.detail, data.hollow, data.base]);
     if (!data.visibility) recent.clear();
     const cached = recent.get(mask);
     if (cached) {
+      recent.delete(mask);
+      recent.set(mask, cached);
       ({
         prepared,
         result,

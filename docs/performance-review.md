@@ -2,7 +2,7 @@
 
 **Priorities.** Shorten the first model load, reuse print preparation when only the colour output changes, and speed up automatic cuts and local repair. Keep geometry validation in the export path. Assembly identification and long sculpt sessions are addressed in this change.
 
-See the [follow-up benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
+See the [4× smoothing and viewport benchmarks](#smoothing-and-interactive-tools-against-64ffbb6) and the [earlier benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
 
 ## What was measured
 
@@ -112,13 +112,69 @@ node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --ex
 
 The runner fails on the first unequal worker response. The optional export pass compares STL bytes and all uncompressed 3MF entries, including each part in split downloads. ZIP timestamps are excluded. Run the normal benchmark separately to keep export allocations out of subsequent timings.
 
+## Smoothing and interactive tools against 64ffbb6
+
+The [previous build](https://github.com/Ryoshoru/runeform/commit/64ffbb6f0e9c9ded7af914640d974b6fec329fbf) spent about 1% of the CPU profile in subdivision itself. In two runs of the dragon and equipped player with 4× Preserve points and SLA Reinforced, intersection checks including repair retries accounted for about 35% and wall measurements about 32%. Smoothing multiplies the number of input triangles passed into print preparation. Every face of the repaired solid still needs four wall probes for reinforcement. The time spent on local fixes depends on how many faces overlap.
+
+Full scans now walk a flat list of bounding boxes in the tree's original order. When a possible repair fails, Runeform updates the tree and rechecks the affected triangles. It retains the original acceptance checks and pair ordering. Wall probes reuse triangle positions on surfaces up to 250,000 faces. Large surfaces still read the positions directly to limit memory use.
+
+### Print worker
+
+Five alternating paired rounds on Node 24, using the same snapshot 2802, 120 mm dragon and 40 mm equipped player as above. Values are median elapsed milliseconds in the worker after the browser tests finished. They exclude input cloning, message transfer, viewport rebuild and GPU drawing. The first 4× request for each recipe in the benchmark requires a fresh calculation. Only the return to 4× hits the two-entry cache. The repair-only case uses the same 0.7 mm wall as Reinforced with reinforcement switched off.
+
+| Operation | Previous ms | Updated ms | Change |
+| --- | ---: | ---: | ---: |
+| Dragon, Original 4× | 68 | 79 | +15% |
+| Dragon, SLA Solid 4× | 742 | 786 | +6% |
+| Dragon, crossing repair only 4× | 1,914 | 1,426 | -25% |
+| Dragon, SLA Reinforced 4× | 4,238 | 3,939 | -7% |
+| Dragon, return to Off (uncached) | 991 | 1,088 | +10% |
+| Dragon, return to 4× (cached) | 5,003 | 1 | >99% less time |
+| Player, SLA Reinforced Off | 1,707 | 1,659 | -3% |
+| Player, SLA Reinforced 4× | 4,346 | 4,127 | -5% |
+
+The first run includes warm-up. Percentages use unrounded times. Original, plain SLA Solid and the uncached switch to Off had higher medians. Original and plain Solid skip the two expensive checks optimised here. Plain Solid ranged from 573 to 1,544 ms before and 526 to 1,384 ms after. Four of its five paired runs improved despite the higher median. Treat these smaller differences as inconclusive.
+
+Switching smoothing settings reuses the loaded assembly. The worker remembers two recent eligible outputs, each limited to 80,000 source and 80,000 result faces. Changes to visibility, smoothing, print settings, detail or base select a different entry. Painted base contacts and project restoration bypass storage. A return to 4× can still take time to transfer and render, and a new scene or a large result needs fresh processing.
+
+Verification compared every worker response exactly. On 60 additional seeded sets of intersecting triangles, the ordered crossing pairs, wall reports, repairs and reinforcement also matched the previous implementation. A separate export pass checked all eight smoothing cases and the 13 broader cases above. STL bytes and the uncompressed 3MF entries matched, including split downloads. In a separate browser run under load, the first 4× calculation through an enabled export button took 11.53 s and the return to 4× took 1.25 s, including the browser update. The test switched the reinforced dragon between Off (12,240 faces) and 4× (41,872 faces) and compared both restored 3MF archives against their first downloads.
+
+### Viewport, Pose Studio and sculpting
+
+A 14-step mouse drag in Chromium on SwiftShader at 1,240 × 830 produced these counts. Buffer sizes count data sent with WebGL bufferSubData during the drag. Each brush stroke placed four dabs.
+
+| Interaction | Measured work | Previous | Updated |
+| --- | --- | ---: | ---: |
+| Orbit the dragon | Draw calls | 938 | 504 |
+| Orbit the dragon | Shadow draws | 434 | 0 |
+| Move a joint | Uploaded bytes | 4,579,848 | 1,335,360 |
+| Move a joint | Joint control attribute changes | 1,456 | 14 |
+| Terrain | Uploaded bytes | 1,656,360 | 54,948 |
+| Freeform | Uploaded bytes | 1,656,360 | 52,536 |
+
+A static scene reuses the light's shadow map through camera moves. Comparison, animation and changes to shadow casters refresh it. Pose Studio updates groups of 32 corners affected by changed bones. Sculpting refits the picking tree around the previous positions of touched vertices and uploads the modified ranges. Undo and surface replacement still rebuild the complete buffer.
+
+The orbit, pose and terrain captures matched pixel for pixel. Freeform differed in 60 pixels with a maximum channel difference of 9/255. Direct tests compared full and partial buffer updates and matched 400 picking rays, including the side and unlocked underside. Total replay times in seconds were 3.69 → 2.62 for orbit, 1.95 → 2.09 for pose, 11.57 → 17.97 for terrain and 17.89 → 13.52 for freeform. These single software-rendered drags ran under varying load. These measurements establish reduced work. Hardware frame rates still need separate testing.
+
+In a synthetic local-edit benchmark, 100 rotations of one joint on a 100-joint, 27,000-corner rig took 285 → 26 ms of CPU time. On an 80 mm square base, 100 freeform dabs with a 4 mm radius took 1,579 → 136 ms. Both comparisons use the median of five runs after a warm-up and check the final positions exactly. They exclude browser layout, GPU uploads and drawing. Larger edits that affect most bones or the entire base have less opportunity for reuse.
+
+Use the same fixtures and two servers as above. Run the interaction script on each build with separate output directories and compare the screenshots.
+
+```sh
+node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 5 --smoothing
+node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --smoothing --exports
+node tests/interaction-bench.mjs
+python tests/profile-interactions.py http://127.0.0.1:8081/ /tmp/previous
+python tests/profile-interactions.py http://127.0.0.1:8080/ /tmp/current
+```
+
 ## Original recommendations and remaining work
 
 1. **First load and model browsing.** The boss journey spent 4.4 s obtaining the snapshot list and 10.1 s on the model request, including worker startup, cache access and decoding. In the long sculpt test reopening the same model took 215 ms in the cache worker. These were different sessions. Instrument the network, IndexedDB, decode and texture stages separately before changing cache policy. Show the previous verified snapshot immediately on a return visit while refreshing the list in the background. Keep projects pinned to their saved snapshot. For the gallery, outfit, dyes and hair, prioritise visible previews and cancel stale requests after a search or slot change.
 2. **Print preparation.** In the wing journey, 0.4 mm colour detail took the mesh from 12,198 to 94,140 triangles. The baseline worker redid preparation on a detail change. Cache the pre-colour surface and face mapping with a bounded memory budget. Invalidate for changed topology, physical cutouts, transforms, pose, wall settings or geometry edits. Compare triangle positions, mapped colours and memory after repeated changes. Profile reinforcement and local crossing fixes by pass before changing any thresholds.
 3. **Split planning.** Ranking, constructing candidate solids and checking both halves are distinct costs. Measure each separately. Cache the uncut mesh's intersection report and spatial index across retries, invalidate on geometry change, and let users cancel between candidates. Keep the final connector-clearance and closed-shell checks on both pieces. Coupon and archive generation are much cheaper than the search.
-4. **Viewport, pose and bridges.** Software rendering showed long stalls around Pose Studio entry and bridge setup. The battle journey took 1.66 s from opening the bridge editor to a second animation-frame callback. This includes scheduling and rendering. Time bridge surface extraction, nearest-point search and first draw separately. Reuse an immutable body tree until the mesh changes. Verify orbit, zoom, wireframe, playback, joint drags and object movement on real hardware. Test reusing the 2,048-square shadow map when only camera or selection changes. Preserve the existing lightweight animation preview and commit-on-release behaviour.
-5. **Sculpt, contact paint and colour paint.** The editor still refits the full base picking tree after changes. Track touched nodes and compare partial refit hits with a full rebuild. For painting, measure the first lazy tree build, large flood fills, GPU colour uploads and the final full colour refresh separately. Try partial buffer updates for sparse edits. Retest locked bottoms, foot contacts, mixed layers, undo and edge hits.
+4. **Viewport, pose and bridges.** Software rendering showed long stalls around Pose Studio entry and bridge setup. The battle journey took 1.66 s from opening the bridge editor to a second animation-frame callback. This includes scheduling and rendering. Time bridge surface extraction, nearest-point search and first draw separately. Reuse an immutable body tree until the mesh changes. Verify orbit, zoom, wireframe, playback, joint drags and object movement on real hardware. The 2,048-square shadow map is now reused when only camera or selection changes. Preserve the existing lightweight animation preview and commit-on-release behaviour.
+5. **Sculpt, contact paint and colour paint.** Sculpt strokes now use partial refits. Keep the full rebuild as a reference when changing brush behaviour. For painting, measure the first lazy tree build, large flood fills, GPU colour uploads and the final full colour refresh separately. Try partial buffer updates for sparse edits. Retest locked bottoms, foot contacts, mixed layers, undo and edge hits.
 6. **Projects, inspection and exports.** History serializes the whole recipe and can retain 18 snapshots. Measure heap and autosave quota with dense paint plus both sculpt layers at capacity. Share unchanged layers between history entries and keep a full snapshot for file saves. Cache diagnostics by geometry and target. Compare 3MF XML generation and compression with texture encoding before optimizing. The OSRS workflow also verified OBJ, GLB and STL, and the touch workflow checked textured 3MF and OBJ. No isolated encoding time was measured for OBJ or GLB.
 
 ## Reproduce

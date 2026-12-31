@@ -5,7 +5,7 @@ import { constrainOffset } from './basePosition.js';
 // Only move the separate preview. The worker regenerates contacts and
 // performs the print union once, after the draft has been accepted.
 export function positionTool(
-  { scene, camera, canvas, controls, render },
+  { scene, camera, canvas, controls, render, invalidateShadow },
   { surface, group, body, multiple },
   on,
 ) {
@@ -41,6 +41,7 @@ export function positionTool(
   function update(request, editing, from) {
     offset = constrainOffset(request, limits, from);
     pivot.position.set(surface.x + offset[0], surface.y + offset[1], lift + 1).add(group.position);
+    invalidateShadow();
     body.position.set(offset[0] - shift[0], offset[1] - shift[1], lift);
     inputs.forEach((input, i) => {
       if (input !== editing) input.value = String(+offset[i].toFixed(2));

@@ -167,3 +167,20 @@ test('wall ray agrees exactly with BVH first hits, including parallel rays and e
     assert.equal(actual?.distance, expected?.distance);
   }
 });
+
+test('full intersection traversal preserves shapecast pair order across separate clusters', () => {
+  const mesh = solid(
+    Array.from({ length: 10 }, (_, i) => {
+      const x = 20 * i;
+      const a = new BoxGeometry(10, 7, 4, 3, 2, 1).translate(x, 0, 0);
+      const b = new BoxGeometry(8, 5, 6).rotateZ(0.7).translate(x + 2, 1, 0.3);
+      return [...a.toNonIndexed().attributes.position.array, ...b.toNonIndexed().attributes.position.array];
+    }).flat(),
+  );
+  // Mark every triangle dirty so the incremental path uses the library
+  // shapecast on exactly the same set of faces as the full scan.
+  const tree = spatial(mesh);
+  const reference = crossings(mesh, false, { verts: mesh.verts.map((v) => v + 1), pairs: [] }, tree);
+  assert.ok(reference.complete && reference.pairs.length > 100);
+  assert.deepEqual(crossings(mesh, false, null, tree), reference);
+});

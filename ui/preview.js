@@ -37,6 +37,9 @@ export function preview(host) {
   }
   const edges = hiddenLines();
   function drawSurface() {
+    // Comparison swaps casters for each half. Animation changes the
+    // positions every frame, even when it reuses the geometry buffer.
+    if (comparison || moving) invalidateShadow();
     if (mat.wireframe && (moving || mesh.visible)) edges.draw(renderer, scene, camera, moving?.mesh ?? mesh);
     else renderer.render(scene, camera);
   }
@@ -66,6 +69,17 @@ export function preview(host) {
   controls.addEventListener('change', render);
   const { key, set } = sceneLights(scene, document.getElementById('lightPreset').value);
   key.castShadow = true;
+  // A camera move, brush hover or selection changes no light-space depth.
+  // Cache only this light. Other tool scenes own their lighting.
+  key.shadow.autoUpdate = false;
+  function invalidateShadow() {
+    key.shadow.needsUpdate = true;
+  }
+  invalidateShadow();
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    invalidateShadow();
+    render();
+  });
   // Keep Three's five PCF samples, but compare one texel per sample.
   // Linear filtering of depth comparisons is driver-dependent in WebGL.
   const shadowSize = Math.min(2048, renderer.capabilities.maxTextureSize);
@@ -158,6 +172,7 @@ export function preview(host) {
   unpainted.color.set(0xe6e1d8);
   let filePreview = null;
   function releaseGeometry() {
+    invalidateShadow();
     display.dispose();
     textured?.dispose();
     diagnostics?.dispose();
@@ -168,6 +183,7 @@ export function preview(host) {
     topology?.dispose();
   }
   function updateSurface() {
+    invalidateShadow();
     mesh.geometry = diagnostics ?? textured?.geometry ?? display;
     mesh.material = diagnostics ? overlay : (textured?.materials ?? mat);
     if (filePreview && !diagnostics) {
@@ -362,6 +378,7 @@ export function preview(host) {
     },
     compare(a, b, parts, hide) {
       clearSelection();
+      invalidateShadow();
       comparison?.forEach((s) => s?.dispose());
       comparison = a ? [surface(a, parts, hide), surface(b)] : null;
       render();
@@ -403,6 +420,7 @@ export function preview(host) {
       moving.dispose();
       moving = null;
       mesh.visible = true;
+      invalidateShadow();
       if (redraw) render();
     },
     frame,
@@ -428,8 +446,13 @@ export function preview(host) {
       const objects = [mesh, marker, ghost];
       const saved = objects.map((o) => o.visible);
 
-      const stage = { scene, camera, controls, canvas, render, directions, grid, ground, wireframe: mat.wireframe };
+      invalidateShadow();
+      const stage = {
+        scene, camera, controls, canvas, render, invalidateShadow, directions,
+        grid, ground, wireframe: mat.wireframe,
+      };
       const finish = (draft) => {
+        invalidateShadow();
         objects.forEach((o, i) => (o.visible = saved[i]));
         host.classList.remove('painting');
         render();

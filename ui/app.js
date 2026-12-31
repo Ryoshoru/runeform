@@ -2494,10 +2494,17 @@ function updateBase() {
 }
 function processMesh(
   reset = false,
-  { quiet = false, baseOnly = false, detailOnly = false, visibilityOnly = false, studioView } = {},
+  {
+    quiet = false,
+    baseOnly = false,
+    detailOnly = false,
+    visibilityOnly = false,
+    smoothingOnly = false,
+    studioView,
+  } = {},
 ) {
   view?.clearSelection();
-  const sameSource = !!(visibilityOnly && ready && !busy && worker);
+  const sameSource = !!((visibilityOnly || smoothingOnly) && ready && !busy && worker);
   $('repairRow').hidden = printing();
   const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
   const reuseDetail = !!(detailOnly && ready && !busy && worker && printing());
@@ -2932,7 +2939,11 @@ for (const id of [
   'levels',
   'smoothMethod',
 ])
-  $(id).onchange = () => processMesh(id === 'length', { detailOnly: id === 'texturePitch' });
+  $(id).onchange = () =>
+    processMesh(id === 'length', {
+      detailOnly: id === 'texturePitch',
+      smoothingOnly: id === 'levels' || id === 'smoothMethod',
+    });
 for (const id of [
   'wrap',
   'inlay',

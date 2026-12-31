@@ -34,6 +34,7 @@ export function deformBase(
   { x, y, a, b, height, bottom },
   [u, v, w, nx, ny, nz, r, strength, lock],
   blocks,
+  touch,
 ) {
   const cx = x + u * a,
     cy = y + v * b,
@@ -54,6 +55,7 @@ export function deformBase(
       if (t <= 0) continue;
       const s = lock ? Math.max(0, Math.min(1, verts[i + 2] / fade)) : 1;
       const amount = amplitude * t * t * s * s * (3 - 2 * s);
+      touch?.(i / 3);
       verts[i] += nx * amount;
       verts[i + 1] += ny * amount;
       verts[i + 2] += nz * amount;

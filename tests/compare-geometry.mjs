@@ -8,7 +8,9 @@ import { pathToFileURL } from 'node:url';
 
 const [baseline, fixtures, rounds = '3'] = process.argv.slice(2);
 if (!baseline || !fixtures || !Number.isInteger(+rounds) || +rounds < 1)
-  throw Error('Usage: node tests/compare-geometry.mjs <baseline checkout> <captures> [rounds]');
+  throw Error(
+    'Usage: node tests/compare-geometry.mjs <baseline checkout> <captures> [rounds] [--smoothing] [--cpu] [--exports]',
+  );
 const types = new Map(
   [Float32Array, Float64Array, Uint32Array, Int32Array, Uint8Array].map((t) => [t.name, t]),
 );
@@ -22,19 +24,30 @@ const sla = { ...dragon, detail: 0, restore: null, trackDetail: true };
 const fdm = { ...sla, preset: 'solid', nozzle: 0.4, target: 0.45, fix: true, reinforce: true };
 const strong = { ...sla, wall: 0.7, target: 0.7, fix: true, reinforce: true };
 const options = { type: 'keyed', diameter: 4, depth: 3, clearance: 0.18, extra: 0.27 };
-const cases = [
-  ['raw', raw],
-  ['sla', sla],
-  ['split', { action: 'start', plan: 0, options }],
-  ['retry', { action: 'edit', plan: 0, options: { ...options, clearance: 0.2 } }],
-  ['alternative', { plan: 1 }],
-  ['reinforced', strong],
-  ['fdm', fdm],
-  ['detail', { ...fdm, detail: 0.4, reuseDetail: true }],
-  ['no-detail', { ...fdm, reuseDetail: true }],
-  ['cut', { ...fdm, cutouts: true, detail: 0.4 }],
-  ['smooth', { ...strong, levels: 1 }],
-];
+const cpu = process.argv.includes('--cpu');
+const smoothing = process.argv.includes('--smoothing');
+const cases = smoothing
+  ? [
+      ['original-4x', { ...raw, levels: 1 }],
+      ['sla-4x', { ...sla, levels: 1 }],
+      ['fix-4x', { ...strong, levels: 1, reinforce: false }],
+      ['reinforced-4x', { ...strong, levels: 1 }],
+      ['return-1x', strong],
+      ['return-4x', { ...strong, levels: 1 }],
+    ]
+  : [
+      ['raw', raw],
+      ['sla', sla],
+      ['split', { action: 'start', plan: 0, options }],
+      ['retry', { action: 'edit', plan: 0, options: { ...options, clearance: 0.2 } }],
+      ['alternative', { plan: 1 }],
+      ['reinforced', strong],
+      ['fdm', fdm],
+      ['detail', { ...fdm, detail: 0.4, reuseDetail: true }],
+      ['no-detail', { ...fdm, reuseDetail: true }],
+      ['cut', { ...fdm, cutouts: true, detail: 0.4 }],
+      ['smooth', { ...strong, levels: 1 }],
+    ];
 if (existsSync(resolve(fixtures, 'player.json'))) {
   const player = read('player');
   const avatar = { ...strong, parts: player.parts, length: 40, hideMarkers: player.hideMarkers };
@@ -67,14 +80,21 @@ for (let i = 0; i < +rounds; i++) {
     // Alternate first mover. Neither cloning nor exact comparisons are timed.
     for (const side of i % 2 ? [1, 0] : [0, 1]) {
       const data = structuredClone(request);
-      if (!side) {
+      if (smoothing && side && label.startsWith('return-')) {
+        data.visibility = data.parts.map((p) => p.visible);
+        delete data.parts;
+      }
+      if (!side && !smoothing) {
         delete data.reuseDetail;
         delete data.trackDetail;
       }
       reply = undefined;
-      const start = performance.now();
+      const start = cpu ? process.cpuUsage() : performance.now();
       await handlers[side]({ data });
-      row[side].push(performance.now() - start);
+      if (cpu) {
+        const { user, system } = process.cpuUsage(start);
+        row[side].push((user + system) / 1000);
+      } else row[side].push(performance.now() - start);
       assert.ok(reply && !reply.error, reply?.error ?? label);
       results[side] = reply;
     }
@@ -95,6 +115,7 @@ function median(times) {
   const mid = Math.floor(times.length / 2);
   return times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
 }
+console.log(cpu ? 'Process CPU time' : 'Elapsed time');
 console.log('Operation | baseline ms | candidate ms | change');
 for (const [label, row] of samples) {
   const [a, b] = row.map(median);

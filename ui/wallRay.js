@@ -14,10 +14,25 @@ export function wallRay({ verts, faces }, tree, near) {
     }
     path[depth] = node;
   });
-  const a = new Vector3(),
+  // Four probes per face hit the same leaf triangles repeatedly. Resolve
+  // indirect indices once and share positions across their incident faces.
+  const triangles = new Uint32Array(faces.length / 3);
+  // Avoid retaining a second object representation of very large assemblies.
+  const corners = faces.length <= 750000 ? new Array(faces.length) : null;
+  const points = corners && new Array(verts.length / 3);
+  for (let i = 0; i < triangles.length; i++) {
+    const f = tree.resolveTriangleIndex(i);
+    triangles[i] = f;
+    if (!corners) continue;
+    for (let j = 0; j < 3; j++) {
+      const index = faces[3 * f + j];
+      corners[3 * i + j] = points[index] ??= new Vector3().fromArray(verts, 3 * index);
+    }
+  }
+  const point = new Vector3(),
+    a = new Vector3(),
     b = new Vector3(),
-    c = new Vector3(),
-    point = new Vector3();
+    c = new Vector3();
   const closest = { faceIndex: -1, distance: Infinity };
   // Reuse the slab directions across every box visited by the ray.
   let ix, iy, iz, x, y, z;
@@ -48,15 +63,20 @@ export function wallRay({ verts, faces }, tree, near) {
       return;
     }
     for (let j = node.axis; j < node.axis + node.count; j++) {
-      const f = tree.resolveTriangleIndex(j);
-      a.fromArray(verts, 3 * faces[3 * f]);
-      b.fromArray(verts, 3 * faces[3 * f + 1]);
-      c.fromArray(verts, 3 * faces[3 * f + 2]);
-      if (!ray.intersectTriangle(a, b, c, false, point)) continue;
+      if (corners) {
+        const k = 3 * j;
+        if (!ray.intersectTriangle(corners[k], corners[k + 1], corners[k + 2], false, point)) continue;
+      } else {
+        const k = 3 * triangles[j];
+        a.fromArray(verts, 3 * faces[k]);
+        b.fromArray(verts, 3 * faces[k + 1]);
+        c.fromArray(verts, 3 * faces[k + 2]);
+        if (!ray.intersectTriangle(a, b, c, false, point)) continue;
+      }
       const distance = ray.origin.distanceTo(point);
       if (distance >= near && distance < closest.distance) {
         closest.distance = distance;
-        closest.faceIndex = f;
+        closest.faceIndex = triangles[j];
       }
     }
   }
