@@ -2,7 +2,7 @@
 
 **Priorities.** Shorten the first model load, reuse print preparation when only the colour output changes, and speed up automatic cuts and local repair. Keep geometry validation in the export path. Assembly identification and long sculpt sessions are addressed in this change.
 
-See the [4× smoothing and viewport benchmarks](#smoothing-and-interactive-tools-against-64ffbb6) and the [earlier benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
+See the [parallel wall measurements](#parallel-wall-measurements-against-ca92611), [4× smoothing and viewport benchmarks](#smoothing-and-interactive-tools-against-64ffbb6) and the [earlier benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
 
 ## What was measured
 
@@ -166,6 +166,43 @@ node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --sm
 node tests/interaction-bench.mjs
 python tests/profile-interactions.py http://127.0.0.1:8081/ /tmp/previous
 python tests/profile-interactions.py http://127.0.0.1:8080/ /tmp/current
+```
+
+## Parallel wall measurements against ca92611
+
+Compared with [the previous release](https://github.com/Ryoshoru/runeform/commit/ca9261155eeea039bf2759f4330a6b26928eb27c), wall inspection and the before and after checks for reinforcement now share the work across browser workers. The print worker builds one spatial index and packs it in traversal order. Helpers receive private copies of the triangle data, index and double-precision normals. Each worker tests four points on its assigned faces against the **entire** mesh. Any worker can protect a face assigned to another worker. Runeform combines all protection flags and sums thin areas in the original face order before making repair decisions.
+
+The dragon used two helpers and the player one, in addition to the existing print worker. Runeform uses up to three helpers, leaves one logical core for the interface and limits copies for large meshes. It scans locally below 16,000 faces, above 250,000 faces or with fewer than three reported logical cores. Helpers expire after 15 seconds of inactivity. If a helper fails, the print worker discards partial results and reruns the complete scan locally. The app caches the helper module for offline use.
+
+### Chromium results
+
+Each row uses five alternating paired rounds on localhost with Chromium 158 reporting nine logical cores, RS3 snapshot 2802, SLA Reinforced at 0.7 mm, 4× Preserve points, no base or texture refinement. The dragon measured 120 mm along its longest side (41,872 faces), the equipped player 40 mm (36,592 faces). The figures below are median elapsed milliseconds. Preparation includes repair, verification, worker messaging and returning the geometry. Inspection is a separate request on that result. Both exclude model downloads, loading the main worker module and viewport rendering. Helper startup is included.
+
+| Operation | Previous ms | Parallel ms | Change |
+| --- | ---: | ---: | ---: |
+| Dragon, fresh preparation | 5,664 | 5,288 | −7% |
+| Dragon, wall inspection after fresh preparation | 932 | 752 | −19% |
+| Dragon, switch from Off to 4× | 4,432 | 4,374 | −1% |
+| Dragon, wall inspection after switching | 859 | 723 | −16% |
+| Player, fresh preparation | 4,707 | 4,939 | +5% |
+| Player, wall inspection after fresh preparation | 708 | 809 | +14% |
+| Player, switch from Off to 4× | 4,569 | 5,110 | +12% |
+| Player, wall inspection after switching | 748 | 647 | −14% |
+
+The fresh run started a new print worker for each model and build. The smoothing switch first prepared the same model with smoothing off, then timed switching to 4× in that worker. Neither sequence used a cached 4× result. Shared CPU load, startup and the cost of copying data affect the gains. Compare each row against its own baseline. A faster wall scan does not guarantee a faster complete print preparation.
+
+In a separate tuning run, using two helpers for the player increased the median 4× switch time from 4,808 to 6,321 ms even as inspection fell from 864 to 689 ms. Limiting that mesh to one helper reduced the switch penalty in a second trial (4,309 to 4,852 ms). Deferring all helpers until inspection made the first inspection slower (817 to 925 ms). The table reports the one-helper retest for the player and the unchanged two-helper measurements for the dragon.
+
+The browser replay checks for real helper responses and compares vertex, face, colour, wall and inspection buffers byte for byte. The Node comparison runs the same helper module in worker threads and also checks all opposite-face IDs, protected faces, diagnostic counts, thin area, the complete worker result, STL bytes and each uncompressed 3MF entry.
+
+### Repeat the wall benchmarks
+
+Use the captured inputs described above, optionally including a player. Build both checkouts with `npm run build:pages`. Run each benchmark separately and keep the inputs local.
+
+```sh
+python tests/compare-walls.py ../runeform-baseline/site /tmp/runeform-inputs
+python tests/compare-walls.py ../runeform-baseline/site /tmp/runeform-inputs --switch
+node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --walls --exports
 ```
 
 ## Original recommendations and remaining work

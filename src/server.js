@@ -12,6 +12,7 @@ const files = {
   '/inter.woff2': 'inter.woff2',
   '/': 'index.html',
   '/app.js': 'app.js',
+  '/wallWorker.js': 'wallWorker.js',
   '/work.js': 'work.js',
   '/launcher.webp': 'launcher.webp',
   '/style.css': 'style.css',

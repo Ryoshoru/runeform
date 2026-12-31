@@ -20,9 +20,10 @@ class Handler(SimpleHTTPRequestHandler):
 def deploy(root, version, html_version=None):
     worker = (Path("browser/offline.js").read_text()
               .replace("__BUILD__", version).replace("__HASH__", version)
-              .replace("__FILES__", '["index.html", "app.js", "work.js"]'))
+              .replace("__FILES__", '["index.html", "app.js", "work.js", "wallWorker.js"]'))
     (root / "offline.js").write_text(worker)
     (root / "work.js").write_text(version)
+    (root / "wallWorker.js").write_text(version)
     (root / "app.js").write_text(Path("ui/appUpdates.js").read_text() +
                                   "\nappUpdates(id => document.getElementById(id));")
     (root / "index.html").write_text(f"""
@@ -39,27 +40,28 @@ def exercise(context, root, url):
     def version(tab):
         return tab.evaluate("""async () => [
             document.querySelector('#appBuild').textContent,
-            await (await fetch('./work.js')).text()
+            await (await fetch('./work.js')).text(),
+            await (await fetch('./wallWorker.js')).text()
         ]""")
 
     first = context.new_page()
     first.goto(url)
     first.get_by_text("Up to date.", exact=True).wait_for()
-    assert version(first) == ["Runeform one", "one"]
+    assert version(first) == ["Runeform one", "one", "one"]
     first.fill("#draft", "unsaved")
     button = first.locator("#checkUpdate")
     deploy(root, "two", html_version="one")
     button.tap()
     first.get_by_text("Could not check", exact=False).wait_for()
-    assert version(first) == ["Runeform one", "one"]
+    assert version(first) == ["Runeform one", "one", "one"]
     deploy(root, "three")
     button.tap()
     first.get_by_text("Reload to update", exact=True).wait_for()
     assert first.locator("#settingsButton.updateReady").count() == 1
-    assert version(first) == ["Runeform one", "one"]
+    assert version(first) == ["Runeform one", "one", "one"]
     second = context.new_page()
     second.goto(url)
-    assert version(second) == ["Runeform three", "three"]
+    assert version(second) == ["Runeform three", "three", "three"]
     first.once("dialog", lambda dialog: dialog.dismiss())
     button.tap()
     assert first.input_value("#draft") == "unsaved"
@@ -67,7 +69,7 @@ def exercise(context, root, url):
     first.once("dialog", lambda dialog: dialog.accept())
     with first.expect_navigation():
         button.tap()
-    assert version(first) == ["Runeform three", "three"]
+    assert version(first) == ["Runeform three", "three", "three"]
 
 
 if __name__ == "__main__":

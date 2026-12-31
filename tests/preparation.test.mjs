@@ -15,40 +15,40 @@ function box(x = 20, y = 14, z = 12, bottom = 0) {
 }
 const solid = (xyz) => inspect(xyz, true, new Uint32Array(xyz.length / 9).fill(color));
 
-test('wall scan samples thickness, marks lone surfaces uncertain and never paints the export', () => {
+test('wall scan samples thickness, marks lone surfaces uncertain and never paints the export', async () => {
   const slab = solid(box(20, 14, 0.32));
   const saved = stl(slab);
-  const a = diagnose(slab, 'walls', 0.45);
+  const a = await diagnose(slab, 'walls', 0.45);
   assert.equal(a.thin, 4);
   assert.equal(a.unknown, 0);
   assert.equal(a.colors.length, 12);
-  assert.equal(walls(slab, 0.22).thin, 0);
-  assert.equal(walls(solid([0, 0, 0, 1, 0, 0, 0, 1, 0]), 0.45).unknown, 1);
+  assert.equal((await walls(slab, 0.22)).thin, 0);
+  assert.equal((await walls(solid([0, 0, 0, 1, 0, 0, 0, 1, 0]), 0.45)).unknown, 1);
   assert.deepEqual(stl(slab), saved);
 });
 
-test('local reinforcement thickens only deficient walls and can be reverted from the original mesh', () => {
+test('local reinforcement thickens only deficient walls and can be reverted from the original mesh', async () => {
   const src = solid(box(20, 14, 0.32));
   const before = src.verts.slice();
-  const r = reinforce(src, 0.45);
+  const r = await reinforce(src, 0.45);
   assert.equal(r.moved, 8);
   assert.ok(Math.abs(bounds(r.mesh.verts).size[2] - 0.45) < 1e-5);
   assert.equal(bounds(r.mesh.verts).min[2], 0);
-  assert.equal(walls(r.mesh, 0.45).thin, 0);
+  assert.equal((await walls(r.mesh, 0.45)).thin, 0);
   assert.deepEqual(src.verts, before);
   assert.deepEqual(src.colors, r.mesh.colors);
   assert.deepEqual(src.faces, r.mesh.faces);
-  assert.equal(reinforce(solid(box()), 0.45).moved, 0);
+  assert.equal((await reinforce(solid(box()), 0.45)).moved, 0);
 });
 
-test('a thin tip sharing vertices with a thick wall cannot push the wall out', () => {
+test('a thin tip sharing vertices with a thick wall cannot push the wall out', async () => {
   const xyz = new BoxGeometry(12, 6, 1, 6).translate(0, 0, 0.5).toNonIndexed().attributes.position.array;
   for (let i = 0; i < xyz.length; i += 3)
     if (xyz[i + 2]) xyz[i + 2] = xyz[i] < 0 ? 1.6 : 0.32;
   const mesh = solid(xyz);
-  const { values } = walls(mesh, 0.7);
+  const { values } = await walls(mesh, 0.7);
   const { normals } = triangles(mesh);
-  const { mesh: result, moved } = reinforce(mesh, 0.7);
+  const { mesh: result, moved } = await reinforce(mesh, 0.7);
   assert.ok(moved > 0);
   // Subtract the uniform translation that puts the lowest point on the bed.
   const anchor = mesh.verts.indexOf(-6) + 2;
@@ -152,10 +152,10 @@ test('source texture runs retain alpha, wrapping and UVs through marker removal 
 });
 
 test('wall ray agrees exactly with BVH first hits, including parallel rays and edge ties', async () => {
-  const { wallRay } = await import('../ui/wallRay.js');
+  const { wallRay, wallTree } = await import('../ui/wallRay.js');
   const mesh = solid(new BoxGeometry(12, 12, 12, 8, 8, 8).toNonIndexed().attributes.position.array);
   const tree = spatial(mesh);
-  const probe = wallRay(mesh, tree, 0.00001);
+  const probe = wallRay(mesh, wallTree(tree, mesh.faces.length / 3), 0.00001);
   const ray = new Ray();
   for (let i = 0; i < 3000; i++) {
     ray.origin.set((i % 15) - 7, ((i % 37) - 18) / 3, ((i % 41) - 20) / 3);

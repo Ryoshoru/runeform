@@ -47,6 +47,7 @@ test('local app serves UI, rejects off-origin requests and unknown files', async
   for (const path of [
     '/',
     '/app.js',
+    '/wallWorker.js',
     '/work.js',
     '/manifold.wasm',
     '/style.css',

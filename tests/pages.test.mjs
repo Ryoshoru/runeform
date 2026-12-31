@@ -18,6 +18,7 @@ test('Pages output is restricted to public files and works under a repository pa
     'notices.txt',
     'offline.js',
     'style.css',
+    'wallWorker.js',
     'work.js',
   ];
   assert.deepEqual((await readdir('site')).sort(), names);
@@ -35,6 +36,7 @@ test('Pages output is restricted to public files and works under a repository pa
   assert.ok(app.includes('./cache.js') && app.includes('./work.js'));
   assert.ok(!app.includes('/api/'));
   assert.ok(geometry.includes('manifold.wasm'));
+  assert.ok(geometry.includes('./wallWorker.js'));
   assert.ok(WebAssembly.validate(await readFile('site/manifold.wasm')));
 });
 

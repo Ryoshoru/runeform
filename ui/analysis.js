@@ -1,5 +1,5 @@
-import { Ray, Vector3 } from 'three';
-import { wallRay } from './wallRay.js';
+import { Vector3 } from 'three';
+import { wallScans } from './wallPool.js';
 import { bounds } from './geometry.js';
 import { crossings, spatial } from './intersections.js';
 
@@ -22,51 +22,29 @@ export function triangles({ verts, faces }) {
   return { normals, areas };
 }
 
-const points = [
-  [1 / 3, 1 / 3, 1 / 3],
-  [0.6, 0.2, 0.2],
-  [0.2, 0.6, 0.2],
-  [0.2, 0.2, 0.6],
-];
-// Sample from the exterior into the part. Ignore grazing hits, nearby
-// folds facing the wrong way and adjacent triangles at a sharp corner.
-export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh), protectedFaces) {
-  const { verts, faces } = mesh;
+export async function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh), protectedFaces) {
   if (!(target >= 0.1 && target <= 5)) throw Error('Wall target must be 0.1–5 mm.');
+  const { verts, faces } = mesh;
   const { normals, areas } = info;
-  const a = new Vector3(),
-    b = a.clone(),
-    c = a.clone(),
-    ray = new Ray();
-  const values = new Float32Array(normals.length).fill(-1),
-    opposite = new Int32Array(normals.length).fill(-1);
+  // Preserve the full JS precision of the original normals in helper workers.
+  const packed = new Float64Array(faces.length);
+  for (let i = 0; i < normals.length; i++) normals[i].toArray(packed, 3 * i);
   const epsilon = Math.max(...bounds(verts).size) * 1e-6;
-  const first = wallRay(mesh, tree, epsilon);
+  const results = await wallScans(
+    { verts, faces, normals: packed, target, epsilon, protect: !!protectedFaces },
+    tree,
+  );
+  const { values, opposite } = results[0];
   let thin = 0,
     unknown = 0,
     thinArea = 0;
+  // Sum in the original order, independent of parallelism and completion
+  // order. A ray can protect an opposite face owned by any other worker.
   for (let i = 0; i < normals.length; i++) {
-    a.fromArray(verts, 3 * faces[3 * i]);
-    b.fromArray(verts, 3 * faces[3 * i + 1]);
-    c.fromArray(verts, 3 * faces[3 * i + 2]);
-    ray.direction.copy(normals[i]).negate();
-    for (const [x, y, z] of points) {
-      ray.origin.copy(a).multiplyScalar(x).addScaledVector(b, y).addScaledVector(c, z);
-      const hit = first(ray);
-      if (!hit || hit.faceIndex === i || normals[hit.faceIndex].dot(ray.direction) < 0.35) continue;
-      let adjacent = false;
-      for (let j = 0; j < 3; j++)
-        for (let k = 0; k < 3; k++) if (faces[3 * i + j] === faces[3 * hit.faceIndex + k]) adjacent = true;
-      if (adjacent) continue;
-      if (protectedFaces && hit.distance + 0.0001 >= target) {
-        protectedFaces[i] = 1;
-        protectedFaces[hit.faceIndex] = 1;
-      }
-      if (values[i] < 0 || hit.distance < values[i]) {
-        values[i] = hit.distance;
-        opposite[i] = hit.faceIndex;
-      }
-    }
+    const source = results[i % results.length];
+    values[i] = source.values[i];
+    opposite[i] = source.opposite[i];
+    if (protectedFaces) for (const result of results) protectedFaces[i] |= result.protectedFaces[i];
     if (values[i] < 0) unknown++;
     else if (values[i] + 0.0001 < target) {
       thin++;
@@ -255,14 +233,14 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
   return { mesh, check, before };
 }
 
-export function reinforce(mesh, target, check = crossings(mesh)) {
+export async function reinforce(mesh, target, check = crossings(mesh)) {
   if (!check.complete)
     throw Error('Too many potential intersections for reinforcement. Reduce mesh smoothing.');
   const { faces } = mesh,
     info = triangles(mesh),
     { normals, areas } = info;
   const protectedFaces = new Uint8Array(normals.length);
-  const report = walls(mesh, target, undefined, info, protectedFaces);
+  const report = await walls(mesh, target, undefined, info, protectedFaces);
   const deltas = new Map(),
     weight = new Map(),
     deficit = new Float32Array(normals.length);
@@ -303,7 +281,7 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
   }
   const result = guarded(mesh, candidate, check, info);
   if (result.mesh === mesh) return { mesh, check, moved: 0, report };
-  const after = walls(result.mesh, target);
+  const after = await walls(result.mesh, target);
   // Compare the same material patches at their original area. Increasing
   // a thin wall's thickness can increase its area while it is still thin.
   // Ignore missing samples and cap improvements at the target.

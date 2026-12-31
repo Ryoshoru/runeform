@@ -73,7 +73,7 @@ else
     minify: true,
   });
 await bundle({
-  entryPoints: ['ui/app.js', 'ui/work.js'],
+  entryPoints: ['ui/app.js', 'ui/work.js', 'ui/wallWorker.js'],
   bundle: true,
   format: 'esm',
   external: ['node:module'],
@@ -104,7 +104,7 @@ const { license, dependencies, version } = JSON.parse(await readFile('package.js
 // Identify the actual running bundle, including private builds and offline copies.
 const revision = process.env.GITHUB_SHA;
 const fingerprint = createHash('sha256');
-for (const file of ['app.js', 'work.js', 'style.css', 'index.html', pages ? 'cache.js' : 'server.cjs']) {
+for (const file of ['app.js', 'work.js', 'wallWorker.js', 'style.css', 'index.html', pages ? 'cache.js' : 'server.cjs']) {
   fingerprint.update(await readFile(outdir + '/' + file));
 }
 const buildId = `${version}+${fingerprint.digest('hex').slice(0, 12)}${/^[a-f0-9]{40}$/.test(revision) ? '.' + revision.slice(0, 12) : ''}`;
@@ -248,6 +248,7 @@ if (pages) {
   const files = [
     'app.js',
     'cache.js',
+    'wallWorker.js',
     'work.js',
     'index.html',
     'style.css',

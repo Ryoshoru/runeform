@@ -7,6 +7,7 @@ import { bakeEmblems } from './emblems.js';
 import { makeMasks } from './cutouts.js';
 import { findPieces, selectPieces, keptColors, splitFiles } from './pieces.js';
 import { reinforce, fixCrossings } from './analysis.js';
+import { prepareWallWorkers } from './wallPool.js';
 import { hollow } from './resin.js';
 import { diagnose, deviation, tips } from './diagnostics.js';
 import { crosses, crossings } from './intersections.js';
@@ -109,7 +110,7 @@ self.onmessage = async ({ data }) => {
               ? { reference: original, mode: 'original' }
               : data.scan === 'deviation'
                 ? deviation(active, original)
-                : diagnose(active, data.scan, data.target),
+                : await diagnose(active, data.scan, data.target),
       });
       return;
     }
@@ -348,6 +349,7 @@ self.onmessage = async ({ data }) => {
                 ? 'Texture cuts added ' + result.cutFaces + ' faces'
                 : 'No printable texture cutouts found',
             );
+          if (data.reinforce && data.fix) prepareWallWorkers(result.faces.length / 3);
           let checked;
           if (data.fix) {
             const { mesh, check, before } = fixCrossings(result);
@@ -360,7 +362,7 @@ self.onmessage = async ({ data }) => {
             );
           }
           if (data.reinforce) {
-            const { mesh, moved } = reinforce(result, data.target, checked);
+            const { mesh, moved } = await reinforce(result, data.target, checked);
             result = mesh;
             changes.push(
               moved ? 'Reinforced ' + moved + ' vertices' : 'No suitable local reinforcement found',
