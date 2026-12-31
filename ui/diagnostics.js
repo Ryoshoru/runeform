@@ -3,10 +3,10 @@ import { crossings, spatial } from './intersections.js';
 import { walls } from './analysis.js';
 import { cupCheck, resinChecks } from './resin.js';
 
-export async function diagnose(mesh, mode, target) {
+export async function diagnose(mesh, mode, target, measured) {
   const colors = new Uint32Array(mesh.faces.length / 3);
   if (mode === 'walls') {
-    const { values, thin, unknown, thinArea } = await walls(mesh, target);
+    const { values, thin, unknown, thinArea } = measured ?? (await walls(mesh, target));
     for (let i = 0; i < values.length; i++) {
       const v = values[i];
       colors[i] =

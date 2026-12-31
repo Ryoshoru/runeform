@@ -32,6 +32,7 @@ test('local reinforcement thickens only deficient walls and can be reverted from
   const before = src.verts.slice();
   const r = await reinforce(src, 0.45);
   assert.equal(r.moved, 8);
+  assert.equal(r.translated, true, 'Re-grounding must invalidate the pre-translation wall report');
   assert.ok(Math.abs(bounds(r.mesh.verts).size[2] - 0.45) < 1e-5);
   assert.equal(bounds(r.mesh.verts).min[2], 0);
   assert.equal((await walls(r.mesh, 0.45)).thin, 0);
@@ -177,10 +178,15 @@ test('full intersection traversal preserves shapecast pair order across separate
       return [...a.toNonIndexed().attributes.position.array, ...b.toNonIndexed().attributes.position.array];
     }).flat(),
   );
-  // Mark every triangle dirty so the incremental path uses the library
-  // shapecast on exactly the same set of faces as the full scan.
+  // Mark every triangle dirty. Force the library shapecast reference
+  // even when an edit is big enough for a flattened bounds traversal.
   const tree = spatial(mesh);
-  const reference = crossings(mesh, false, { verts: mesh.verts.map((v) => v + 1), pairs: [] }, tree);
+  const previous = { verts: mesh.verts.map((v) => v + 1), pairs: [] };
+  const reference = crossings(mesh, false, previous, {
+    shapecast: tree.shapecast.bind(tree),
+    resolveTriangleIndex: tree.resolveTriangleIndex.bind(tree),
+  });
+  assert.deepEqual(crossings(mesh, false, previous, tree), reference);
   assert.ok(reference.complete && reference.pairs.length > 100);
   assert.deepEqual(crossings(mesh, false, null, tree), reference);
 });

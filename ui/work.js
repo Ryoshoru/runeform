@@ -20,6 +20,9 @@ import { printPalette, paintSlots } from './palette.js';
 
 let prepared, sourceParts;
 const recent = new Map();
+// Worker-owned finished buffers are immutable. Base, detail, hollowing
+// and piece edits replace at least one of the two arrays.
+const measurements = new WeakMap();
 let result, separation, active, review, excluded, attached, profile, plans, partBounds, original;
 function palette({ limit, threshold, protectedColors }) {
   separation = limit ? printPalette(result, limit, threshold, protectedColors) : null;
@@ -102,6 +105,8 @@ self.onmessage = async ({ data }) => {
       return;
     }
     if (data.scan) {
+      const measured = measurements.get(active.verts);
+      const report = measured?.faces === active.faces && measured.target === data.target ? measured : null;
       self.postMessage({
         diagnostic:
           data.scan === 'tips'
@@ -110,7 +115,7 @@ self.onmessage = async ({ data }) => {
               ? { reference: original, mode: 'original' }
               : data.scan === 'deviation'
                 ? deviation(active, original)
-                : await diagnose(active, data.scan, data.target),
+                : await diagnose(active, data.scan, data.target, report),
       });
       return;
     }
@@ -150,7 +155,7 @@ self.onmessage = async ({ data }) => {
       cutFaces = 0,
       contactCount = null,
       cleanup;
-    // Visibility and smoothing changes share an immutable assembly. Retain
+    // Visibility and geometry settings share an immutable assembly. Retain
     // at most two small results, e.g. the plain and 4x versions for comparison.
     if (!data.visibility && !data.reuseBase) sourceParts = data.parts;
     if (data.visibility) data.parts = sourceParts.map((p, i) => ({ ...p, visible: data.visibility[i] }));
@@ -327,6 +332,7 @@ self.onmessage = async ({ data }) => {
           }
           const reference = result,
             parents = track || multi ? [] : null;
+          if (data.reinforce) prepareWallWorkers(result.faces.length / 3, !data.levels);
           result = await repair(
             result,
             length,
@@ -349,10 +355,10 @@ self.onmessage = async ({ data }) => {
                 ? 'Texture cuts added ' + result.cutFaces + ' faces'
                 : 'No printable texture cutouts found',
             );
-          if (data.reinforce && data.fix) prepareWallWorkers(result.faces.length / 3);
+          const workspace = {};
           let checked;
           if (data.fix) {
-            const { mesh, check, before } = fixCrossings(result);
+            const { mesh, check, before } = fixCrossings(result, undefined, workspace);
             result = mesh;
             checked = check;
             changes.push(
@@ -362,7 +368,17 @@ self.onmessage = async ({ data }) => {
             );
           }
           if (data.reinforce) {
-            const { mesh, moved } = await reinforce(result, data.target, checked);
+            const { mesh, moved, report, translated } = await reinforce(
+              result,
+              data.target,
+              checked,
+              workspace,
+            );
+            // Re-grounding rounds positions to float32 after the last scan.
+            if (!translated) {
+              const { values, thin, thinArea, unknown, target } = report;
+              measurements.set(mesh.verts, { faces: mesh.faces, values, thin, thinArea, unknown, target });
+            }
             result = mesh;
             changes.push(
               moved ? 'Reinforced ' + moved + ' vertices' : 'No suitable local reinforcement found',

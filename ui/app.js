@@ -1858,7 +1858,7 @@ function visibilityChanged() {
       false,
     );
   }
-  processMesh(false, { visibilityOnly: true });
+  processMesh(false, { reuseSource: true });
 }
 function syncStudio() {
   const visible = parts.filter((p) => p.visible);
@@ -2293,7 +2293,7 @@ function restoreProfile() {
 }
 $('printProfile').onchange = $('resetProfile').onclick = () => {
   applySettings(defaults(preset, $('printProfile').value, nozzle));
-  processMesh();
+  processMesh(false, { refreshMaps: true });
 };
 const reading = (id) => {
   const field = $(id);
@@ -2453,7 +2453,7 @@ $('advanced').ontoggle = () => {
 };
 $('target').onchange = () => {
   updatePrintProfile();
-  if ($('reinforce').checked) processMesh();
+  if ($('reinforce').checked) processMesh(false, { reuseSource: true });
   else if (['walls', 'tips'].includes($('overlay').value)) scan();
 };
 $('nozzle').onchange = () => {
@@ -2461,7 +2461,7 @@ $('nozzle').onchange = () => {
   const next = Number($('nozzle').value);
   applySettings(changeNozzle(name, settings, nozzle, next));
   nozzle = next;
-  processMesh();
+  processMesh(false, { refreshMaps: true });
 };
 $('cancel').onclick = () => {
   worker?.terminate();
@@ -2498,17 +2498,21 @@ function processMesh(
     quiet = false,
     baseOnly = false,
     detailOnly = false,
-    visibilityOnly = false,
-    smoothingOnly = false,
+    reuseSource = false,
+    refreshMaps = false,
     studioView,
   } = {},
 ) {
   view?.clearSelection();
-  const sameSource = !!((visibilityOnly || smoothingOnly) && ready && !busy && worker);
+  // An idle print worker can keep its wall helpers between edits. Texture
+  // changes still need new part maps. Never reuse a busy or cancelled job.
+  const idle = !!(ready && !busy && worker);
+  const sameSource = reuseSource && idle;
   $('repairRow').hidden = printing();
-  const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
-  const reuseDetail = !!(detailOnly && ready && !busy && worker && printing());
-  if (!reuseBase && !reuseDetail && !sameSource) worker?.terminate();
+  const reuseBase = baseOnly && idle && printing();
+  const reuseDetail = detailOnly && idle && printing();
+  const keepWorker = reuseBase || reuseDetail || sameSource || (refreshMaps && idle);
+  if (!keepWorker) worker?.terminate();
   planIndex = currentMesh = null;
   pieces.reset();
   sourceFaces = null;
@@ -2630,7 +2634,7 @@ function processMesh(
   block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…', quiet);
   if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
-  if (!reuseBase && !reuseDetail && !sameSource)
+  if (!keepWorker)
     worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
@@ -2942,7 +2946,8 @@ for (const id of [
   $(id).onchange = () =>
     processMesh(id === 'length', {
       detailOnly: id === 'texturePitch',
-      smoothingOnly: id === 'levels' || id === 'smoothMethod',
+      refreshMaps: id === 'cutouts',
+      reuseSource: id !== 'texturePitch' && id !== 'cutouts',
     });
 for (const id of [
   'wrap',

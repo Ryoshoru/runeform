@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { faceNormal } from './wallProbes.js';
 import { wallScans } from './wallPool.js';
 import { bounds } from './geometry.js';
 import { crossings, spatial } from './intersections.js';
@@ -9,30 +10,32 @@ export function triangles({ verts, faces }) {
     a = new Vector3(),
     b = new Vector3();
   for (let i = 0; i < faces.length; i += 3) {
-    a.fromArray(verts, 3 * faces[i]);
-    b.fromArray(verts, 3 * faces[i + 1]).sub(a);
-    const n = new Vector3()
-      .fromArray(verts, 3 * faces[i + 2])
-      .sub(a)
-      .cross(b)
-      .negate();
+    const n = faceNormal(new Vector3(), a, b, verts, faces, i);
     areas.push(n.length() / 2);
     normals.push(n.normalize());
   }
   return { normals, areas };
 }
 
-export async function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh), protectedFaces) {
+export async function walls(
+  mesh,
+  target,
+  tree = spatial(mesh),
+  info = triangles(mesh),
+  protectedFaces,
+  session,
+) {
   if (!(target >= 0.1 && target <= 5)) throw Error('Wall target must be 0.1–5 mm.');
   const { verts, faces } = mesh;
   const { normals, areas } = info;
-  // Preserve the full JS precision of the original normals in helper workers.
+  // Both lanes use the same double-precision normal calculation.
   const packed = new Float64Array(faces.length);
   for (let i = 0; i < normals.length; i++) normals[i].toArray(packed, 3 * i);
   const epsilon = Math.max(...bounds(verts).size) * 1e-6;
   const results = await wallScans(
     { verts, faces, normals: packed, target, epsilon, protect: !!protectedFaces },
     tree,
+    session,
   );
   const { values, opposite } = results[0];
   let thin = 0,
@@ -41,9 +44,12 @@ export async function walls(mesh, target, tree = spatial(mesh), info = triangles
   // Sum in the original order, independent of parallelism and completion
   // order. A ray can protect an opposite face owned by any other worker.
   for (let i = 0; i < normals.length; i++) {
-    const source = results[i % results.length];
-    values[i] = source.values[i];
-    opposite[i] = source.opposite[i];
+    const lane = i % results.length;
+    if (lane) {
+      const slot = (i - lane) / results.length;
+      values[i] = results[lane].values[slot];
+      opposite[i] = results[lane].opposite[slot];
+    }
     if (protectedFaces) for (const result of results) protectedFaces[i] |= result.protectedFaces[i];
     if (values[i] < 0) unknown++;
     else if (values[i] + 0.0001 < target) {
@@ -56,7 +62,7 @@ export async function walls(mesh, target, tree = spatial(mesh), info = triangles
 
 // Compare the proposal against the previous mesh. Roll back vertices of
 // collapsed/flipped faces and new crossing pairs until the edit is local.
-function guarded(mesh, verts, initial, old) {
+function guarded(mesh, verts, initial, old, workspace) {
   const { faces, verts: src } = mesh;
   const a = new Vector3(),
     b = new Vector3(),
@@ -70,12 +76,16 @@ function guarded(mesh, verts, initial, old) {
       for (let k = v; k < v + 3; k++) verts[k] = src[k];
     }
   }
-  // Rollback only changes positions. Refit the same candidate tree while
-  // testing the proposal, then preserve canonical pair order on acceptance.
   const original = { verts: src, pairs: initial.pairs };
-  let tree,
+  let tree = workspace.tree,
     snapshot,
     previous = original;
+  // Only provisional queries can use an earlier partition. Refit its
+  // bounds to the current positions and rebuild before committing any
+  // order-sensitive pairs or using the tree for wall ray ties.
+  if (tree) tree.geometry.attributes.position.array = verts;
+  workspace.tree = null;
+  const refitted = !!tree;
   for (let pass = 0; pass < 8; pass++) {
     // Evaluate the entire proposal before rolling anything back. Otherwise
     // adjacent faces would see different proposals depending on face order.
@@ -100,11 +110,13 @@ function guarded(mesh, verts, initial, old) {
     if (!rejected.length && !conflicts.length) {
       // The final list must have the same ordering as a fresh query
       // against the original. This matters for equal-cost repairs.
-      if (pass && check.pairs.length > 1) {
-        const ordered = crossings(candidate, false, original);
+      if ((pass || refitted) && check.pairs.length > 1) {
+        workspace.tree = spatial(candidate);
+        const ordered = crossings(candidate, false, original, workspace.tree);
         if (!ordered.complete || ordered.pairs.some(([a, b]) => !known.has(a + ':' + b))) break;
         return { mesh: candidate, check: ordered };
       }
+      if (!pass && !refitted) workspace.tree = tree;
       return { mesh: candidate, check };
     }
     // Only vertices restored since the last scan can change its answer.
@@ -139,7 +151,11 @@ function move(mesh, deltas, limit, expand = false) {
   return output;
 }
 
-export function fixCrossings(mesh, check = crossings(mesh)) {
+export function fixCrossings(mesh, check, workspace = {}) {
+  if (!check) {
+    workspace.tree = spatial(mesh);
+    check = crossings(mesh, false, null, workspace.tree);
+  }
   const before = check.pairs.length;
   if (!check.complete) return { mesh, check, before };
   const { faces } = mesh;
@@ -196,7 +212,7 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
           if (!deltas.has(v) || deltas.get(v).lengthSq() < d.lengthSq()) deltas.set(v, d);
         }
     }
-    const result = guarded(mesh, move(mesh, deltas, limit), check, info);
+    const result = guarded(mesh, move(mesh, deltas, limit), check, info, workspace);
     if (result.check.pairs.length >= check.pairs.length) break;
     ({ mesh, check } = result);
   }
@@ -226,21 +242,27 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
       d.divideScalar(weights.get(id))
         .sub(tmp.fromArray(verts, 3 * id))
         .multiplyScalar(0.45);
-    const result = guarded(mesh, move(mesh, deltas, limit), check, info);
+    const result = guarded(mesh, move(mesh, deltas, limit), check, info, workspace);
     if (result.check.pairs.length < check.pairs.length) ({ mesh, check } = result);
     else if (both) break; // Repeating the identical proposal cannot help.
   }
   return { mesh, check, before };
 }
 
-export async function reinforce(mesh, target, check = crossings(mesh)) {
+export async function reinforce(mesh, target, check, workspace = {}) {
+  // A rejected improvement can leave a tree belonging to a discarded candidate.
+  const tree = workspace.tree;
+  if (tree?.geometry.attributes.position.array !== mesh.verts || tree.geometry.index.array !== mesh.faces)
+    workspace.tree = spatial(mesh);
+  check ??= crossings(mesh, false, null, workspace.tree);
   if (!check.complete)
     throw Error('Too many potential intersections for reinforcement. Reduce mesh smoothing.');
   const { faces } = mesh,
     info = triangles(mesh),
     { normals, areas } = info;
   const protectedFaces = new Uint8Array(normals.length);
-  const report = await walls(mesh, target, undefined, info, protectedFaces);
+  const session = Symbol();
+  const report = await walls(mesh, target, workspace.tree, info, protectedFaces, session);
   const deltas = new Map(),
     weight = new Map(),
     deficit = new Float32Array(normals.length);
@@ -279,9 +301,9 @@ export async function reinforce(mesh, target, check = crossings(mesh)) {
       if (Math.abs(shift.dot(normals[i])) > 0.00001) candidate.set(mesh.verts.subarray(j, j + 3), j);
     }
   }
-  const result = guarded(mesh, candidate, check, info);
+  const result = guarded(mesh, candidate, check, info, workspace);
   if (result.mesh === mesh) return { mesh, check, moved: 0, report };
-  const after = await walls(result.mesh, target);
+  const after = await walls(result.mesh, target, workspace.tree ?? undefined, undefined, undefined, session);
   // Compare the same material patches at their original area. Increasing
   // a thin wall's thickness can increase its area while it is still thin.
   // Ignore missing samples and cap improvements at the target.
@@ -307,6 +329,7 @@ export async function reinforce(mesh, target, check = crossings(mesh)) {
       if (!translated.complete || translated.pairs.some((pair) => !known.has(pair.join('/'))))
         return { mesh, check, moved: 0, report };
       result.check = translated;
+      return { ...result, moved, report: after, translated: true };
     }
   }
   return { ...result, moved, report: after };

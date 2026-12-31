@@ -31,6 +31,19 @@ export function wallRay({ verts, faces }, { boxes, index, right, count, triangle
     a = new Vector3(),
     b = new Vector3(),
     c = new Vector3();
+  // Multiple rays visit each leaf. Resolve its corners once in BVH
+  // order, with one Vector3 per vertex. Cap this scratch space per lane.
+  const corners = faces.length <= 240000 ? new Array(faces.length) : null;
+  if (corners) {
+    const points = new Array(verts.length / 3);
+    for (let j = 0; j < triangles.length; j++) {
+      const k = 3 * triangles[j];
+      for (let i = 0; i < 3; i++) {
+        const v = faces[k + i];
+        corners[j * 3 + i] = points[v] ??= new Vector3().fromArray(verts, 3 * v);
+      }
+    }
+  }
   const closest = { faceIndex: -1, distance: Infinity };
   // Reuse the slab directions across every box visited by the ray.
   let ix, iy, iz, x, y, z;
@@ -63,11 +76,16 @@ export function wallRay({ verts, faces }, { boxes, index, right, count, triangle
       return;
     }
     for (let j = start; j < start + count[node]; j++) {
-      const k = 3 * triangles[j];
-      a.fromArray(verts, 3 * faces[k]);
-      b.fromArray(verts, 3 * faces[k + 1]);
-      c.fromArray(verts, 3 * faces[k + 2]);
-      if (!ray.intersectTriangle(a, b, c, false, point)) continue;
+      if (corners) {
+        const k = 3 * j;
+        if (!ray.intersectTriangle(corners[k], corners[k + 1], corners[k + 2], false, point)) continue;
+      } else {
+        const k = 3 * triangles[j];
+        a.fromArray(verts, 3 * faces[k]);
+        b.fromArray(verts, 3 * faces[k + 1]);
+        c.fromArray(verts, 3 * faces[k + 2]);
+        if (!ray.intersectTriangle(a, b, c, false, point)) continue;
+      }
       const distance = ray.origin.distanceTo(point);
       if (distance >= near && distance < closest.distance) {
         closest.distance = distance;

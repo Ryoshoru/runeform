@@ -2,6 +2,8 @@ import { wallTree } from './wallRay.js';
 import { probeWalls } from './wallProbes.js';
 
 const helpers = [];
+// Keep the module warm between print edits without holding it for an idle tab.
+const idleMs = 60000;
 let busy = false,
   disabled = false,
   idleTimer;
@@ -24,10 +26,13 @@ function disable() {
   close();
 }
 
-// Load the helper module during crossing repair. Also called on demand
-// for wall diagnostics that have no preceding repair.
-export function prepareWallWorkers(faces) {
-  const count = helperCount(faces, globalThis.navigator?.hardwareConcurrency);
+// Overlap startup with repair. For a medium unsmoothed preview warm
+// at most one helper if the next 4x edit would need it. Never dispatch
+// a scan below the normal threshold.
+export function prepareWallWorkers(faces, preview = false) {
+  const cores = globalThis.navigator?.hardwareConcurrency;
+  const count =
+    helperCount(faces, cores) || (preview && faces >= 8000 ? Math.min(1, helperCount(faces * 4, cores)) : 0);
   if (!count || busy || disabled || typeof Worker === 'undefined') return 0;
   clearTimeout(idleTimer);
   try {
@@ -39,7 +44,7 @@ export function prepareWallWorkers(faces) {
       };
       helpers.push(helper);
     }
-    idleTimer = setTimeout(close, 15000);
+    idleTimer = setTimeout(close, idleMs);
     return count;
   } catch {
     disable();
@@ -47,7 +52,7 @@ export function prepareWallWorkers(faces) {
   }
 }
 
-function dispatch(helper, job, tree, lane) {
+function dispatch(helper, job, tree, lane, session) {
   return new Promise((resolve, reject) => {
     helper.onmessage = ({ data }) => {
       helper.onmessage = helper.onmessageerror = helper.onerror = null;
@@ -58,13 +63,21 @@ function dispatch(helper, job, tree, lane) {
       error.preventDefault();
       reject(error);
     };
-    // Structured clone keeps the live print buffers attached. GitHub Pages
-    // does not require cross-origin isolation or SharedArrayBuffer.
-    helper.postMessage({ job, tree, lane });
+    // Reinforcement changes positions only. Reuse indices exclusively
+    // within that pair of scans. A different job (even on the same typed
+    // array) or a replacement worker always gets fresh topology.
+    const reuse = session && helper.session === session;
+    helper.session = reuse ? undefined : session;
+    helper.postMessage({
+      job: { ...job, faces: reuse ? null : job.faces, normals: undefined },
+      tree,
+      lane,
+      retain: !!session && !reuse,
+    });
   });
 }
 
-export async function wallScans(input, source) {
+export async function wallScans(input, source, session) {
   const tree = wallTree(source, input.faces.length / 3);
   const count = prepareWallWorkers(input.faces.length / 3);
   const serial = () => [probeWalls({ ...input, lanes: 1 }, tree, 0)];
@@ -75,7 +88,7 @@ export async function wallScans(input, source) {
   let timeout;
   try {
     const job = { ...input, lanes: count + 1 };
-    const pending = helpers.slice(0, count).map((w, i) => dispatch(w, job, tree, i + 1));
+    const pending = helpers.slice(0, count).map((w, i) => dispatch(w, job, tree, i + 1, session));
     // The existing print worker always performs its share.
     const local = probeWalls(job, tree, 0);
     const remote = await Promise.race([
@@ -84,7 +97,7 @@ export async function wallScans(input, source) {
         timeout = setTimeout(() => reject(Error('Wall worker timeout')), 60000);
       }),
     ]);
-    idleTimer = setTimeout(close, 15000);
+    idleTimer = setTimeout(close, idleMs);
     return [local, ...remote];
   } catch {
     // A blocked nested worker or a failed download must never leave a

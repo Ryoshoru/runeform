@@ -2,7 +2,7 @@
 
 **Priorities.** Shorten the first model load, reuse print preparation when only the colour output changes, and speed up automatic cuts and local repair. Keep geometry validation in the export path. Assembly identification and long sculpt sessions are addressed in this change.
 
-See the [parallel wall measurements](#parallel-wall-measurements-against-ca92611), [4× smoothing and viewport benchmarks](#smoothing-and-interactive-tools-against-64ffbb6) and the [earlier benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
+See the [equipped player retest](#reusing-wall-workers-on-an-equipped-player), [parallel wall measurements](#parallel-wall-measurements-against-ca92611), [4× smoothing and viewport benchmarks](#smoothing-and-interactive-tools-against-64ffbb6) and the [earlier benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
 
 ## What was measured
 
@@ -172,7 +172,7 @@ python tests/profile-interactions.py http://127.0.0.1:8080/ /tmp/current
 
 Compared with [the previous release](https://github.com/Ryoshoru/runeform/commit/ca9261155eeea039bf2759f4330a6b26928eb27c), wall inspection and the before and after checks for reinforcement now share the work across browser workers. The print worker builds one spatial index and packs it in traversal order. Helpers receive private copies of the triangle data, index and double-precision normals. Each worker tests four points on its assigned faces against the **entire** mesh. Any worker can protect a face assigned to another worker. Runeform combines all protection flags and sums thin areas in the original face order before making repair decisions.
 
-The dragon used two helpers and the player one, in addition to the existing print worker. Runeform uses up to three helpers, leaves one logical core for the interface and limits copies for large meshes. It scans locally below 16,000 faces, above 250,000 faces or with fewer than three reported logical cores. Helpers expire after 15 seconds of inactivity. If a helper fails, the print worker discards partial results and reruns the complete scan locally. The app caches the helper module for offline use.
+The dragon used two helpers and the player one, in addition to the existing print worker. Runeform uses up to three helpers, leaves one logical core for the interface and limits copies for large meshes. It scans locally below 16,000 faces, above 250,000 faces or with fewer than three reported logical cores. That version expired helpers after 15 seconds of inactivity. If a helper fails, the print worker discards partial results and reruns the complete scan locally. The app caches the helper module for offline use.
 
 ### Chromium results
 
@@ -203,6 +203,49 @@ Use the captured inputs described above, optionally including a player. Build bo
 python tests/compare-walls.py ../runeform-baseline/site /tmp/runeform-inputs
 python tests/compare-walls.py ../runeform-baseline/site /tmp/runeform-inputs --switch
 node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --walls --exports
+```
+
+## Reusing wall workers on an equipped player
+
+I replayed a 40 mm RS3 player from snapshot 2802 in Chromium 158 on a shared host reporting nine logical cores. The 4× mesh had 36,592 faces with Preserve points, SLA Reinforced, a 0.7 mm wall target, no base and no texture refinement. The comparison used the same saved input across the [sequential build](https://github.com/Ryoshoru/runeform/commit/ca9261155eeea039bf2759f4330a6b26928eb27c), [first parallel build](https://github.com/Ryoshoru/runeform/commit/96a2f302ddef03d7da15035294e3e65c0ac5556b) and this revision.
+
+The original parallel code already kept its print worker across smoothing changes. The smaller preview ran locally, so the first 4× scan could still start a cold helper. In two diagnostic runs the print worker waited 403–422 ms for that first reply after finishing its own rays. Sending each request took 3–18 ms synchronously. Waiting includes scheduling and execution on the other thread. The two scans also repeated vertex lookups for each candidate triangle.
+
+- Load helpers during repair and keep them available for 60 seconds of inactivity. Medium reinforced previews can warm one helper for a subsequent 4× edit. Busy jobs still cancel on replacement.
+- Send the face indices once per reinforcement pair, derive double-precision normals locally and return only each helper's distance and opposite-face samples. Keep the full protection mask for hits crossing worker boundaries. The player's two requests fell from 4,178,192 to 1,982,672 bytes of typed-array inputs (−53%).
+- Resolve corners once per scan up to 80,000 faces per worker. Refit spatial bounds for provisional edits and preserve the original pair and ray tie order when accepting a result.
+- Reuse the verified wall report only for the same worker-owned positions, indices and target. Skip reuse after a translation to the print bed. A different target forces a fresh measurement.
+
+### Equipped player timings
+
+The switch test starts a new print worker, prepares the unsmoothed model and times the first change to 4×. Six rounds cover every order of the three builds. Each scan is a separate request. Times are median milliseconds including messaging, excluding downloads, the print worker module import and viewport rendering. Shared CPU load varied between runs.
+
+| Operation | Sequential | First parallel | Updated |
+| --- | ---: | ---: | ---: |
+| Initial preparation with smoothing off | 2,454 | 2,375.5 | 2,617 |
+| Switch to 4× | 6,594.5 | 5,503 | 5,439 |
+| Show walls at the same target | 998.5 | 679.5 | 5 |
+| Switch and show walls together | 7,486.5 | 6,320 | 5,463 |
+| Scan again at 0.71 mm | 937 | 653.5 | 598 |
+
+The combined row takes the median of each run's total. The updated switch beat the sequential build in all six rounds and the first parallel build in four. The median switch improved 17.5% over sequential, but only 1.2% over the first parallel build, which is within the observed variation. The previously observed slowdown varied by run. Including the initial preview, the median time through the 4× result was 8,971 ms sequential, 7,782 ms first parallel and 8,102 ms updated. The clearest gain came when opening the wall overlay. A preliminary trial reducing messages and reusing workers without the corner cache still took 5,707 ms versus 5,379 ms sequential. The trials had different CPU loads and do not isolate the effect of any single change.
+
+Three fresh 4× preparations with no unsmoothed preview took 7,293 ms sequential and 6,460 ms updated. In a separate three-pair SLA Solid control the switch took 1,531 ms sequential and 1,694 ms updated. Solid sent zero helper requests during preparation. A follow-up isolated preparation without either diagnostic, with all six build orders. Its medians were 1,218.5 ms sequential, 1,142.5 ms first parallel and 1,185 ms updated. The updated times ranged from 943 to 2,449 ms. These controls show no consistent change for plain Solid.
+
+### Geometry verification
+
+The timed runs preceded a compatibility check for open tabs using the old helper protocol. The new protocol still returns compact arrays. The browser compared positions, index order, colours, both wall overlays and aggregate counts exactly. A second target forced real worker replies to guard against accidental cache hits and silent fallback. The Node replay also compared the complete worker responses, opposite-face IDs, protection masks, STL bytes and all decompressed 3MF entries. ZIP timestamps were excluded. The 13 broader export cases also matched. In the editor, cycling 4× off and on and changing the figure size to 43 mm and back to 40 mm restored the exact original 3MF entries. An additional local check on 80 seeded sets of overlapping boxes matched the sequential crossing order, repair, reinforcement and reports, including 48 translations to bed height. These comparisons cover the tested inputs, without claiming equivalence for every possible mesh.
+
+### Reproduce the comparison
+
+Use the capture commands above and build each revision with its locked dependencies. Keep private captures outside the repository.
+
+```sh
+python tests/compare-walls.py ../sequential/site /tmp/runeform-inputs --only player --parallel ../parallel/site --switch --rounds 6
+python tests/compare-walls.py ../sequential/site /tmp/runeform-inputs --only player --rounds 3
+python tests/compare-walls.py ../sequential/site /tmp/runeform-inputs --only player --switch --solid --rounds 3
+python tests/compare-walls.py ../sequential/site /tmp/runeform-inputs --only player --parallel ../parallel/site --switch --solid --prepare-only --rounds 6
+node tests/compare-geometry.mjs ../sequential /tmp/runeform-inputs 1 --walls --exports
 ```
 
 ## Original recommendations and remaining work

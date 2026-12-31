@@ -23,14 +23,18 @@ export function crossings(
 ) {
   // A pair of untouched triangles has exactly the same intersection as
   // before. During a local edit only query triangles whose vertices moved.
-  let dirty = null;
+  let dirty = null,
+    changes = 0;
   if (previous) {
     dirty = new Uint8Array(faces.length / 3);
     const old = previous.verts;
     for (let i = 0; i < faces.length; i++) {
       const v = 3 * faces[i];
-      if (verts[v] !== old[v] || verts[v + 1] !== old[v + 1] || verts[v + 2] !== old[v + 2])
+      if (verts[v] !== old[v] || verts[v + 1] !== old[v + 1] || verts[v + 2] !== old[v + 2]) {
         dirty[Math.floor(i / 3)] = 1;
+        changes++;
+        i += 2 - (i % 3);
+      }
     }
   }
   const pairs = previous ? previous.pairs.filter(([a, b]) => !dirty[a] && !dirty[b]) : [];
@@ -110,10 +114,14 @@ export function crossings(
       return false;
     },
   };
-  // For a full scan, flatten the public depth-first traversal once.
+  // Flatten the depth-first traversal for full scans and edits touching
+  // over 2.5% of faces. Small rollbacks cost less with direct shapecasts.
   // Skip a disjoint subtree in one step without constructing per-query
   // Box3 objects. Visit leaves in the same order as shapecast.
-  const scan = !first && !previous ? boxQuery(tree, box, query.intersectsRange) : () => tree.shapecast(query);
+  const scan =
+    !first && tree.traverse && (!previous || changes > faces.length / 120)
+      ? boxQuery(tree, box, query.intersectsRange)
+      : () => tree.shapecast(query);
   for (; left < faces.length; left += 3) {
     if (dirty && !dirty[left / 3]) continue;
     box.makeEmpty();
