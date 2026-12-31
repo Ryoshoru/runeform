@@ -143,6 +143,7 @@ export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = 
   if (mesh.colors.length > 240000) throw Error('Reduce smoothing before adding texture detail.');
   let current = mesh,
     labels = Uint32Array.from(mesh.colors, (_, i) => i),
+    settled,
     limited = false;
   const budget = 280000;
   const triangles = new Map();
@@ -163,6 +164,9 @@ export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = 
       for (let j = 0; j < 3; j++) verts.push((verts[3 * a + j] + verts[3 * b + j]) / 2);
     };
     for (let f = 0; f < colors.length; f++) {
+      // An unchanged face has the same source, samples and edge lengths.
+      // It still participates in conforming splits from its neighbours.
+      if (settled?.[f]) continue;
       const label = labels[f],
         parent = parents[label],
         texture = sources.get(parent);
@@ -209,6 +213,7 @@ export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = 
       current = { ...current, colors };
       break;
     }
+    settled = new Uint8Array(colors.length + 2 * mids.size);
     const next = [],
       paint = [],
       ids = [];
@@ -222,6 +227,7 @@ export function refinePrint(mesh, reference, sources, parents, pitch, cutouts = 
       const m = v.map((a, j) => mids.get(edge(a, v[(j + 1) % 3])));
       const n = m.filter((x) => x != null).length;
       if (!n) {
+        settled[ids.length] = 1;
         emit(...v);
         continue;
       }

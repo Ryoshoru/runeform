@@ -1,6 +1,6 @@
 import { Matrix4, Vector3 } from 'three';
 import { getKernel } from './base.js';
-import { inspect } from './geometry.js';
+import { expandFaces, inspect } from './geometry.js';
 import { bridgeSurface, nearestBridge, anchoredPillar, validBridges } from './bridge.js';
 import { findPieces, selectPieces } from './pieces.js';
 
@@ -15,7 +15,7 @@ export async function withSolid(mesh, operation) {
     return object;
   }
   const id = Manifold.reserveIDs(1);
-  function output(body, tint) {
+  function output(body, tint, single = false) {
     const out = body.getMesh();
     const sourceFaces = new Uint32Array(out.triVerts.length / 3);
     for (let k = 0; k < out.runOriginalID.length; k++) {
@@ -26,12 +26,9 @@ export async function withSolid(mesh, operation) {
         sourceFaces[f] = mapped;
       }
     }
-    const xyz = Float32Array.from(
-      { length: out.triVerts.length * 3 },
-      (_, i) => out.vertProperties[3 * out.triVerts[Math.floor(i / 3)] + (i % 3)],
-    );
+    const xyz = expandFaces(out.vertProperties, out.triVerts);
     const result = inspect(xyz);
-    if (result.open || result.bad || (result.shells > 1 && findPieces(result).items.length > 1))
+    if (result.open || result.bad || (result.shells > 1 && (single || findPieces(result).items.length > 1)))
       throw Error('The operation would leave disconnected or invalid edges.');
     return { ...result, sourceFaces };
   }

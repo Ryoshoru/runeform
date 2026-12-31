@@ -15,7 +15,12 @@ export function crosses(mesh) {
   return result.complete ? result.pairs.length > 0 : null;
 }
 
-export function crossings({ verts, faces }, first = false, previous = null) {
+export function crossings(
+  { verts, faces },
+  first = false,
+  previous = null,
+  tree = spatial({ verts, faces }),
+) {
   // A pair of untouched triangles has exactly the same intersection as
   // before. During a local edit only query triangles whose vertices moved.
   let dirty = null;
@@ -29,7 +34,6 @@ export function crossings({ verts, faces }, first = false, previous = null) {
     }
   }
   const pairs = previous ? previous.pairs.filter(([a, b]) => !dirty[a] && !dirty[b]) : [];
-  const tree = spatial({ verts, faces });
   const box = new Box3(),
     tmp = new Vector3();
   const ray = new Ray(),

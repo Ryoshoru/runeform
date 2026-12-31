@@ -54,7 +54,7 @@ function actor(source, p, model, rig, preview) {
 
 export function createApi(open, snapshots, local = null, lookup = null) {
   let active, loading, list;
-  async function request(endpoint, params = {}) {
+  async function request(endpoint, params = {}, build) {
     if (endpoint === 'sources') {
       loading ??= snapshots().catch((e) => {
         loading = null;
@@ -228,6 +228,14 @@ export function createApi(open, snapshots, local = null, lookup = null) {
         return inventoryIcon(parts, angles);
       });
     }
+    if (
+      build &&
+      endpoint === 'model' &&
+      kind === 'npc' &&
+      p.get('extra') === '0' &&
+      source.storage?.primaryNpc
+    )
+      return source.storage.primaryNpc(snapshot, +id, +v, build, read);
     return read();
   }
   return { request, close: () => active?.close?.() };

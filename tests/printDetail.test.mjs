@@ -78,7 +78,22 @@ test('projected print textures survive marker filtering, repair, smoothing, fila
     limit: 3,
     detail: 0.4,
   };
+  const bare = { ...data, detail: 0, trackDetail: true };
+  const plain = await run({ ...bare, parts: [{ ...marked, layers: undefined, maps: undefined }] });
+  const reused = await run({ ...data, reuseDetail: true });
+  assert.deepEqual(await run({ ...bare, reuseDetail: true }), plain);
   const full = await run(data);
+  assert.deepEqual(reused, full);
+  const resized = { ...data, length: 16 };
+  const changed = await run({ ...resized, reuseDetail: true });
+  assert.deepEqual(changed, await run(resized));
+  const base = { shape: 'oval', height: 3, margin: 4, embed: 0.2, color: 0x556677, connect: true };
+  const display = { ...data, withReference: true, base };
+  await run({ ...bare, withReference: true, base });
+  const detailed = await run({ ...display, reuseDetail: true });
+  assert.deepEqual(await run({ ...display, parts: undefined, reuseBase: true }), detailed);
+  assert.deepEqual(await run(display), detailed);
+  await run(data);
   assert.equal(full.open + full.bad, 0);
   assert.equal(full.palette.length, 3);
   assert.ok(full.colors.length > 48);

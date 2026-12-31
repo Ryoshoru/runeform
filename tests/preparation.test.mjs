@@ -150,3 +150,20 @@ test('source texture runs retain alpha, wrapping and UVs through marker removal 
   assert.deepEqual([...r.geometry.attributes.uv.array.slice(0, 6)], [0, 0, 0.5, 0, 0, 0.5]);
   r.dispose();
 });
+
+test('wall ray agrees exactly with BVH first hits, including parallel rays and edge ties', async () => {
+  const { wallRay } = await import('../ui/wallRay.js');
+  const mesh = solid(new BoxGeometry(12, 12, 12, 8, 8, 8).toNonIndexed().attributes.position.array);
+  const tree = spatial(mesh);
+  const probe = wallRay(mesh, tree, 0.00001);
+  const ray = new Ray();
+  for (let i = 0; i < 3000; i++) {
+    ray.origin.set((i % 15) - 7, ((i % 37) - 18) / 3, ((i % 41) - 20) / 3);
+    if (i % 2) ray.direction.set(0, 0, 0).setComponent(i % 3, i % 5 ? 1 : -1);
+    else ray.direction.set(Math.sin(i), Math.cos(i), Math.cos(i * 1.6)).normalize();
+    const expected = tree.raycastFirst(ray, DoubleSide, 0.00001);
+    const actual = probe(ray);
+    assert.equal(actual?.faceIndex, expected?.faceIndex);
+    assert.equal(actual?.distance, expected?.distance);
+  }
+});

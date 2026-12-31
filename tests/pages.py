@@ -112,14 +112,23 @@ class Session:
         self.find("#studio").wait_for(state="hidden")
         self.ready()
         self.click('#presets [value="solid"]')
-        base, n, palette = model(self.download())
+        solid = self.download()
+        base, n, palette = model(solid)
         self.find("#texturePitch").select_option("0.4")
         self.ready()
         self.shot("wing-print")
-        pts, count, inks = model(self.download())
+        fine = self.download()
+        pts, count, inks = model(fine)
         self.report.update(solid=n, fine=count, colours=len(inks))
         require(count > n and len(inks) > len(palette), "No additional texture samples")
         require(base <= pts, "Colour refinement displaced existing vertices")
+        for pitch, expected in (("0", solid), ("0.4", fine)):
+            self.find("#texturePitch").select_option(pitch)
+            self.ready()
+            with ZipFile(io.BytesIO(expected)) as before, ZipFile(io.BytesIO(self.download())) as after:
+                path = "3D/3dmodel.model"
+                require(before.read(path) == after.read(path), f"Mesh changed after restoring detail {pitch}")
+        self.report["detail_roundtrip"] = True
         self.find("#cutouts").check()
         self.ready()
         self.shot("wing-cut")

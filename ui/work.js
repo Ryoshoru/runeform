@@ -161,6 +161,26 @@ self.onmessage = async ({ data }) => {
         data.cutouts,
         data.base,
       ]);
+    // Only the texture control may reuse a preparation. Other mesh edits
+    // replace this worker or rebuild its active visibility mask.
+    const recipe =
+      solid &&
+      data.parts &&
+      JSON.stringify([
+        preset,
+        length,
+        data.levels,
+        data.smoothMethod,
+        data.hideMarkers,
+        data.bakeEmblems,
+        data.wall,
+        data.cutouts,
+        data.fix,
+        data.reinforce,
+        data.target,
+        data.nozzle,
+        data.parts.map((p) => [p.visible, p.override]),
+      ]);
     if (!data.visibility) recent.clear();
     const cached = recent.get(mask);
     if (cached) {
@@ -187,6 +207,13 @@ self.onmessage = async ({ data }) => {
         if (!prepared || !solid) throw Error('Missing prepared figure. Reapply the print preset.');
         ({ result, original, partBounds, cutFaces } = prepared);
         changes = prepared.changes.slice();
+      } else if (data.reuseDetail && recipe && prepared?.surface?.recipe === recipe) {
+        const { surface, rest, keepPieces } = prepared;
+        ({ original, partBounds, cutFaces } = prepared);
+        result = surface.result;
+        changes = surface.changes.slice();
+        // Drop the previous refined mesh and any contacts keyed to it.
+        prepared = { surface, rest, keepPieces, original, partBounds, cutFaces };
       } else {
         prepared = null;
         const parts = data.hideMarkers ? data.parts.map(withoutMarkers) : data.parts;
@@ -221,8 +248,8 @@ self.onmessage = async ({ data }) => {
         const baked = data.bakeEmblems && bakeEmblems(data.parts, xyz, input, data.hideMarkers);
         const actors = solid && visible.some((p) => p.slot);
         const multi = new Set(visible.map((p) => p.group)).size > 1;
-        const kept =
-          multi || actors || (preset === 'clean' && !baked) || data.cutouts || data.detail ? [] : null;
+        const track = solid && (data.detail || data.trackDetail);
+        const kept = multi || actors || (preset === 'clean' && !baked) || data.cutouts || track ? [] : null;
         result =
           baked || preset !== 'raw'
             ? inspect(baked?.xyz ?? xyz, preset !== 'raw', baked?.colors ?? input, kept)
@@ -304,7 +331,7 @@ self.onmessage = async ({ data }) => {
             };
           }
           const reference = result,
-            parents = data.detail || multi ? [] : null;
+            parents = track || multi ? [] : null;
           result = await repair(
             result,
             length,
@@ -312,7 +339,7 @@ self.onmessage = async ({ data }) => {
             masks,
             (transform) => {
               followFit(transform);
-              if (data.detail) reference.verts = reference.verts.map(transform);
+              if (track) reference.verts = reference.verts.map(transform);
             },
             parents,
             player,
@@ -354,12 +381,41 @@ self.onmessage = async ({ data }) => {
 
           delete result.motionLimits;
           if (multi) result.owners = Int32Array.from(parents, (f) => reference.owners[f] ?? -1);
+          const restParts = data.parts.map(({ rest, ...part }) => (rest ? { ...part, xyz: rest } : part));
+          const rest = data.parts.some((p) => p.rest)
+            ? arrange(data.hideMarkers ? restParts.map(withoutMarkers) : restParts, length)
+            : xyz;
+          prepared = {
+            keepPieces: actors || multi,
+            surface: track
+              ? {
+                  recipe,
+                  result,
+                  changes: changes.slice(),
+                  reference,
+                  kept,
+                  parents,
+                  bakedParents: baked?.parents,
+                }
+              : null,
+            original,
+            partBounds,
+            cutFaces,
+            rest,
+          };
+        }
+      }
+      if (solid && !data.reuseBase) {
+        if (prepared.surface) {
+          const { reference, kept, parents, bakedParents } = prepared.surface;
+          // Bound retained face maps independently of the refinement budget.
+          if (reference.colors.length + result.colors.length + kept.length > 250000) prepared.surface = null;
           if (data.detail) {
             const textures = textureSources(
               data.parts,
               data.hideMarkers,
               kept,
-              baked?.parents,
+              bakedParents,
               data.smoothMethod === 'taubin' ? 0 : data.levels,
             );
             const before = result.colors.length;
@@ -371,20 +427,9 @@ self.onmessage = async ({ data }) => {
                 (result.limited ? ' · refinement limit reached' : ''),
             );
           }
-          const restParts = data.parts.map(({ rest, ...part }) => (rest ? { ...part, xyz: rest } : part));
-          const rest = data.parts.some((p) => p.rest)
-            ? arrange(data.hideMarkers ? restParts.map(withoutMarkers) : restParts, length)
-            : xyz;
-          prepared = {
-            keepPieces: actors || multi,
-            result,
-            original,
-            partBounds,
-            cutFaces,
-            changes: changes.slice(),
-            rest,
-          };
         }
+        prepared.result = result;
+        prepared.changes = changes.slice();
       }
       if (solid) {
         result = { ...result };

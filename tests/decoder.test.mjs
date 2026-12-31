@@ -52,3 +52,25 @@ test('legacy seam weights use the first active vertex across parts, leaving mode
   assert.deepEqual([...second.boneids.array], [0, 3, 7]);
   assert.deepEqual([...second.boneweights.array], [0, 70, 85]);
 });
+
+test('overlapping part reads keep model order, repeated IDs and empty-part filtering', async () => {
+  const { decodeParts } = await import('../src/models.js');
+  const indices = new BufferAttribute(new Uint16Array([0, 1, 2]), 1);
+  const pos = new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3);
+  let live = 0,
+    peak = 0;
+  const source = {
+    async mesh(id) {
+      peak = Math.max(peak, ++live);
+      await new Promise((resolve) => setTimeout(resolve, id === 1 ? 10 : 0));
+      live--;
+      return { meshes: id === 2 ? [] : [{ attributes: { pos }, indices }] };
+    },
+  };
+  const parts = await decodeParts(source, [1, 2, 3, 4, 5, 6, 1], {}, []);
+  assert.equal(peak, 4);
+  assert.deepEqual(
+    parts.map((p) => p.id),
+    [1, 3, 4, 5, 6, 1],
+  );
+});

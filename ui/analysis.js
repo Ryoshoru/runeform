@@ -1,4 +1,5 @@
-import { Ray, Vector3, DoubleSide } from 'three';
+import { Ray, Vector3 } from 'three';
+import { wallRay } from './wallRay.js';
 import { bounds } from './geometry.js';
 import { crossings, spatial } from './intersections.js';
 
@@ -40,6 +41,7 @@ export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)
   const values = new Float32Array(normals.length).fill(-1),
     opposite = new Int32Array(normals.length).fill(-1);
   const epsilon = Math.max(...bounds(verts).size) * 1e-6;
+  const first = wallRay(mesh, tree, epsilon);
   let thin = 0,
     unknown = 0,
     thinArea = 0;
@@ -50,7 +52,7 @@ export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)
     ray.direction.copy(normals[i]).negate();
     for (const [x, y, z] of points) {
       ray.origin.copy(a).multiplyScalar(x).addScaledVector(b, y).addScaledVector(c, z);
-      const hit = tree.raycastFirst(ray, DoubleSide, epsilon);
+      const hit = first(ray);
       if (!hit || hit.faceIndex === i || normals[hit.faceIndex].dot(ray.direction) < 0.35) continue;
       let adjacent = false;
       for (let j = 0; j < 3; j++)
@@ -76,9 +78,12 @@ export function walls(mesh, target, tree = spatial(mesh), info = triangles(mesh)
 
 // Compare the proposal against the previous mesh. Roll back vertices of
 // collapsed/flipped faces and new crossing pairs until the edit is local.
-function guarded(mesh, verts, initial) {
-  const { faces, verts: src } = mesh,
-    old = triangles(mesh);
+function guarded(mesh, verts, initial, old) {
+  const { faces, verts: src } = mesh;
+  const a = new Vector3(),
+    b = new Vector3(),
+    normal = new Vector3();
+  const changed = (v) => src[v] !== verts[v] || src[v + 1] !== verts[v + 1] || src[v + 2] !== verts[v + 2];
   const known = new Set(initial.pairs.map(([a, b]) => a + ':' + b));
   const candidate = { ...mesh, verts };
   function undo(i) {
@@ -88,16 +93,22 @@ function guarded(mesh, verts, initial) {
     }
   }
   for (let pass = 0; pass < 8; pass++) {
-    let invalid = false;
-    const next = triangles(candidate);
-    for (let i = 0; i < next.normals.length; i++)
-      if (
-        old.areas[i] > 0 &&
-        (next.areas[i] < old.areas[i] * 0.15 || next.normals[i].dot(old.normals[i]) < 0.35)
-      ) {
-        invalid = true;
-        undo(i);
-      }
+    // Evaluate the entire proposal before rolling anything back. Otherwise
+    // adjacent faces would see different proposals depending on face order.
+    const rejected = [];
+    for (let i = 0; i < old.normals.length; i++) {
+      const x = 3 * faces[3 * i],
+        y = 3 * faces[3 * i + 1],
+        z = 3 * faces[3 * i + 2];
+      if (!old.areas[i] || (!changed(x) && !changed(y) && !changed(z))) continue;
+      a.fromArray(verts, x);
+      b.fromArray(verts, y).sub(a);
+      normal.fromArray(verts, z).sub(a).cross(b).negate();
+      if (normal.length() / 2 < old.areas[i] * 0.15 || normal.normalize().dot(old.normals[i]) < 0.35)
+        rejected.push(i);
+    }
+    let invalid = rejected.length > 0;
+    for (const i of rejected) undo(i);
     const check = crossings(candidate, false, { verts: src, pairs: initial.pairs });
     if (!check.complete) break;
     for (const [a, b] of check.pairs)
@@ -139,7 +150,8 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
   // penetrating corners across the other face's plane. A shared vertex
   // must stay on the plane. Reject flips or newly created intersections.
   for (let pass = 0; pass < 3 && check.pairs.length; pass++) {
-    const { normals } = triangles(mesh),
+    const info = triangles(mesh),
+      { normals } = info,
       deltas = new Map(),
       tmp = new Vector3(),
       center = new Vector3();
@@ -186,7 +198,7 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
           if (!deltas.has(v) || deltas.get(v).lengthSq() < d.lengthSq()) deltas.set(v, d);
         }
     }
-    const result = guarded(mesh, move(mesh, deltas, limit), check);
+    const result = guarded(mesh, move(mesh, deltas, limit), check, info);
     if (result.check.pairs.length >= check.pairs.length) break;
     ({ mesh, check } = result);
   }
@@ -194,7 +206,8 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
   // pass includes both sides of any residual intersection.
   for (const both of [false, true, true]) {
     if (!check.pairs.length) break;
-    const { areas } = triangles(mesh),
+    const info = triangles(mesh),
+      { areas } = info,
       deltas = new Map(),
       { verts } = mesh;
     for (const [a, b] of check.pairs)
@@ -215,7 +228,7 @@ export function fixCrossings(mesh, check = crossings(mesh)) {
       d.divideScalar(weights.get(id))
         .sub(tmp.fromArray(verts, 3 * id))
         .multiplyScalar(0.45);
-    const result = guarded(mesh, move(mesh, deltas, limit), check);
+    const result = guarded(mesh, move(mesh, deltas, limit), check, info);
     if (result.check.pairs.length < check.pairs.length) ({ mesh, check } = result);
   }
   return { mesh, check, before };
@@ -268,7 +281,7 @@ export function reinforce(mesh, target, check = crossings(mesh)) {
         candidate.set(mesh.verts.subarray(j, j + 3), j);
     }
   }
-  const result = guarded(mesh, candidate, check);
+  const result = guarded(mesh, candidate, check, info);
   if (result.mesh === mesh) return { mesh, check, moved: 0, report };
   const after = walls(result.mesh, target);
   // Compare the same material patches at their original area. Increasing

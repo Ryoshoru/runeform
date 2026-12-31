@@ -158,11 +158,15 @@ function rank(mesh, colors, parts, settings, guards) {
   return choices.sort((a, b) => a.cost - b.cost);
 }
 
-export async function planSplit(mesh, colors, profile, parts = [], options = {}, guards = []) {
+export async function planSplit(mesh, colors, profile, parts = [], options = {}, guards = [], cache) {
   if (!profile || mesh.faces.length > 900000 || (mesh.shells > 1 && findPieces(mesh).items.length !== 1))
     throw Error('Choose a single connected print up to 300,000 triangles.');
-  const tree = spatial(mesh);
-  const original = crossings(mesh);
+  // SplitSession owns immutable targets. A recut still constructs and
+  // validates both new halves, but the uncut surface has not changed.
+  const entry = cache?.get(mesh) ?? { tree: spatial(mesh) };
+  cache?.set(mesh, entry);
+  const { tree } = entry;
+  const original = (entry.scan ??= crossings(mesh, false, null, tree));
   if (!original.complete) throw Error('Intersection scan incomplete. Reduce mesh smoothing to split.');
   function key(data, a, b) {
     const x = data.sourceFaces?.[a] ?? a,
@@ -182,7 +186,17 @@ export async function planSplit(mesh, colors, profile, parts = [], options = {},
     throw Error('Choose a cut between 1% and 99%.');
   const wall = Math.max(profile.sla ? 0.55 : 0.8, profile.wall, 2 * (profile.nozzle ?? 0));
   const plans = [];
-  const candidates = rank(mesh, colors, parts, { ...options, ...settings }, guards);
+  const plain = type === 'plain';
+  const reuse =
+    !manual &&
+    entry.colors === colors &&
+    entry.parts === parts &&
+    entry.plain === plain &&
+    (entry.guards === guards || (!entry.guards?.length && !guards.length));
+  const candidates = reuse
+    ? entry.candidates
+    : rank(mesh, colors, parts, { ...options, ...settings }, guards);
+  if (!manual) Object.assign(entry, { colors, parts, plain, guards, candidates });
   return withSolid(mesh, (tools) => {
     const { body, keep, output, releaseTools } = tools;
     const volume = body.volume();
@@ -246,7 +260,7 @@ export async function planSplit(mesh, colors, profile, parts = [], options = {},
           if (type === 'dowel') {
             male = keep(male.subtract(tool(-holeDepth, holeDepth + 0.5, clearance)));
             expected *= 2;
-            dowel = output(tool(-depth, 2 * depth), tint);
+            dowel = output(tool(-depth, 2 * depth), tint, true);
           } else {
             const peg = tool(-0.5, depth + 0.5);
             male = keep(male.add(peg));
@@ -255,7 +269,7 @@ export async function planSplit(mesh, colors, profile, parts = [], options = {},
         }
         const delta = volume - male.volume() - female.volume();
         if (Math.abs(delta - expected) > Math.max(0.005, Math.abs(expected) * 0.003)) continue;
-        const pair = [output(male, tint), output(female, tint)];
+        const pair = [output(male, tint, true), output(female, tint, true)];
         if (!pair.every(checked) || (dowel && !checked(dowel))) continue;
         const guard = { center: center.toArray(), radius: Math.hypot(depth + extra, r + clearance) + wall };
         const protectedAreas = type === 'plain' ? guards : [...guards, guard];

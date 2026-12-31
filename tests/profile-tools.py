@@ -6,6 +6,8 @@ from pages import Session, sync_playwright
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--url", default="http://127.0.0.1:8080/")
+parser.add_argument("--capture", type=Path, help="Write local comparison fixtures and exit.")
+parser.add_argument("--player", type=Path, help="Optional single-player project for --capture.")
 args = parser.parse_args()
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"),
@@ -15,13 +17,38 @@ with sync_playwright() as pw:
     page.add_init_script("""
         const send = Worker.prototype.postMessage;
         Worker.prototype.postMessage = function(data, ...rest) {
-          if (data.preset && data.parts && !window.recipe) window.recipe = structuredClone(data);
+          if (data.preset && data.parts && (!window.recipe || window.recordNext)) window.recipe = structuredClone(data);
           return send.call(this, data, ...rest);
         };
     """)
     page.goto(args.url, wait_until='domcontentloaded')
     session.ready()
     print("Snapshot", session.find("#source").input_value(), flush=True)
+    if args.capture:
+        args.capture.mkdir(parents=True, exist_ok=True)
+
+        def save(name):
+            encoded = page.evaluate("""() => JSON.stringify(window.recipe, (_, value) =>
+              ArrayBuffer.isView(value) ? {__type:value.constructor.name, data:Array.from(value)} : value)""")
+            (args.capture / (name + ".json")).write_text(encoded, encoding="utf-8")
+
+        save("raw")
+        page.evaluate("window.recordNext = true")
+        session.click("#presets [value=sla]")
+        session.find("#texturePitch").select_option("0.4")
+        session.ready()
+        save("dragon")
+        if args.player:
+            session.find("#projects").click()
+            session.find("#studio input[type=file]").set_input_files(args.player)
+            session.find("#studio").wait_for(state="hidden", timeout=120000)
+            session.ready()
+            session.find("#levels").select_option("0")
+            session.ready()
+            save("player")
+        browser.close()
+        raise SystemExit(0)
+
     page.on("console", lambda m: print(m.text, flush=True) if m.text.startswith("timing ") else None)
     page.evaluate("""async () => {
       const w = new Worker(new URL('./work.js',location.href), {type:'module'});

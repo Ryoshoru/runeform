@@ -104,3 +104,23 @@ test('the tolerance strip has five labelled sockets, matching samples and a flat
     }
   }
 });
+
+test('automatic connector edits match a fresh solve and only reuse the unchanged target', async () => {
+  const session = new SplitSession();
+  const parts = [];
+  const automatic = { ...options, axis: undefined, t: undefined };
+  await session.request(mesh, colors, profile, parts, { action: 'start', options: automatic });
+  const edited = { ...automatic, clearance: 0.25 };
+  const second = await session.request(mesh, colors, profile, parts, { action: 'edit', options: edited });
+  const fresh = new SplitSession();
+  assert.deepEqual(
+    second,
+    await fresh.request(mesh, colors, profile, parts, { action: 'start', options: edited }),
+  );
+  assert.deepEqual(session.plans, fresh.plans);
+  const other = box(25);
+  assert.deepEqual(
+    await session.request(other, colors, profile, parts, { action: 'start', options: edited }),
+    await new SplitSession().request(other, colors, profile, parts, { action: 'start', options: edited }),
+  );
+});

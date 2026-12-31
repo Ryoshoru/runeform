@@ -5,6 +5,7 @@ import { toleranceTest } from './connectors.js';
 // Commit a change to the preview only after every geometric check succeeds.
 // A rejected recut leaves the previous alternatives and export intact.
 export class SplitSession {
+  analysis = new WeakMap();
   history = [];
   plans = [];
   index = 0;
@@ -39,7 +40,7 @@ export class SplitSession {
         i = last?.piece;
       const target = parent ? parent.pair[i] : mesh;
       if (!target) throw Error('Choose a piece to split.');
-      const cuts = await planSplit(target, colors, profile, parts, options, parent?.guards[i]);
+      const cuts = await planSplit(target, colors, profile, parts, options, parent?.guards[i], this.analysis);
       plans = cuts.map((cut) => ({ ...(parent ? extendSplit(parent, i, cut) : cut), options }));
       plan = 0;
     }

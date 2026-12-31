@@ -2,6 +2,8 @@
 
 **Priorities.** Shorten the first model load, reuse print preparation when only the colour output changes, and speed up automatic cuts and local repair. Keep geometry validation in the export path. Assembly identification and long sculpt sessions are addressed in this change.
 
+See the [follow-up benchmark](#follow-up-benchmark-against-c3f37b9) for the implemented changes and exact geometry comparisons.
+
 ## What was measured
 
 Local Pages builds in headless Chromium with software WebGL (SwiftShader), real OpenRS2 cache data, Node 24 for the brush benchmark. The main test model is RS3 King Black Dragon, NPC 50, snapshot 2802, longest side 120 mm. The workflow tests also include a second actor and a 75 mm OSRS character with a Fire cape from snapshot 2807.
@@ -46,10 +48,74 @@ In a separate browser test, a saved dragon project had 600 terrain and 600 freef
 
 The five browser journeys passed. The narrower mobile interaction run also exercised gallery variants, equipment, hairstyles, posing, moving the figure on its base, contact and sculpt controls, the underside lock, inspection, and switching between compact and wide layouts. Cached upgrade checks passed. These additional checks establish functional coverage only. Continuous frame rates, peak heap, every equipment combination, and actual printer output remain unmeasured.
 
-## Where to improve next
+## Follow-up benchmark against c3f37b9
+
+The candidate and [previous release](https://github.com/Ryoshoru/runeform/commit/c3f37b9147099318562365d597cf1fb0ba224250) used the same saved worker inputs. No cache assets or project files are included in Git. These are elapsed times on a shared Linux host (AMD EPYC 9V74, Node 24.24), with three paired runs per operation and alternating execution order. Each implementation kept its own worker state. Cloning and comparison were outside the timed interval. Timings include JIT compilation and garbage collection. Small differences need more runs.
+
+### What changed
+
+- Archive lookup overlaps startup. Up to four part decodes per RS3 model can overlap, with original part order preserved. Pages remembers one eligible primary NPC per game in the existing browser cache, keyed by build, snapshot, ID and variant. The estimated limit is 8 MiB per game. Missing textures, player appearances and scene edits are excluded. Changing the build or snapshot causes a miss. Clearing the browser cache removes these entries.
+- A texture-only edit can reuse the uncoloured print surface and its face mappings. The worker drops this cache above 250,000 combined input, reference and output face entries. Other geometry edits rebuild the surface. Refinement rechecks a face when a neighbour splits one of its edges. It skips unchanged texture probes between passes.
+- Wall checks traverse the same spatial tree and use the same double-sided Three.js triangle intersection without building full picking results. Local edits reuse the previous normals and areas, testing changed faces before any rollback. The original size, movement, crossing and connectivity checks still apply.
+- Split retries reuse the uncut target's tree and intersection scan. Automatic cuts can also reuse ranked planes for the same target, colour and guard inputs. Each new pair still goes through solid construction, clearance, volume and surface validation. Multiple-shell candidates can fail early.
+
+### Browser startup
+
+Three fresh Chromium contexts per version on localhost, each followed by a reload in the same context. Measurements run from navigation to an enabled Export button on the default RS3 dragon. This includes remote OpenRS2 access and software WebGL. All twelve model requests produced the same ordered part data including colours.
+
+| Median | Previous | Candidate |
+| --- | ---: | ---: |
+| Fresh context | 17.39 s | 16.42 s |
+| Reload | 8.33 s | 2.95 s |
+| Model request during reload | 4.63 s | 0.10 s |
+
+Fresh loads ranged from 13.30 to 19.54 s previously and 13.62 to 22.58 s on the candidate. Treat cold startup as inconclusive. Reload gains depend on an eligible cache hit. The browser cache does not accelerate the first visit after a new release.
+
+### Geometry and timings
+
+The dragon uses 120 mm maximum extent, a 0.5 mm SLA wall, a 0.7 mm reinforced target or a 0.45 mm FDM target. The player test uses 40 mm maximum extent and the reinforced profile. The automatic split uses a 4 mm keyed connector with 3 mm depth. The retry changes clearance from 0.18 to 0.20 mm.
+
+| Operation | Previous median | Candidate median | Time change |
+| --- | ---: | ---: | ---: |
+| Original | 24 ms | 25 ms | +3% |
+| SLA solid | 252 ms | 416 ms | +65% |
+| Automatic split | 3,674 ms | 2,168 ms | -41% |
+| Adjust connector clearance | 3,013 ms | 1,816 ms | -40% |
+| Switch split alternative | 11 ms | 18 ms | +61% |
+| Reinforced SLA | 1,598 ms | 1,157 ms | -28% |
+| Balanced FDM | 1,492 ms | 1,500 ms | +1% |
+| Enable 0.4 mm detail | 4,487 ms | 1,819 ms | -59% |
+| Restore face colours | 1,559 ms | 11 ms | -99% |
+| Physical cutouts with detail | 9,150 ms | 7,044 ms | -23% |
+| Reinforced SLA, 4× smoothing | 5,575 ms | 5,098 ms | -9% |
+| Player, reinforced SLA | 2,263 ms | 1,619 ms | -28% |
+| Player, reinforced SLA, 4× smoothing | 5,794 ms | 5,376 ms | -7% |
+
+All 39 paired comparisons matched exactly, including vertex buffers, face order, colours, piece assignments, split previews and diagnostics. The detail switch retained the 12,198-triangle solid and produced 94,140 triangles with refinement. No wall target, clearance or smoothing level was reduced.
+
+A separate pass on newly captured inputs matched all 13 STL and 13 full-colour 3MF exports, including split parts. STL bytes and the uncompressed files inside 3MF archives were identical. The browser wing journey also compared the 3MF model XML after switching from face colours to 0.4 mm detail, back to face colours and then to 0.4 mm again. Both round trips matched byte for byte.
+
+Percentages use unrounded timings. The small operations were noisy. Plain SLA took 649/227/252 ms previously and 688/416/179 ms on the candidate. A follow-up of 12 paired Original → plain SLA runs with normal texture-free payloads measured 211 vs 221 ms for SLA and 20 vs 20.5 ms for Original. Keeping face mappings can add work to the first preparation. There is no demonstrated gain for plain SLA, Original, Balanced FDM or switching an existing split alternative.
+
+The isolated wall scan on a 41,734-face smoothed surface returned identical distances and opposite-face IDs in five paired runs (median 1,649 vs 1,080 ms). A separate test checks 3,000 rays against the library's original first-hit query, including parallel rays and edge ties. These cases do not prove equivalence on all possible meshes.
+
+### Repeat the exact comparison
+
+Use two checkouts with their locked dependencies installed. Serve the baseline Pages build on localhost port 8081 and the candidate on port 8080. Keep captures outside the repository. Optionally add `--player /path/to/figure.runeform` when capturing a single-player project. Use a fresh capture directory for each experiment.
+
+```sh
+python tests/compare-startup.py http://127.0.0.1:8081/ http://127.0.0.1:8080/
+python tests/profile-tools.py --url http://127.0.0.1:8080/ --capture /tmp/runeform-inputs
+node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 3
+node tests/compare-geometry.mjs ../runeform-baseline /tmp/runeform-inputs 1 --exports
+```
+
+The runner fails on the first unequal worker response. The optional export pass compares STL bytes and all uncompressed 3MF entries, including each part in split downloads. ZIP timestamps are excluded. Run the normal benchmark separately to keep export allocations out of subsequent timings.
+
+## Original recommendations and remaining work
 
 1. **First load and model browsing.** The boss journey spent 4.4 s obtaining the snapshot list and 10.1 s on the model request, including worker startup, cache access and decoding. In the long sculpt test reopening the same model took 215 ms in the cache worker. These were different sessions. Instrument the network, IndexedDB, decode and texture stages separately before changing cache policy. Show the previous verified snapshot immediately on a return visit while refreshing the list in the background. Keep projects pinned to their saved snapshot. For the gallery, outfit, dyes and hair, prioritise visible previews and cancel stale requests after a search or slot change.
-2. **Print preparation.** In the wing journey, 0.4 mm colour detail took the mesh from 12,198 to 94,140 triangles. The worker currently redoes preparation on a detail change. Cache the pre-colour surface and face mapping with a bounded memory budget. Invalidate for changed topology, physical cutouts, transforms, pose, wall settings or geometry edits. Compare triangle positions, mapped colours and memory after repeated changes. Profile reinforcement and local crossing fixes by pass before changing any thresholds.
+2. **Print preparation.** In the wing journey, 0.4 mm colour detail took the mesh from 12,198 to 94,140 triangles. The baseline worker redid preparation on a detail change. Cache the pre-colour surface and face mapping with a bounded memory budget. Invalidate for changed topology, physical cutouts, transforms, pose, wall settings or geometry edits. Compare triangle positions, mapped colours and memory after repeated changes. Profile reinforcement and local crossing fixes by pass before changing any thresholds.
 3. **Split planning.** Ranking, constructing candidate solids and checking both halves are distinct costs. Measure each separately. Cache the uncut mesh's intersection report and spatial index across retries, invalidate on geometry change, and let users cancel between candidates. Keep the final connector-clearance and closed-shell checks on both pieces. Coupon and archive generation are much cheaper than the search.
 4. **Viewport, pose and bridges.** Software rendering showed long stalls around Pose Studio entry and bridge setup. The battle journey took 1.66 s from opening the bridge editor to a second animation-frame callback. This includes scheduling and rendering. Time bridge surface extraction, nearest-point search and first draw separately. Reuse an immutable body tree until the mesh changes. Verify orbit, zoom, wireframe, playback, joint drags and object movement on real hardware. Test reusing the 2,048-square shadow map when only camera or selection changes. Preserve the existing lightweight animation preview and commit-on-release behaviour.
 5. **Sculpt, contact paint and colour paint.** The editor still refits the full base picking tree after changes. Track touched nodes and compare partial refit hits with a full rebuild. For painting, measure the first lazy tree build, large flood fills, GPU colour uploads and the final full colour refresh separately. Try partial buffer updates for sparse edits. Retest locked bottoms, foot contacts, mixed layers, undo and edge hits.

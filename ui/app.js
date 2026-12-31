@@ -2494,13 +2494,14 @@ function updateBase() {
 }
 function processMesh(
   reset = false,
-  { quiet = false, baseOnly = false, visibilityOnly = false, studioView } = {},
+  { quiet = false, baseOnly = false, detailOnly = false, visibilityOnly = false, studioView } = {},
 ) {
   view?.clearSelection();
   const sameSource = !!(visibilityOnly && ready && !busy && worker);
   $('repairRow').hidden = printing();
   const reuseBase = !!(baseOnly && ready && !busy && worker && printing());
-  if (!reuseBase && !sameSource) worker?.terminate();
+  const reuseDetail = !!(detailOnly && ready && !busy && worker && printing());
+  if (!reuseBase && !reuseDetail && !sameSource) worker?.terminate();
   planIndex = currentMesh = null;
   pieces.reset();
   sourceFaces = null;
@@ -2622,7 +2623,7 @@ function processMesh(
   block(printing() ? 'Preparing print geometry…' : 'Preparing geometry…', quiet);
   if (quiet && !printing()) message('');
   $('cancel').hidden = !printing();
-  if (!reuseBase && !sameSource)
+  if (!reuseBase && !reuseDetail && !sameSource)
     worker = new Worker(new URL('./work.js', import.meta.url), { type: 'module' });
   worker.onerror = (e) => fail(Error(e.message || 'Mesh processing failed.'));
   worker.onmessage = ({ data: r }) => {
@@ -2875,6 +2876,8 @@ function processMesh(
     withReference: !!stopCompare,
     bakeEmblems: printing() || mode !== 'full',
     reuseBase,
+    reuseDetail,
+    trackDetail: !$('detailRow').hidden,
     visibility: sameSource ? parts.map((p) => p.visible) : null,
     parts:
       reuseBase || sameSource
@@ -2929,7 +2932,7 @@ for (const id of [
   'levels',
   'smoothMethod',
 ])
-  $(id).onchange = () => processMesh(id === 'length');
+  $(id).onchange = () => processMesh(id === 'length', { detailOnly: id === 'texturePitch' });
 for (const id of [
   'wrap',
   'inlay',
@@ -3169,10 +3172,16 @@ function switchSource(recent) {
   load(previous?.id ?? 50, false, 0, previous?.kind ?? 'npc', profile(previous));
 }
 async function boot() {
-  await Promise.allSettled([document.fonts.load('72px Jersey'), document.fonts.load('700 54px Inter')]);
   block('Reading cache snapshots…');
   try {
-    view = preview($('view'));
+    // Start the cache worker and archive lookup before WebGL setup and font I/O.
+    const startup = Promise.all([
+      api('sources'),
+      Promise.allSettled([document.fonts.load('72px Jersey'), document.fonts.load('700 54px Inter')]),
+      Promise.resolve().then(() => preview($('view'))),
+    ]);
+    const [{ list, hasLocal }, , viewport] = await startup;
+    view = viewport;
     brush = painter(
       view,
       () => {
@@ -3185,7 +3194,6 @@ async function boot() {
         previewFile(false);
       },
     );
-    const { list, hasLocal } = await api('sources');
     if (!list.length && !hasLocal) throw Error('No supported cache found.');
     $('source').replaceChildren(
       ...list.map((s) => {

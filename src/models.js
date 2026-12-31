@@ -105,11 +105,15 @@ export async function resolve(source, kind, id, variant = 0) {
   };
 }
 export async function decodeParts(source, ids, def, scale) {
-  const parts = [];
+  const parts = new Array(ids.length);
   const decode = (source.decodedParts ??= bounded(96, 32 * 1024 * 1024, partBytes));
   const recipe = JSON.stringify([scale, def.color_replacements, def.material_replacements]);
-  for (const modelId of ids) {
-    const part = await decode(modelId + '/' + recipe, async () => {
+  // Overlap independent archive reads, preserving the original index order
+  // used by rigging, colours and saved assembly edits. Bound in-flight work.
+  let next = 0;
+  async function load(index) {
+    const modelId = ids[index];
+    parts[index] = await decode(modelId + '/' + recipe, async () => {
       const data = await source.mesh(modelId);
       const xyz = [];
       // Use only referenced vertices of the highest-detail index buffer. Several
@@ -131,7 +135,11 @@ export async function decodeParts(source, ids, def, scale) {
       if (!xyz.every(Number.isFinite)) throw Error('Invalid vertices in model ' + modelId);
       if (xyz.length) return { id: modelId, xyz, ...(await source.surface?.(data.meshes, def)) };
     });
-    if (part) parts.push(part);
   }
-  return parts;
+  await Promise.all(
+    Array.from({ length: Math.min(ids.length, 4) }, async () => {
+      while (next < ids.length) await load(next++);
+    }),
+  );
+  return parts.filter(Boolean);
 }
